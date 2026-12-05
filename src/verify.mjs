@@ -191,6 +191,66 @@ export function htmlToText(html) {
 }
 
 // ---------------------------------------------------------------------------
+// Pages that need JavaScript (review L23)
+// ---------------------------------------------------------------------------
+
+export const NEEDS_JAVASCRIPT_DETAIL = "The page needs JavaScript to show its text, so the excerpt couldn't be checked. Cite another public page or the posting.";
+// An app shell (`<div id="root"></div>` and its scripts) has next to no text in its HTML: the
+// title, a "Loading…", a cookie notice. A short page with no scripts at all is static, so its
+// text is all there and a missing excerpt is still `not_found`. Any page still verifies when
+// it holds the excerpt.
+const SHELL_CHARS = 200;
+const LOADS_SCRIPTS = /<(?:no)?script(?![\p{L}\p{N}_-])/iu;
+// A "please enable JavaScript" message marks a page as script-rendered only while its text is
+// short enough to be the shell's chrome: a long page that says so somewhere (a comments widget)
+// has its text in the HTML, and a missing excerpt there is still `not_found`.
+const MESSAGE_PAGE_CHARS = 5000;
+const WORD_JAVASCRIPT = /(?<![\p{L}\p{N}_])javascript(?![\p{L}\p{N}_])/iu;
+// Visible text speaking to the browser, never about the skill: "JavaScript required" or "This
+// role requires JavaScript" in a job posting does not count.
+const BROWSER_NEEDS_JAVASCRIPT = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${[
+  '(?:enable|turn\\s+on|switch\\s+on|activate|allow)\\s+(?:your\\s+)?javascript',
+  'javascript\\s+(?:is\\s+|has\\s+been\\s+|seems\\s+to\\s+be\\s+|appears\\s+to\\s+be\\s+)?(?:disabled|turned\\s+off|switched\\s+off|not\\s+enabled|blocked)',
+  'javascript\\s+(?:must|needs\\s+to|has\\s+to|should)\\s+be\\s+(?:enabled|turned\\s+on|switched\\s+on|on)',
+  '(?:with|without)\\s+javascript\\s+(?:enabled|turned\\s+on|disabled)',
+  '(?:requires?|needs?)\\s+javascript\\s+to\\s+(?:run|view|use|display|show|see|load|access|work|function|continue)',
+  'javascript\\s+(?:is\\s+)?(?:required|needed|necessary)\\s+to\\s+(?:run|view|use|display|show|see|load|access|work|function|continue)',
+  '(?:browser|page|site|website|web\\s+app|app)\\s+(?:requires|needs)\\s+javascript',
+].join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
+
+/** Whether any `<noscript>` block's text mentions JavaScript. One pass over the markup. */
+function noscriptMentionsJavaScript(html) {
+  const lower = html.toLowerCase();
+  let i = 0;
+  while (i < lower.length) {
+    const open = lower.indexOf('<noscript', i);
+    if (open === -1) return false;
+    if (/[a-z0-9_-]/u.test(lower[open + 9] ?? '')) { i = open + 9; continue; } // "<noscripts" is another tag
+    const start = tagEnd(html, open + 1);
+    const close = lower.indexOf('</noscript', start);
+    if (WORD_JAVASCRIPT.test(htmlToText(html.slice(start, close === -1 ? html.length : close)))) return true;
+    i = close === -1 ? lower.length : close + 10;
+  }
+  return false;
+}
+
+/**
+ * Whether an HTML page shows its text only once JavaScript runs: scripts and almost no
+ * visible text, or a short page whose `<noscript>` or visible text says JavaScript is needed.
+ * Linear-time.
+ * @param {string} html
+ * @param {string} [text] the page's `htmlToText`, when already computed
+ * @returns {boolean}
+ */
+export function needsJavaScript(html, text) {
+  const source = typeof html === 'string' ? html : '';
+  const visible = typeof text === 'string' ? text : htmlToText(source);
+  if (visible.length >= MESSAGE_PAGE_CHARS) return false;
+  if (visible.length < SHELL_CHARS && LOADS_SCRIPTS.test(source)) return true;
+  return BROWSER_NEEDS_JAVASCRIPT.test(visible) || noscriptMentionsJavaScript(source);
+}
+
+// ---------------------------------------------------------------------------
 // Excerpt matching
 // ---------------------------------------------------------------------------
 
@@ -430,7 +490,8 @@ async function fetchPage(url, { transport, lookup, timeoutMs, maxBytes, budget, 
       if (!mime && bytes.subarray(0, 1024).includes(0)) return { outcome: 'skipped', detail: 'Not an HTML or text page (binary content), so the excerpt was not checked.' };
       const raw = decode(bytes, contentType);
       const looksHtml = html || (!mime && /<(?:!doctype|html|head|body|p|div)\b/iu.test(raw.slice(0, 2048)));
-      return { outcome: 'ok', text: looksHtml ? htmlToText(raw) : raw.replace(/\s+/gu, ' ').trim(), redirectedTo: hop ? current : null, truncated };
+      const text = looksHtml ? htmlToText(raw) : raw.replace(/\s+/gu, ' ').trim();
+      return { outcome: 'ok', text, needsScript: looksHtml && needsJavaScript(raw, text), redirectedTo: hop ? current : null, truncated };
     }
   };
   try {
@@ -465,7 +526,8 @@ const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min
  * A claim is `{ id, sourceUrls: [url], supportExcerpt }` (`excerpt` is also accepted). With
  * several URLs the most informative outcome wins: verified, then not_found, unreachable,
  * skipped, blocked. Claims with no URL or an excerpt that `excerptProblem` rejects are
- * `skipped` without fetching.
+ * `skipped` without fetching. A page that needs JavaScript to show its text (`needsJavaScript`)
+ * and lacks the excerpt is `skipped` with `NEEDS_JAVASCRIPT_DETAIL`, not `not_found`.
  *
  * Seams for tests: `lookup` (a `dns.promises.lookup`-shaped resolver) and `request`
  * (`httpTransport`-shaped: `(url, { method, headers, lookup, signal })` resolving to
@@ -539,9 +601,12 @@ export async function verifyClaims(claims, {
         if (page.outcome === 'ok') {
           const found = containsInOrder(page.normalised, plan.parts);
           const moved = page.redirectedTo ? ` (after redirecting to ${page.redirectedTo})` : '';
+          // A script-rendered page lacks the excerpt because its text isn't in the HTML, not
+          // because the excerpt is wrong: that is not checked, rather than not found (review L23).
           candidate = found
             ? { status: 'verified', detail: `Excerpt found on the page${moved}.` }
-            : { status: 'not_found', detail: `Page fetched${moved}, but the excerpt was not found on it.${page.truncated ? ` The page is larger than ${options.maxBytes} bytes; only the first ${options.maxBytes} bytes were checked.` : ''}` };
+            : page.needsScript ? { status: 'skipped', detail: NEEDS_JAVASCRIPT_DETAIL }
+              : { status: 'not_found', detail: `Page fetched${moved}, but the excerpt was not found on it.${page.truncated ? ` The page is larger than ${options.maxBytes} bytes; only the first ${options.maxBytes} bytes were checked.` : ''}` };
         } else candidate = { status: page.outcome, detail: page.detail };
         if (!best || RANK[candidate.status] > RANK[best.status]) best = { ...candidate, url, checkedAt: page.checkedAt };
       }

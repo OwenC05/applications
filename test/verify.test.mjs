@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import zlib from 'node:zlib';
-import { isPublicHttpUrl, htmlToText, excerptMatches, excerptProblem, verifyClaims, httpTransport, USER_AGENT } from '../src/verify.mjs';
+import { isPublicHttpUrl, htmlToText, excerptMatches, excerptProblem, verifyClaims, httpTransport, USER_AGENT, needsJavaScript, NEEDS_JAVASCRIPT_DETAIL } from '../src/verify.mjs';
 
 const PUBLIC_IP = '93.184.215.14';
 const PUBLIC = [{ address: PUBLIC_IP, family: 4 }];
@@ -35,6 +35,32 @@ function fakeNet(routes, addresses = {}) {
 const claim = (id, url, excerpt) => ({ id, text: 'claim', sourceUrls: Array.isArray(url) ? url : [url], supportExcerpt: excerpt });
 const statuses = results => results.map(result => result.status);
 
+/**
+ * Whether `fn` on pathological input stays fast and linear, or what went wrong (null if fine).
+ * Measured in CPU time, which doesn't grow while the process waits for a core on a loaded
+ * machine, and as a ratio: 4x the input costs about 4x when linear and 16x when quadratic.
+ * Each side repeats until 60 ms of CPU (Windows counts CPU time in ~16 ms ticks) and is the
+ * best of up to 3 rounds; a 2 s ceiling per call catches anything slow either way.
+ */
+function scalingProblem(fn, makeInput, n = 12500) {
+  const cpuMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+  const perCall = input => {
+    const start = cpuMs(); let calls = 0;
+    do { fn(input); calls++; } while (cpuMs() - start < 60 && calls < 1000);
+    return (cpuMs() - start) / calls;
+  };
+  const small = makeInput(n); const large = makeInput(4 * n);
+  perCall(small); // warm up
+  const linear = best => best.large <= Math.max(best.small * 10, best.small + 20);
+  let best = { small: Infinity, large: Infinity };
+  for (let round = 0; round < 3; round++) {
+    best = { small: Math.min(best.small, perCall(small)), large: Math.min(best.large, perCall(large)) };
+    if (linear(best)) break;
+  }
+  if (best.large >= 2000) return `${best.large.toFixed(1)} ms of CPU at ${4 * n}`;
+  return linear(best) ? null : `${best.small.toFixed(1)} ms at ${n}, ${best.large.toFixed(1)} ms at ${4 * n}`;
+}
+
 test('isPublicHttpUrl allows public http(s) names and rejects everything else', () => {
   for (const url of ['https://www.example.com/careers', 'http://example.co.uk/jobs?id=1#top', 'https://jobs.example.com:8443/x', 'https://example.com./about', new URL('https://example.org/')]) assert.equal(isPublicHttpUrl(url), true, String(url));
   for (const url of [
@@ -56,26 +82,90 @@ test('htmlToText drops non-visible content, decodes entities and collapses white
   assert.equal(htmlToText('<script>never closed'), '');
   assert.equal(htmlToText('&#0; &#xD800; &#1114112;'), `${String.fromCharCode(0xFFFD)} ${String.fromCharCode(0xFFFD)} ${String.fromCharCode(0xFFFD)}`);
   assert.equal(htmlToText(undefined), '');
-  // Pathological markup stays linear (review L19). Measured in CPU time, which doesn't grow
-  // while the process waits for a core on a loaded machine, and as a ratio: 4x the input
-  // costs about 4x when linear and 16x when quadratic. Each side repeats until 60 ms of CPU
-  // (Windows counts CPU time in ~16 ms ticks) and is the best of up to 3 rounds.
-  const cpuMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
-  const markup = n => '<a title="'.repeat(n) + '<p>x'.repeat(n);
-  const perCall = input => {
-    const start = cpuMs(); let calls = 0;
-    do { htmlToText(input); calls++; } while (cpuMs() - start < 60 && calls < 1000);
-    return (cpuMs() - start) / calls;
-  };
-  const small = markup(12500); const large = markup(50000);
-  perCall(small); // warm up
-  let best = { small: Infinity, large: Infinity };
-  for (let round = 0; round < 3; round++) {
-    best = { small: Math.min(best.small, perCall(small)), large: Math.min(best.large, perCall(large)) };
-    if (best.large <= Math.max(best.small * 10, best.small + 20)) break;
+  assert.equal(scalingProblem(htmlToText, n => '<a title="'.repeat(n) + '<p>x'.repeat(n)), null, 'pathological markup stays fast and linear (review L19)');
+});
+
+test('a page that needs JavaScript to show its text is skipped, not not_found (review L23)', async () => {
+  const page = markup => () => new Response(markup, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  const doc = (head, body) => `<!doctype html><html><head><title>Northwind Careers</title>${head}</head><body>${body}</body></html>`;
+  const BUNDLE = '<script defer src="/static/js/main.4f2a9c.js"></script>';
+  const prose = n => Array.from({ length: n }, (_, i) => `<p>Paragraph ${i + 1}: Northwind plans delivery routes for councils, and graduates join a team in Leeds.</p>`).join('');
+  const SKILLS = '<h2>What you bring</h2><p>Experience with JavaScript required. This role requires JavaScript and SQL. JavaScript is required for the front-end work.</p>';
+  const net = fakeNet({
+    // The review's case: a React-style shell, with nothing in its HTML but a mount point and a noscript message.
+    'https://careers.example.com/shell': page(doc(BUNDLE, '<noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div>')),
+    'https://careers.example.com/next': page(doc(`<script id="__NEXT_DATA__" type="application/json">{"props":{}}</script>${BUNDLE}`, '<div id="__next"><p>Loading…</p></div>')),
+    // Shell chrome (menus, a cookie notice) that says JavaScript is needed in its visible text.
+    'https://careers.example.com/chrome': page(doc(BUNDLE, `<nav>${'<a href="/x">Careers at Northwind</a> '.repeat(20)}</nav><p>Please enable JavaScript to view this page.</p><div id="app"></div>`)),
+    'https://careers.example.com/short': page(doc(BUNDLE, '<div id="root"><p>Northwind opened a Leeds office in 2025.</p></div>')),
+    'https://www.example.com/static': page(doc('', '<p>Northwind opened a Leeds office in 2025.</p>')),
+    // A long, ordinary page: a noscript tracking pixel, a "please enable JavaScript" notice for a widget, and a
+    // job posting that names JavaScript as a skill. Its text is all in the HTML.
+    'https://www.example.com/long': page(doc(BUNDLE, `<noscript><img src="/pixel.gif" alt=""></noscript>${prose(60)}${SKILLS}<noscript>Please enable JavaScript to see the comments.</noscript>`)),
+    // A mid-length posting with scripts that mentions JavaScript only as a skill.
+    'https://www.example.com/posting': page(doc(BUNDLE, `${prose(5)}${SKILLS}`)),
+  });
+  const excerpt = 'Northwind opened a Leeds office in 2025';
+  const results = await verifyClaims([
+    claim('shell', 'https://careers.example.com/shell', excerpt),
+    claim('next', 'https://careers.example.com/next', excerpt),
+    claim('chrome', 'https://careers.example.com/chrome', excerpt),
+    claim('short', 'https://careers.example.com/short', excerpt),
+    claim('static-found', 'https://www.example.com/static', excerpt),
+    claim('static-missing', 'https://www.example.com/static', 'Northwind has 400 staff'),
+    claim('long', 'https://www.example.com/long', excerpt),
+    claim('posting', 'https://www.example.com/posting', excerpt),
+    claim('either', ['https://careers.example.com/shell', 'https://www.example.com/static'], 'Northwind has 400 staff'),
+    claim('both', ['https://careers.example.com/shell', 'https://careers.example.com/short'], excerpt),
+  ], { ...net, now: FIXED_NOW });
+  const byId = Object.fromEntries(results.map(result => [result.id, result]));
+  for (const id of ['shell', 'next', 'chrome']) {
+    assert.deepEqual({ status: byId[id].status, detail: byId[id].detail }, { status: 'skipped', detail: NEEDS_JAVASCRIPT_DETAIL }, id);
   }
-  assert.ok(best.large < 2000, `pathological markup stays fast: ${best.large.toFixed(1)} ms of CPU at 50,000`);
-  assert.ok(best.large <= Math.max(best.small * 10, best.small + 20), `pathological markup stays linear: ${best.small.toFixed(1)} ms at 12,500, ${best.large.toFixed(1)} ms at 50,000`);
+  assert.equal(NEEDS_JAVASCRIPT_DETAIL, "The page needs JavaScript to show its text, so the excerpt couldn't be checked. Cite another public page or the posting.");
+  assert.equal(byId.short.status, 'verified', 'a short page that holds the excerpt still verifies');
+  assert.equal(byId['static-found'].status, 'verified');
+  assert.equal(byId['static-missing'].status, 'not_found', 'a short page with no scripts has all its text in the HTML');
+  assert.equal(byId.long.status, 'not_found', 'a long page without the excerpt is still not_found');
+  assert.equal(byId.posting.status, 'not_found', 'JavaScript named as a skill is not a message to the browser');
+  assert.deepEqual([byId.either.status, byId.either.url], ['not_found', 'https://www.example.com/static'], 'not_found outranks skipped across sources');
+  assert.deepEqual([byId.both.status, byId.both.url], ['verified', 'https://careers.example.com/short']);
+});
+
+test('needsJavaScript: the signals, and linear on pathological markup', () => {
+  const words = 'Northwind plans delivery routes for councils across the north of England. '.repeat(4); // about 300 characters
+  const cases = [
+    ['<script src="/app.js"></script><div id="root"></div>', true],
+    ['<noscript>JavaScript required</noscript><div id="app"></div>', true],
+    ['<div id="root"></div>', false], // no scripts: an empty static page, nothing to wait for
+    [`<p>${words}</p><noscript><p>Please turn on <b>JavaScript</b>.</p></noscript>`, true],
+    [`<p>${words}</p><noscripts>JavaScript</noscripts>`, false], // not a noscript element
+    [`<p>${words}</p><noscript><img src="/pixel.gif"></noscript>`, false],
+    [`<p>${words} JavaScript is disabled in your browser.</p>`, true],
+    [`<p>${words} JavaScript must be enabled.</p>`, true],
+    [`<p>${words} This site requires JavaScript.</p>`, true],
+    [`<p>${words} JavaScript is required to view this page.</p>`, true],
+    [`<p>${words} Experience with JavaScript required. The role requires JavaScript.</p>`, false],
+    [`<script></script><p>${words.repeat(20)}</p><noscript>Enable JavaScript</noscript>`, false], // long page: its text is there
+  ];
+  for (const [html, expected] of cases) assert.equal(needsJavaScript(html), expected, html.slice(-80));
+  assert.equal(needsJavaScript(undefined), false);
+  assert.equal(needsJavaScript('<script></script>', 'already computed text'), true, 'takes the text when already computed');
+
+  // Each input starts with about 300 characters of text, so the check reads every noscript
+  // block instead of stopping at "almost no text".
+  const lead = `<p>${words}</p>`;
+  for (const [label, make] of [
+    ['unclosed noscript tags', n => lead + '<noscript>'.repeat(n)],
+    ['open noscript attributes', n => lead + '<noscript title="'.repeat(n)],
+    ['empty noscript blocks', n => lead + '<noscript></noscript>'.repeat(n)],
+    ['noscript blocks near the word', n => lead + '<noscript>javascrip</noscript>'.repeat(n)],
+    ['nearly a noscript tag', n => lead + '<noscripts>'.repeat(n)],
+    ['text near the browser message', n => `<p>${'enable javascrip turn on your '.repeat(Math.ceil(n / 300))}</p>${'<p>'.repeat(n)}`],
+  ]) {
+    assert.equal(needsJavaScript(make(100)), false, `${label}: reaches the noscript scan and finds nothing`);
+    assert.equal(scalingProblem(html => needsJavaScript(html), make), null, label);
+  }
 });
 
 test('excerptMatches tolerates quotes, dashes, case, whitespace and ellipses', () => {
