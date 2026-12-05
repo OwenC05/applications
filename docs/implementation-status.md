@@ -43,11 +43,11 @@ pass 4.
 
 **Verified on this Windows machine** (Node 24.21.0):
 
-- **Tests.** `npm test` on the code at `214f30d` (`feat/plugin-and-app` at
-  `7e1fda4` plus docs): 986 tests, 984 pass, 0 fail, 2 skipped by design (Unix
-  file modes, SIGTERM). The timing tests that failed now and then under load at
-  `18591d5` were made deterministic in `47d36a6`. The coordinator reports 0 fail
-  on Linux (WSL) for `7e1fda4`; that run was not repeated here.
+- **Tests.** Final run on `feat/plugin-and-app` at `20f38e8`:
+  - **Windows:** 1004 tests, 1002 pass, 0 fail, 2 skipped by design (Unix file modes, SIGTERM).
+  - **Linux (WSL), on a `git archive` copy:** 1004 tests, 999 pass, 0 fail, 5 skipped (the zip tests, which need a git checkout and pass on Windows).
+
+  Together the two runs cover every test. The timing tests that failed now and then under load were made deterministic or load-tolerant (`885065d`, `88b8d80`, `47d36a6`).
 - **Claude Code 2.1.337, loading the folder** (W5). Haiku called `get_workspace`,
   `create_profile` and `propose_facts` against a temporary data folder.
 - **Claude Code 2.1.337, real cases** (W7). Eight cases ran end to end with Opus

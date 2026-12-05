@@ -96,7 +96,8 @@ the same file; see it for the current state rather than the counts here.
 
 **Verified** (Windows, Node 24.21.0):
 
-- `npm test` (986 tests, 0 failures, 2 skipped by design);
+- `npm test` at `20f38e8`: Windows 1004 tests, 0 failures, 2 skipped by design; WSL 0 failures, 5 zip tests skipped;
+- `npm run package` at `20f38e8`: 52 files, `npm run test:package` 7 of 7;
 - Claude Code 2.1.337 loading the folder and the zip (rebuilt from `214f30d`:
   19 tools, 4 skills, `get_workspace` answers);
 - the W7 eval cases in Claude Code and Codex CLI 0.174.0.
