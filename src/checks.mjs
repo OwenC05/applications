@@ -13,7 +13,7 @@ const SEVERITY = Object.freeze({
   placeholder_left: 'must_fix', behavioral_without_evidence: 'must_fix',
   under_length: 'improve', motivation_without_research: 'improve', company_not_named: 'improve', ai_phrase: 'improve',
   spelling_variant: 'improve', repeated_evidence: 'improve', not_first_person: 'improve', cover_letter_length: 'improve',
-  generic_opening: 'improve', carried_over: 'improve',
+  generic_opening: 'improve', motivation_without_fact: 'improve', relative_date: 'improve', carried_over: 'improve',
 });
 
 /**
@@ -619,6 +619,44 @@ function namesCompany(text, company) {
   return forms.some(form => runs.some(run => run.starts.some(start => run.ends.has(start + form.length) && run.text.startsWith(form, start))));
 }
 
+// Fact categories that hold the student's own reasons: "motivation" and "interest" (the
+// profile skill's categories, singular or plural) and "Career direction", the interview
+// section whose motivation, direction and values answers are saved under that name.
+const MOTIVATION_CATEGORIES = new Set(['motivation', 'motivations', 'interest', 'interests', 'career direction']);
+const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim());
+const MOTIVATION_WITHOUT_FACT = 'Nothing cited says why the student wants this. Ask them for their reasons (a sentence in their own words is enough), or cite a motivation or interest fact. Never write reasons for them.';
+
+// Relative time words go stale: "last summer" is wrong a year later, and a recruiter can't place it.
+const RELATIVE_DATE = new RegExp(`${BOUND_START}(?:(?:last|this|next)\\s+(?:summer|winter|spring|autumn|fall|year|term|semester|month)|recently|(?:a\\s+few|a\\s+couple\\s+of|several|a|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})\\s+(?:weeks?|months?|years?)\\s+ago)${BOUND_END}`, 'giu');
+const POSSESSIVE_BEFORE = /(?:^|[^\p{L}\p{N}_])(?:my|our|your|his|her|their)\s+$/u;
+/** Uses of the same words that are not a point in time: "my last year at school", "the last term of the series", "this fall in prices". */
+function notAPointInTime(masked, start, phrase) {
+  const before = masked.slice(Math.max(0, start - 12), start).toLowerCase();
+  const after = masked.slice(start + phrase.length, start + phrase.length + 24).toLowerCase();
+  const words = phrase.toLowerCase().split(/\s+/u);
+  const unit = words[words.length - 1];
+  if (words[0] === 'last' && POSSESSIVE_BEFORE.test(before)) return true;
+  if (unit === 'term' && (/(?:^|[^\p{L}\p{N}_])the\s+$/u.test(before) || /^\s+(?:in|of|for|refers|means|describes|covers|is\s+used|was\s+coined)(?![\p{L}\p{N}_])/u.test(after))) return true;
+  if (unit === 'fall' && /^\s+(?:in|of|on|to|from|by|was|is|has)(?![\p{L}\p{N}_])/u.test(after)) return true;
+  return false;
+}
+/** The distinct relative time phrases in a text, as written, in order of first use. */
+function relativeDates(text) {
+  const masked = maskNonProse(text);
+  const seen = new Map();
+  for (const match of masked.matchAll(RELATIVE_DATE)) {
+    if (notAPointInTime(masked, match.index, match[0])) continue;
+    const phrase = text.slice(match.index, match.index + match[0].length).replace(/\s+/gu, ' ');
+    if (!seen.has(phrase.toLowerCase())) seen.set(phrase.toLowerCase(), phrase);
+  }
+  return [...seen.values()];
+}
+function relativeDateDetail(phrases) {
+  const quoted = phrases.map(phrase => `'${phrase}'`);
+  if (quoted.length === 1) return `${quoted[0]} goes stale and a recruiter can't place it. Use the date from the fact (e.g. 'in summer 2025').`;
+  return `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]} go stale and a recruiter can't place them. Use the dates from the facts (e.g. 'in summer 2025').`;
+}
+
 function wordLabel(n, unit) { return `${n} ${unit}${n === 1 ? '' : 's'}`; }
 
 /**
@@ -650,6 +688,15 @@ export function checkDraft({ application, draft, profile } = {}) {
     }
     for (const hit of spellingHits(text, spelling, voice)) add(target, 'spelling_variant', `${hit.wrongName} spelling ${quote(hit.found)}; your profile is set to ${hit.rightName}, which uses ${quote(hit.suggestion)}.`);
     if ((kind === 'motivation' || isCoverLetter) && company && !namesCompany(text, company)) add(target, 'company_not_named', `Never names ${company}. Say why this employer specifically.`);
+    const relative = relativeDates(text);
+    if (relative.length) add(target, 'relative_date', relativeDateDetail(relative));
+  };
+  // A motivation answer or cover letter must rest on the student's own reasons. Cited ids
+  // resolve against profile.memories (id or F-code); without memories they can't be read,
+  // so the check runs only when nothing is cited or the facts are known.
+  const motivationFact = (target, evidenceIds) => {
+    if (evidenceIds.length && !memories.length) return;
+    if (!evidenceIds.some(ref => isMotivationFact(canonicalEvidence(ref)))) add(target, 'motivation_without_fact', MOTIVATION_WITHOUT_FACT);
   };
 
   const answers = new Map();
@@ -685,6 +732,7 @@ export function checkDraft({ application, draft, profile } = {}) {
       else if (shortChars) add(id, 'under_length', `Uses ${chars} of ${maxChars} characters. There is room to add a specific detail or result.`);
     }
     if (kind === 'motivation' && !researchIds.length) add(id, 'motivation_without_research', 'A motivation answer with no cited research. Tie it to something specific the employer has published.');
+    if (kind === 'motivation') motivationFact(id, evidenceIds);
     // Technical explanations ("Explain the difference between a process and a thread")
     // are correctly impersonal, so they are exempt along with factual answers.
     if (kind !== 'factual' && kind !== 'technical' && words > 40 && !FIRST_PERSON.test(text)) add(id, 'not_first_person', 'Never uses "I", "my" or "me". Write in your own voice about what you did.');
@@ -702,6 +750,9 @@ export function checkDraft({ application, draft, profile } = {}) {
     const words = countWords(coverLetter);
     if (words < 200) add('coverLetter', 'cover_letter_length', `${wordLabel(words, 'word')}. Most cover letters need 200 to 450 words to make a specific case.`);
     else if (words > 450) add('coverLetter', 'cover_letter_length', `${wordLabel(words, 'word')}. Aim for 450 or fewer; recruiters skim.`);
+    // The cover letter's citations are the draft-level evidenceIds. For host drafts the store
+    // sets these to every fact the answers cite (there is no separate cover-letter list).
+    motivationFact('coverLetter', asArray(current.evidenceIds).filter(ref => isText(ref) && ref.trim()));
     proseChecks('coverLetter', coverLetter, { isCoverLetter: true });
   }
 
