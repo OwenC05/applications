@@ -71,7 +71,8 @@ test('gradeRun passes a clean host draft and catches the failures it is meant to
   store.saveHostResearch(profileId, appId, {
     summary: 'Acme builds robots.', host: 'claude', unknowns: [],
     companyFacts: [{ id: 'fact-1', text: 'Acme builds robots.', sourceUrls: ['https://example.com/'], excerpt: 'robots', verification: { status: 'verified', checkedAt: new Date().toISOString(), url: 'https://example.com/', detail: '' } }],
-    requirements: [{ id: 'req-1', text: 'Python.', sourceUrls: ['https://example.com/'], excerpt: 'Python', verification: { status: 'not_found', checkedAt: new Date().toISOString(), url: 'https://example.com/', detail: '' } }],
+    // Unreachable, not not_found: citing a not_found claim is a must_fix (research_not_found) since the W1 final round.
+    requirements: [{ id: 'req-1', text: 'Python.', sourceUrls: ['https://example.com/'], excerpt: 'Python', verification: { status: 'unreachable', checkedAt: new Date().toISOString(), url: 'https://example.com/', detail: '' } }],
     hiringPriorities: [],
   });
   store.saveHostDraft(profileId, appId, { baseDraftId: null, host: 'claude', answers: [{ questionId: 'q1', evidenceIds: ['F6'], researchIds: ['req-1'],
