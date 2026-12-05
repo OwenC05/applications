@@ -366,12 +366,21 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
           if (!body.draft || typeof body.draft !== 'object' || Array.isArray(body.draft)) fail(400, 'Invalid draft edit.');
           patch.expectedDraftId = text(body.expectedDraftId, 'Expected draft ID', 200);
           patch.draft = {};
+          // Research citation lists may only shrink (Remove citation); the store checks that
+          // each is a subset of the target's current citations and names any other ids.
+          const claimIds = (value, name) => {
+            if (!Array.isArray(value) || value.length > 500 || !value.every(id => typeof id === 'string' && id.length > 0 && id.length <= 200)) fail(400, `Invalid ${name}.`);
+            return [...value];
+          };
           if ('coverLetter' in body.draft) patch.draft.coverLetter = text(body.draft.coverLetter, 'Cover letter', LIMITS.coverLetter, false);
+          if ('coverLetterResearchIds' in body.draft) patch.draft.coverLetterResearchIds = claimIds(body.draft.coverLetterResearchIds, 'cover letter research IDs');
           if ('answers' in body.draft) {
             if (!Array.isArray(body.draft.answers) || body.draft.answers.length > LIMITS.answers) fail(400, 'Invalid draft answers.');
             patch.draft.answers = body.draft.answers.map(a => {
               if (!a || typeof a !== 'object' || Array.isArray(a)) fail(400, 'Invalid draft answers.');
-              return { questionId: text(a.questionId, 'Question ID', LIMITS.questionId), text: text(a.text, 'Answer', LIMITS.answer, false) };
+              const answer = { questionId: text(a.questionId, 'Question ID', LIMITS.questionId), text: text(a.text, 'Answer', LIMITS.answer, false) };
+              if ('researchIds' in a) answer.researchIds = claimIds(a.researchIds, 'research IDs');
+              return answer;
             });
           }
         }
