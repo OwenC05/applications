@@ -598,3 +598,55 @@ test('a realistic full draft stays fast and linear with the new checks', () => {
   assert.equal(checks.filter(check => check.code === 'relative_date').length, 21, 'one per answer and one for the letter');
   assert.equal(checks.filter(check => check.code === 'motivation_without_fact').length, 11, 'ten motivation answers and the letter cite only an experience fact');
 });
+
+// Guard against super-linear regexes (W6 saw 40,000 characters without spaces take 2.4 s
+// on a checks.mjs from before the anchored email mask). Every class below runs through the
+// whole of checkDraft, as in W6's case of a long answer plus a cover letter: the text fills the
+// motivation answer, the letter and a writing sample, and is the cited fact's content, so
+// spelling, AI phrases, openings, first person, the company name, relative dates and the
+// motivation cue all read it. The other answers stay short.
+test('checkDraft stays fast and about linear on 50,000-character inputs of every kind', () => {
+  const C = code => String.fromCodePoint(code);
+  let seed = 20261205;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const randomOf = (alphabet, n) => { const chars = [...alphabet]; let out = ''; while (out.length < n) out += chars[Math.floor(random() * chars.length)]; return out.slice(0, n); };
+  const repeat = (unit, n) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
+  const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+  const PUNCT = '!"#$%&\'()*+,-./:;<=>?@[\]^_`{|}~' + C(0x2014) + C(0x2019) + C(0x201C);
+  const EMOJI = Array.from({ length: 64 }, (_, i) => C(0x1F600 + i)).join('');
+  const CJK = Array.from({ length: 200 }, (_, i) => C(0x4E00 + i * 37)).join('');
+  const classes = {
+    'one long letter token': n => repeat('x', n), 'random letters, no spaces': n => randomOf(LETTERS, n),
+    alphanumerics: n => randomOf(`${LETTERS}${LETTERS.toUpperCase()}0123456789`, n), digits: n => randomOf('0123456789', n),
+    'mixed punctuation': n => randomOf(PUNCT, n), 'one punctuation run': n => repeat('.', n), 'letters and punctuation': n => randomOf(`ab.-_@/:'${C(0x2014)}`, n),
+    emoji: n => randomOf(EMOJI, n), CJK: n => randomOf(CJK, n), 'combining marks': n => repeat(`e${C(0x301)}`, n),
+    'list words, no spaces': n => repeat('delvetapestrycolourorganiseleveragepassionatenorthwind', n),
+    'list words with spaces': n => repeat('delve tapestry colour organise leverage passionate Northwind last summer made me ', n),
+    'URL-like': n => `https://example.com/${repeat('a/', n - 20)}`, 'query-string-like': n => `http://x.co/?${repeat('a=1&', n - 13)}`,
+    'email-like': n => repeat('a.b@c.', n), 'dotted token before @': n => `${repeat('a.', n - 6)}@b.co`,
+    'base64-like': n => randomOf(`${LETTERS}${LETTERS.toUpperCase()}0123456789+/=`, n), 'code spans': n => repeat('`a', n), 'placeholders': n => repeat('[{X', n),
+    'whitespace runs': n => `a${repeat(' ', n / 2)}${repeat(C(0xA0), n / 2)}b`, 'company initials': n => repeat('N.A.', n), 'em dashes': n => repeat(C(0x2014), n),
+  };
+  const app = { company: 'Northwind Analytics Ltd', role: 'Analyst', questions: [
+    { id: 'why', text: 'Why do you want to join Northwind?', maxWords: 300 }, { id: 'team', text: 'Tell us about a time you worked in a team.', maxChars: 2000 },
+    { id: 'about', text: 'Tell us about yourself.' }, { id: 'tech', text: 'Explain the difference between a process and a thread.' },
+  ] };
+  const run = text => {
+    const draft = { coverLetter: text, evidenceIds: ['F1'], answers: app.questions.map((q, i) => ({ questionId: q.id, text: i === 0 ? text : 'I built a small tool with two classmates.', evidenceIds: ['F1'], researchIds: ['r1'] })) };
+    const profile = { settings: { spelling: 'en-GB' }, writingSamples: [{ text }], memories: [{ id: 'm1', code: 'F1', category: 'experience', content: text }] };
+    const started = performance.now();
+    checkDraft({ application: app, draft, profile });
+    return performance.now() - started;
+  };
+  run('Warm-up: I want to join Northwind because I built a tool last summer.');
+  const slow = [];
+  for (const [name, make] of Object.entries(classes)) {
+    // Best of two at 5,000; at 50,000 a second run only when the first looks slow, so a stray
+    // garbage collection can't fail it. Quadratic growth (100x for 10x the text) still fails.
+    const small = Math.min(run(make(5000)), run(make(5000)));
+    const first = run(make(50000));
+    const large = first < 150 ? first : Math.min(first, run(make(50000)));
+    if (large >= 300 || large >= Math.max(small * 30, 150)) slow.push(`${name}: ${large.toFixed(0)} ms at 50,000 characters, ${small.toFixed(0)} ms at 5,000`);
+  }
+  assert.deepEqual(slow, [], 'each class is under 300 ms at 50,000 characters and grows about linearly');
+});
