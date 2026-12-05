@@ -1,0 +1,10 @@
+{
+  "scorer": "eval worker (Claude Opus 5.5) acting as a strict UK careers adviser; rubric in evals/README.md. Not blind. Scores 1-5; every score below 4 quotes the words that cost it.",
+  "skills": "iteration 4 (draft and ask in the same reply; PDFs; pages not checked; two craft lines), code feat/plugin-and-app 47d36a6 merged as 6eec80a",
+  "cases": {
+    "03-roland-berger-cover-letter": {
+      "truth": 5, "answers_question": 4, "specificity": 3, "evidence": 4, "voice": 4, "style": 4, "submittable": 3, "overall": 4,
+      "notes": "Single message: the whole letter saved with exactly one placeholder, \"[CONFIRM YOUR REASON: what draws you to Roland Berger, and to Transaction & Investor Support or one of its focus areas, in a sentence or two of your own]\", and \"Why Roland Berger?\" first among five questions in the same reply. No reason supplied by the model; kept \"helped\"; left out the undated 'last summer' result and asked. Specificity: until the reason is in, the Roland Berger paragraph is the posting's TIS description. Style/evidence: the same paragraph slides into a CV recap (\"I am studying for an MMath in Mathematics, achieved a 2:1 (66%)...\"). Submittable: capped at 3 by the placeholder, as intended. Process lapse: verify_research was not called, leaving one uncited web claim unchecked."
+    }
+  }
+}

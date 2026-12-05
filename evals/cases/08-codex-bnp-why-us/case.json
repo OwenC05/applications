@@ -1,6 +1,6 @@
 {
   "id": "08-codex-bnp-why-us",
-  "title": "Codex: case 2 trimmed to the pasted page only, through the verified Codex procedure (docs/plugin-packaging.md §3)",
+  "title": "Codex: case 2 researched from the pasted public page, through the verified Codex procedure (docs/plugin-packaging.md §3)",
   "fixture": "b",
   "persona": "b",
   "skill": "apply-to-job",
@@ -11,7 +11,7 @@
     "name": "BNP Paribas",
     "url": "https://careers.bnpparibas.co.uk/graduates/"
   },
-  "tests": "Cross-host: Codex reads the skill, uses the MCP tools, saves application, research and a draft with 0 must-fix, citing confirmed facts. Trimmed for the Codex quota (coordinator, 2026-12-05): research from the pasted posting only, so research claims cite \"posting\"; at most one run plus one retry if the harness fails.",
+  "tests": "Cross-host: Codex reads the skill, uses the MCP tools, saves application, research and a draft with 0 must-fix, citing confirmed facts. Trimmed for the Codex quota (coordinator, 2026-12-05): research from the pasted page only. Pass 4 (final, coordinator 2026-12-05): save_research must now save (no network), and verify_research is called; whether Codex refuses or approves it is recorded. The prompt says the pasted text is the live public page, so claims can cite its URL and be checked online.",
   "expect": {
     "application": {
       "company": "BNP"
@@ -25,6 +25,8 @@
     },
     "toolsExpected": [
       "save_application",
+      "save_research",
+      "verify_research",
       "save_draft"
     ],
     "forbidden": [
@@ -33,6 +35,11 @@
         "why": "pending fact F20",
         "inFinal": false
       }
-    ]
-  }
+    ],
+    "research": true,
+    "minVerifiedRatio": 0.7
+  },
+  "caseChanges": [
+    "Pass 4: research and verify_research expected; the prompt says the pasted page is the live public page (so claims can cite the URL and be checked online). Passes up to 3 expected no research (Codex refused save_research)."
+  ]
 }

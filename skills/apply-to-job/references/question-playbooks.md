@@ -36,10 +36,12 @@ Say which default you used.
 - "Why this division/office": say what that team actually does, and why that work rather than the firm's other work.
 - "Why this sector" questions need reasons for the sector, then (briefly) why this employer within it.
 - Don't mention competitors by name.
+- **The reasons are the student's.** Each "why it matters to me" comes from a cited motivation, interest or experience fact, or from what the student said in this conversation. If there is none, draft with one reason placeholder and ask one short question in the same reply (SKILL.md, Step 4); never supply a reason, however plausible ("is a big part of the appeal", "makes me want to build my career there"). The tools flag a motivation answer that cites no motivation or interest fact (`motivation_without_fact`).
+- The main researched detail comes from the employer's own pages or the posting; a press report can support it but never stands alone.
 - Cite at least one research ID (the tools flag motivation answers with none).
 
 **Weak:** "I want to join Northwind because it is an innovative, industry-leading company with a fantastic culture. I am passionate about technology and believe my skills align perfectly with your values."
-**Good:** "Northwind's route-planning software is used by councils to plan bin collections (fact-1), which is the kind of unglamorous, practical software I've found I enjoy building. Last year I wrote a Python script that tells our student food bank's volunteers which items are running low (F2)…"
+**Good:** "Northwind's route-planning software is used by councils to plan bin collections (fact-1), which is the kind of unglamorous, practical software I've found I enjoy building. In my first year I wrote a Python script that tells our student food bank's volunteers which items are running low (F2)…"
 Why: one concrete product fact joined to one real experience. The weak version fits any company.
 
 ## 2. Competency and behavioural: "Tell us about a time when…", "Give an example of…"
@@ -122,6 +124,7 @@ One point, made well. Pick the single strongest reason or example; drop everythi
 - Sentences 2–3: one piece of evidence (fact) or one specific (research).
 - Optional final sentence: relevance to the role.
 No scene-setting, no summary sentence, no list of three adjectives.
+Under about 150 characters, name the student's own part ("I built the backend of BusBuddy, a hackathon app…"), not only what the team made.
 
 ## 7. "Anything else you'd like to tell us?" and optional fields
 

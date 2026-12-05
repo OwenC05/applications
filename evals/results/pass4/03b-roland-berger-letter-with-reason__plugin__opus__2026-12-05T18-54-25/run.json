@@ -1,0 +1,22 @@
+{
+  "caseId": "03b-roland-berger-letter-with-reason",
+  "arm": "plugin",
+  "model": "opus",
+  "label": "pass4",
+  "host": "claude",
+  "runName": "03b-roland-berger-letter-with-reason__plugin__opus__2026-12-05T18-54-25",
+  "port": 65297,
+  "git": {
+    "head": "bf81e82",
+    "dirty": false
+  },
+  "skillsHash": "79c42d58b1b9",
+  "startedAt": "2026-12-05T18:54:36.151Z",
+  "endedAt": "2026-12-05T18:58:22.767Z",
+  "seconds": 227,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": ""
+}

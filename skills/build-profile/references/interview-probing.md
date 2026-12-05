@@ -6,9 +6,9 @@ The aim is examples an employer can believe: specific situations, the student's 
 
 From `get_interview` (`limit: 5`), pick by value to the student's target roles:
 1. **Eligibility and basics forms always ask:** right to work, availability dates, locations, grades and predicted grades (if missing).
-2. **Competencies with no example yet:** teamwork, leadership, problem-solving, communication, resilience or setback, initiative, attention to detail.
-3. **Sector essentials:** tech (a technical project, a bug or trade-off), finance (analysis done, commercial interest), law (a recent development they followed, attention to detail), consulting (explaining analysis, a client-like situation), engineering (a project with constraints).
-4. **Motivation:** why the sector, what they enjoy doing.
+2. **Motivation, if the profile has fewer than 2 `motivation` facts:** why the sector or kind of work, what they enjoy doing, what they want to do next, what matters to them in an employer. Almost every form asks "why us", and only the student's own reasons can answer it. Save each reason as a `motivation` fact.
+3. **Competencies with no example yet:** teamwork, leadership, problem-solving, communication, resilience or setback, initiative, attention to detail.
+4. **Sector essentials:** tech (a technical project, a bug or trade-off), finance (analysis done, commercial interest), law (a recent development they followed, attention to detail), consulting (explaining analysis, a client-like situation), engineering (a project with constraints).
 5. Then breadth: interests, distinctive experiences, writing preferences.
 
 Tell the student why you're asking ("Most bank applications ask for a teamwork example, and there isn't one on your profile yet").

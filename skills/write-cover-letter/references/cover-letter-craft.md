@@ -33,6 +33,8 @@ Name the role exactly as advertised. A reference number can go in the first sent
 ## Paragraph 2: why them
 
 - 2–3 specifics from research (programme structure, the team's clients or products, a dated recent development, a value with evidence of it in practice), each joined to the student ("…which is the world I saw at…").
+- The link to the student is their own reason: a cited motivation, interest or experience fact, or what they said in this conversation. If there is none, write the letter with one reason placeholder and ask one short question in the same reply (SKILL.md, step 5); never supply a reason they didn't give.
+- The main specific comes from the employer's own pages or the posting; a press report can support it but never stands alone.
 - **Swap test:** if the paragraph survives a change of employer name, it fails.
 - No prestige praise, no copied marketing lines, no list of every product.
 

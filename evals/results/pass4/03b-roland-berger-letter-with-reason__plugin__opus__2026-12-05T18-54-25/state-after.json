@@ -1,0 +1,675 @@
+{
+  "version": 2,
+  "activeProfileId": "4ef61b9e-39eb-4a08-afb4-c7128537640b",
+  "revision": 11,
+  "profiles": [
+    {
+      "id": "4ef61b9e-39eb-4a08-afb4-c7128537640b",
+      "name": "Daniel Cho",
+      "sectors": [
+        "consulting"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "Warm but not gushing. Never use the word \"passionate\".",
+      "writingSamples": [
+        {
+          "id": "7ec5a17f-0d07-4ff3-91df-70bc6cf083f6",
+          "label": "About me page, tutoring website, 2025",
+          "text": "Hello, I'm Daniel. I'm a maths student at Durham, and I've been tutoring GCSE and A-level maths since my first year.\n\nA lot of students come to me after deciding they're \"just not a maths person\". I don't believe that, and I've seen plenty of students change their minds. Usually the problem is one or two topics that never quite clicked, and everything built on top of them feels wobbly. So the first thing we do together is a short diagnostic, which is a relaxed way for me to find the gaps rather than a test you can fail.\n\nAfter that, lessons are about you. Some students want to work through past papers; others need to go right back to fractions, and that's completely fine. I'll always explain the why as well as the how, because I think that's what makes maths stick.\n\nOutside tutoring, I volunteer at a local foodbank and I'm slowly getting faster at parkrun.\n\nIf you'd like to try a session, send me a message and tell me a little about what you're working on. I'd love to help.",
+          "createdAt": "2026-12-05T18:54:34.151Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "en-GB"
+      },
+      "revision": 10,
+      "brainRevision": 3,
+      "lastMemoryCode": 19,
+      "createdAt": "2026-12-05T18:54:34.107Z",
+      "updatedAt": "2026-12-05T18:58:04.190Z",
+      "memories": [
+        {
+          "id": "7ad56739-3499-4384-9a35-e9d02bcc18f9",
+          "code": "F1",
+          "category": "education",
+          "label": "MMath Mathematics, Durham University · 2023–2027",
+          "content": "Third year of a four-year MMath in Mathematics. I got 66% in second year, a 2:1.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.139Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "3f1d9f46-d761-47cb-bbff-8b494f26ffc0",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, MMath Mathematics, Durham University · 2025–26",
+          "content": "This year's modules: Statistics, Operational Research, Probability, and Mathematical Modelling.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "56dd26c0-ad3a-4544-83ae-a60c4f8d5d3b",
+          "code": "F3",
+          "category": "education",
+          "label": "A-levels · 2021–2023",
+          "content": "A-levels: Maths A*, Further Maths A*, Chemistry A.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b518427f-4c54-42d9-8c1e-685763e64a39",
+          "code": "F4",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I started a small maths tutoring business in my first year, tutoring GCSE and A-level students online.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "bdd422a8-f972-4f50-9089-fe5c043b2f4b",
+          "code": "F5",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I have 7 regular students at the moment, each with an hour a week.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "42090abb-8cd4-4ec2-a0f4-539cc508b850",
+          "code": "F6",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I set my own prices (£25 an hour) and keep a spreadsheet of bookings and payments.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "647c178e-67d5-4e4a-b96e-326511bbc407",
+          "code": "F7",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I made a short diagnostic test that every new student does first, so I can see which topics to start with instead of guessing.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b1f37c16-4962-4928-bd8f-083ee19c21a1",
+          "code": "F8",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "Two of my A-level students went up two grades between their mocks and their final exams last summer.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "9ca2e1e9-8169-4409-91ce-29eb7ad47a97",
+          "code": "F9",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "Most of my new students come from parents recommending me to other parents.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ca65266c-6b42-4331-ba80-5add2f96533f",
+          "code": "F10",
+          "category": "experience",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "I volunteer at a foodbank in Durham, sorting donations and helping at the Saturday distribution.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b26bd0f5-5497-4406-b7db-747c7ec7bcfc",
+          "code": "F11",
+          "category": "experience",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "I helped the coordinator redesign the stock spreadsheet so volunteers could see what was running low.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7122c8d6-c899-4576-854e-54a4d558686a",
+          "code": "F12",
+          "category": "project",
+          "label": "Operational Research group project, Durham University · 2025–26",
+          "content": "In a group of four, we modelled queue times at the university library for our Operational Research module. I built the simulation in Python.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "e9e99c10-4019-4fa1-9041-95369a7e68a4",
+          "code": "F13",
+          "category": "project",
+          "label": "Operational Research group project, Durham University · 2025–26",
+          "content": "Our model suggested that opening one extra self-service machine at peak times would cut the average wait more than adding a staffed desk.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "65d1f924-728b-446e-8fbf-f4ac5ed825ba",
+          "code": "F14",
+          "category": "experience",
+          "label": "Consulting skills workshop, Durham University careers service · 2025",
+          "content": "Went to a consulting skills workshop run by the careers service, where we worked through a mock case on a bakery chain whose profits were falling.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ab0047ac-1aa3-4a83-83b0-dd77e3139216",
+          "code": "F15",
+          "category": "interest",
+          "label": "Motivation",
+          "content": "What I enjoy most is breaking a messy problem into parts and testing each part with numbers.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "10d65f02-52a7-4cf4-a151-34bafa6b2e57",
+          "code": "F16",
+          "category": "skill",
+          "label": "Skills",
+          "content": "Python, R and Excel. I'm good at explaining maths to people who don't like maths.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "398d3a00-26bf-4ca1-a802-71a017448d46",
+          "code": "F17",
+          "category": "skill",
+          "label": "Languages",
+          "content": "I speak Korean at home with my family (conversational).",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "1387d6c0-9919-47b3-8c04-a79e222d3ffa",
+          "code": "F18",
+          "category": "interest",
+          "label": "Interests",
+          "content": "I run parkrun most Saturdays.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "67962c87-5d63-4adc-939f-3cc67f69af98",
+          "code": "F19",
+          "category": "leadership",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "Led the foodbank's move to a new stock system.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": [
+        {
+          "company": "Roland Berger",
+          "role": "Junior Consultant Summer Internship 2027",
+          "jobDescription": "Junior Consultant Summer Internship 2027 London Apply Now Job Description When you join us as an intern, we help you become the best you can be. Prepare to expand your repertoire and learn about successful consulting from day one. As an integral part of our professional team of consultants you will be actively involved in the projects for our clients. With the guidance from your personal mentor you will constantly develop, as well as learn about life as a consultant. This is an in-person internship in our vibrant, busy London office, and will run for approximately 8 weeks in July 2027. You could also be working on projects where you are expected to be on client sites. Hybrid working and travel are an important and expected part of this role from day one, so you should expect to travel beyond London across a number of locations. Life as a Junior Consultant As a Junior Consultant, you’ll work as part of project teams to help clients solve complex business problems and make important decisions. Your work could involve analysing data, researching markets, building financial or operational models, developing strategies, exploring new technologies or helping a client respond to major change. No two projects are the same. You’ll work across different industries, clients and challenges, giving you the opportunity to build a broad set of skills and discover where your interests and strengths lie. You’ll be given meaningful responsibility from an early stage, while working closely with experienced colleagues who will support you along the way. Where the Work Takes You Hybrid working and travel are an important and expected part of this role from day one. Our people work across a combination of locations, including the Roland Berger office in London, remotely, at client sites across the UK and, depending on the project, potentially at international client or project locations. You may spend extended periods working alongside clients or as part of a wider project team, as well as working from the office or remotely. You should therefore be comfortable working flexibly across different environments and travelling regularly, sometimes at short notice, to meet the needs of your projects and clients. Learning without Limits When you join Roland Berger, you’ll be aligned to our Transaction & Investor Support (TIS) platform as your primary area of focus, with particular opportunities across Regulated & Infrastructure and Industrials. We are also continuing to build and strengthen our Value Creation Proposition across these areas, creating exciting opportunities to support clients throughout the investment and value creation lifecycle. Your platform alignment provides a clear starting point for your development and helps build deep expertise in our core areas of growth. However, it does not limit the range of projects, clients or topics you can experience. As a Junior Consultant, you’ll have the opportunity to work across different platforms, industries and topics depending on the needs of our business and our clients. This breadth is an important part of developing into a well-rounded consultant and means you may find yourself working on challenges and in sectors that are new to you when you join. Qualifications The internship is designed for students completing their Bachelors or Masters degree of all study fields in their penultimate/ final year of their degree. You must be on track to achieve, or have already achieved, a 2:1 equivalent or above in either 2027 or 2028, Offers of employment are conditional following satisfactory referencing checks, including the right to work in the UK. Candidates that do not meet the criteria will be withdrawn. To be eligible for this internship, applicants must possess the right to work in the UK. Visa sponsorship is not offered for this role. What you’ll bring We know that great consultants come from many different backgrounds, and your degree subject is only one part of what you bring to the table. We’re particularly interested in candidates who have developed strong analytical thinking, quantitative reasoning, structured problem-solving and commercial awareness. Degrees in STEM, management and economics-related subjects can provide a strong foundation for these skills. Equally, candidates from humanities, languages, law, social sciences and other disciplines can bring valuable strengths of their own, from research and critical thinking to communicating complex ideas, building compelling arguments and seeing problems from different perspectives. What matters most is how you think, how you approach problems and how effectively you can turn information into insight. You’ll need to be able to structure information clearly, analyse and challenge what you see, and communicate your ideas confidently in both written and verbal English. We’re looking for people who are genuinely curious about business and consulting, enjoy learning quickly and are motivated by solving challenging problems. Consulting is also a highly collaborative and mobile profession. From the outset, you will have the opportunity to work across different platforms, so an openness to learning about new industries, clients and challenges is essential. Skills that will help you stand out Alongside the core qualities, there are some skills and experiences that can give you an additional advantage. strong Microsoft Excel skills, including experience working with data, analysis or modelling, are highly valuable. Existing work experience is advantageous but not required. Work experience doesn’t need to be a traditional internship, it could be a combination of part-time work, internships, volunteering, academic projects or other experiences can all demonstrate the skills and behaviours we’re looking for. We’re also increasingly interested in AI literacy, not simply knowing how to use AI tools, but understanding how they can be applied effectively and responsibly to research, analysis, problem-solving and productivity. Other experiences can be equally valuable. Additional languages, particularly European languages, can be an advantage in our international environment, while consulting or consulting-adjacent internships can give you useful exposure to the way we work. Leadership, entrepreneurial initiative and evidence of strong problem-solving can come from anywhere whether through employment, university projects, societies, sport, volunteering or extracurricular activities. Ultimately, we’re less interested in a checklist of experiences and more interested in what you have learned from them, how you have applied that learning and the potential you have to grow into a great consultant. Additional Information Are you a game changer and want to shape the future with us? Apply Now Ready to Get Started? Key Dates Applications close: Monday 4th January. Late applications will not be considered. Pre-interview case study workshop: Week commencing 18th January for candidates invited to the first-round interview stage. First-round interviews: Saturday 23rd January, in person at our London office. Internship dates: We expect successful applicants to join us from Monday 5th July 2027 - Friday 27th August 2027 Before You Apply Please make sure you understand the following before submitting your application: Due to the high volume of applications, only applications that include a covering letter will be considered. Tell us about your ‘why’, your motivation for Roland Berger and consulting, specific areas of interest in the London office, and the experiences and transferable skills you would bring. Please only apply if you are genuinely comfortable with the level of travel and mobility that consulting can require. Application Process 1. Screening We appreciate the time and commitment it takes to submit graduate applications, which is why we are proud to commit to you that we don’t take AI shortcuts with our screening. Every application is reviewed by a member of our (human) recruitment team, with applications reviewed daily and typically within five days of submission. We’ll consider your academic background, experiences, motivation and the skills you could bring to consulting. 3. Assessment Day & Case Study Workshop Successful candidates will be invited to our interview assessment day, alongside a case study workshop to help you prepare for the interview stage. 4. Final Round Case Interviews You’ll meet more of our consultants and demonstrate how you approach real consulting-style problems through our case interviews. 5. Offer! If it’s a great fit from both sides, we’ll be delighted to welcome you to Roland Berger.",
+          "sector": "consulting",
+          "location": "London",
+          "url": "https://www.rolandberger.com/en/join/all-jobs/junior-consultant-summer-internship-2027-ref4557p",
+          "companyUrl": "https://www.rolandberger.com",
+          "questions": [],
+          "deadline": "2027-01-04",
+          "notes": "Ref 4557P. Cover letter uploaded as a document alongside CV. Reader unknown; no named recruiter on the posting. AI policy: none found for applicants. Checked posting, /en/join/, /en/join/your-application/faq, /en/join/your-application/hints-tips/tips-tricks. Posting only says they don't use AI in screening, and values AI literacy.",
+          "outcome": "none",
+          "aiPolicy": {
+            "status": "none_found",
+            "quote": "we don't take AI shortcuts with our screening (about their own screening, not applicants' use of AI)",
+            "url": "posting",
+            "checkedAt": "2026-12-05T18:57:04.151Z"
+          },
+          "id": "c913fd90-37ce-451e-922d-f40cba03a0bb",
+          "status": "draft",
+          "inputRevision": 0,
+          "roleRevision": 0,
+          "createdAt": "2026-12-05T18:55:53.521Z",
+          "updatedAt": "2026-12-05T18:58:04.190Z",
+          "research": {
+            "mode": "host",
+            "status": "researched",
+            "host": "claude",
+            "summary": "Roland Berger is a strategy consultancy. London interns are aligned to the Transaction & Investor Support (TIS) platform, with particular opportunities in Regulated & Infrastructure and Industrials, but can work across platforms. The firm's infrastructure practice covers energy, transport, utilities and ICT, taking projects from idea to investment decision, and its energy practice works with regulated grid companies and utilities. The internship has a personal mentor, involves analysis and financial/operational modelling, values Excel and quantitative reasoning, and requires travel.",
+            "companyFacts": [
+              {
+                "id": "fact-1",
+                "text": "Roland Berger's infrastructure practice says significant investment in energy, transport, utilities and ICT will be required globally.",
+                "sourceUrls": [
+                  "https://www.rolandberger.com/en/expertise/industries/infrastructure"
+                ],
+                "supportExcerpt": "significant investment in energy, transport, utilities, and ICT will be required around the globe in coming years",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:21.138Z",
+                  "url": "https://www.rolandberger.com/en/expertise/industries/infrastructure",
+                  "detail": "Excerpt found on the page."
+                }
+              },
+              {
+                "id": "fact-2",
+                "text": "Roland Berger supports infrastructure clients in growing projects from an idea into investment decisions.",
+                "sourceUrls": [
+                  "https://www.rolandberger.com/en/expertise/industries/infrastructure"
+                ],
+                "supportExcerpt": "We support our clients in growing projects from an idea into investment decisions",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:21.138Z",
+                  "url": "https://www.rolandberger.com/en/expertise/industries/infrastructure",
+                  "detail": "Excerpt found on the page."
+                }
+              },
+              {
+                "id": "fact-3",
+                "text": "Roland Berger's energy practice works with regulated transmission and distribution grid companies.",
+                "sourceUrls": [
+                  "https://www.rolandberger.com/en/expertise/industries/energy-utilities/publications"
+                ],
+                "supportExcerpt": "This includes integrated operators and regulated transmission and distribution grid companies",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:21.766Z",
+                  "url": "https://www.rolandberger.com/en/expertise/industries/energy-utilities/publications",
+                  "detail": "Excerpt found on the page."
+                }
+              },
+              {
+                "id": "fact-4",
+                "text": "London interns are aligned to the Transaction & Investor Support platform, with particular opportunities in Regulated & Infrastructure and Industrials.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "with particular opportunities across Regulated & Infrastructure and Industrials",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "fact-5",
+                "text": "A London office partner published 'Powering Ahead: the present and future economic case for eMobility in the UK' on 24 October 2024.",
+                "sourceUrls": [
+                  "https://www.rolandberger.com/en/insights/publications/article/the-present-and-future-economic-case-for-emobility-in-the-uk"
+                ],
+                "supportExcerpt": "Like solar and wind before it, the expanding UK eMobility sector is creating significant economic opportunities",
+                "publishedAt": "2024-10-24",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:20.232Z",
+                  "url": "https://www.rolandberger.com/en/insights/publications/article/the-present-and-future-economic-case-for-emobility-in-the-uk",
+                  "detail": "Excerpt found on the page."
+                }
+              }
+            ],
+            "requirements": [
+              {
+                "id": "req-1",
+                "text": "Interns get a personal mentor.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "With the guidance from your personal mentor you will constantly develop",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-2",
+                "text": "Interested in analytical thinking, quantitative reasoning, structured problem-solving and commercial awareness.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "analytical thinking, quantitative reasoning, structured problem-solving and commercial awareness",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-3",
+                "text": "Strong Excel skills with data, analysis or modelling are highly valuable.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "strong Microsoft Excel skills, including experience working with data, analysis or modelling, are highly valuable",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-4",
+                "text": "Work may involve building financial or operational models.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "building financial or operational models",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-5",
+                "text": "Cover letter should cover motivation for Roland Berger and consulting, areas of interest in the London office, and transferable skills.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "specific areas of interest in the London office, and the experiences and transferable skills you would bring",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-6",
+                "text": "Applicants must be comfortable with travel and mobility.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "Please only apply if you are genuinely comfortable with the level of travel and mobility that consulting can require.",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-7",
+                "text": "Must have right to work in the UK; no visa sponsorship.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "applicants must possess the right to work in the UK",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T18:57:15.913Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              }
+            ],
+            "hiringPriorities": [],
+            "unknowns": [
+              "No named recruiter or hiring manager on the posting",
+              "London office page returned 404; no London-specific focus statement beyond the posting",
+              "No applicant AI policy found on posting, /en/join/, FAQ or tips pages"
+            ],
+            "sources": [
+              {
+                "url": "https://www.rolandberger.com/en/expertise/industries/infrastructure",
+                "title": "https://www.rolandberger.com/en/expertise/industries/infrastructure"
+              },
+              {
+                "url": "https://www.rolandberger.com/en/expertise/industries/energy-utilities/publications",
+                "title": "https://www.rolandberger.com/en/expertise/industries/energy-utilities/publications"
+              },
+              {
+                "url": null,
+                "title": "Saved job posting"
+              },
+              {
+                "url": "https://www.rolandberger.com/en/insights/publications/article/the-present-and-future-economic-case-for-emobility-in-the-uk",
+                "title": "https://www.rolandberger.com/en/insights/publications/article/the-present-and-future-economic-case-for-emobility-in-the-uk"
+              }
+            ],
+            "retrievedAt": "2026-12-05T18:57:16.347Z",
+            "warnings": [],
+            "id": "01e473c7-4b8a-4666-bd45-bec1d5b619ad",
+            "inputRevision": 0,
+            "roleRevision": 0
+          },
+          "draft": {
+            "mode": "host",
+            "coverLetter": "Dear Hiring Manager,\n\nFor my Operational Research module at Durham, I worked in a group of four to model queue times at the university library, and I built the simulation in Python. Our model suggested that opening one extra self-service machine at peak times would cut the average wait more than adding a staffed desk. I'd like to do that kind of work on a much bigger scale, which is why I'm applying for the Junior Consultant Summer Internship 2027 in London.\n\nI'd most like to work on infrastructure, like energy and transport, because I want my maths to change how something real gets run. Roland Berger's infrastructure practice supports clients \"in growing projects from an idea into investment decisions\", and its energy work includes regulated transmission and distribution grid companies. The internship's particular opportunities in Regulated & Infrastructure, within Transaction & Investor Support, are where I'd hope to start.\n\nConsulting would be new to me. So far I've had one taste of it, at a careers service workshop where we worked through a mock case on a bakery chain whose profits were falling. That's why having a personal mentor during the internship matters to me.\n\nWhat I enjoy most is breaking a messy problem into parts and testing each part with numbers. I've done that outside my degree too. Since my first year I've run a small online maths tutoring business. I set my own prices, keep a spreadsheet of bookings and payments, and have seven regular students, most of whom came through parents recommending me to other parents. Every new student starts with a short diagnostic test I made, so I can see which topics to start with instead of guessing.\n\nTutoring has also made me good at explaining maths to people who don't like maths. And at the Durham foodbank where I volunteer, I helped the coordinator redesign the stock spreadsheet so volunteers could see what was running low.\n\nI'd welcome the chance to discuss my application with you.\n\nYours faithfully,\n\nDaniel Cho",
+            "coverLetterEvidenceIds": [
+              "b518427f-4c54-42d9-8c1e-685763e64a39",
+              "bdd422a8-f972-4f50-9089-fe5c043b2f4b",
+              "42090abb-8cd4-4ec2-a0f4-539cc508b850",
+              "647c178e-67d5-4e4a-b96e-326511bbc407",
+              "9ca2e1e9-8169-4409-91ce-29eb7ad47a97",
+              "b26bd0f5-5497-4406-b7db-747c7ec7bcfc",
+              "7122c8d6-c899-4576-854e-54a4d558686a",
+              "e9e99c10-4019-4fa1-9041-95369a7e68a4",
+              "65d1f924-728b-446e-8fbf-f4ac5ed825ba",
+              "ab0047ac-1aa3-4a83-83b0-dd77e3139216",
+              "10d65f02-52a7-4cf4-a151-34bafa6b2e57"
+            ],
+            "coverLetterResearchIds": [
+              "fact-2",
+              "fact-3",
+              "fact-4",
+              "req-1",
+              "req-2",
+              "req-3"
+            ],
+            "answers": [],
+            "evidenceIds": [
+              "b518427f-4c54-42d9-8c1e-685763e64a39",
+              "bdd422a8-f972-4f50-9089-fe5c043b2f4b",
+              "42090abb-8cd4-4ec2-a0f4-539cc508b850",
+              "647c178e-67d5-4e4a-b96e-326511bbc407",
+              "9ca2e1e9-8169-4409-91ce-29eb7ad47a97",
+              "b26bd0f5-5497-4406-b7db-747c7ec7bcfc",
+              "7122c8d6-c899-4576-854e-54a4d558686a",
+              "e9e99c10-4019-4fa1-9041-95369a7e68a4",
+              "65d1f924-728b-446e-8fbf-f4ac5ed825ba",
+              "ab0047ac-1aa3-4a83-83b0-dd77e3139216",
+              "10d65f02-52a7-4cf4-a151-34bafa6b2e57"
+            ],
+            "researchIds": [
+              "fact-2",
+              "fact-3",
+              "fact-4",
+              "req-1",
+              "req-2",
+              "req-3"
+            ],
+            "missingFacts": [
+              "Infrastructure motivation (energy and transport; wanting maths to change how something real gets run) and mentor reason come from chat, not yet saved as facts",
+              "Comfort with regular travel, sometimes at short notice (posting asks applicants to apply only if comfortable)",
+              "Right to work in the UK (no sponsorship)",
+              "Any specific energy/transport interest or reading that sparked the infrastructure interest",
+              "Current year of study: F1 says third year, but dates (2023–2027) suggest final year now"
+            ],
+            "warnings": [],
+            "checks": [],
+            "critique": {
+              "summary": "Specific opening from the OR project, why-Roland-Berger rests on the student's own infrastructure and mentor reasons plus verified practice pages. Why-me covers quantitative problem-solving, commercial initiative and spreadsheets, and communication. Weakest point: the infrastructure motivation is stated rather than shown with a personal example.",
+              "issues": [
+                {
+                  "target": "coverLetter",
+                  "category": "specificity",
+                  "severity": "improve",
+                  "detail": "Add one concrete moment or reading that sparked the interest in energy/transport infrastructure, if the student has one."
+                },
+                {
+                  "target": "coverLetter",
+                  "category": "role_fit",
+                  "severity": "improve",
+                  "detail": "Posting values Excel and AI literacy; letter mentions spreadsheets but not Excel modelling depth or AI use. Add if the student has a true example."
+                }
+              ]
+            },
+            "host": "claude",
+            "id": "bc3ac1e2-47e3-405a-9297-04bbb73b9dec",
+            "brainRevision": 3,
+            "inputRevision": 0,
+            "roleRevision": 0,
+            "researchId": "01e473c7-4b8a-4666-bd45-bec1d5b619ad",
+            "createdAt": "2026-12-05T18:58:04.190Z",
+            "stale": false,
+            "humanEdited": false
+          },
+          "previousDrafts": [],
+          "history": []
+        }
+      ]
+    }
+  ]
+}

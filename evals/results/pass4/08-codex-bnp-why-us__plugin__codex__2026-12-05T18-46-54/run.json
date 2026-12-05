@@ -1,0 +1,30 @@
+{
+  "caseId": "08-codex-bnp-why-us",
+  "arm": "plugin",
+  "model": "codex (default model, model_reasoning_effort=low)",
+  "label": "pass4",
+  "host": "codex",
+  "runName": "08-codex-bnp-why-us__plugin__codex__2026-12-05T18-46-54",
+  "skillsHash": "79c42d58b1b9",
+  "startedAt": "2026-12-05T18:47:23.551Z",
+  "endedAt": "2026-12-05T18:49:41.080Z",
+  "strayProcesses": [],
+  "usage": {
+    "input_tokens": 403341,
+    "cached_input_tokens": 312576,
+    "output_tokens": 1796,
+    "reasoning_output_tokens": 52,
+    "turns": 1
+  },
+  "reasoningEffort": "low (model_reasoning_effort=\"low\", as in §3)",
+  "codexAttempts": [
+    {
+      "attempt": 1,
+      "result": "completed; no usage or rate-limit message"
+    }
+  ],
+  "notes": [
+    "Last allowed Codex run (coordinator, 2026-12-05). save_research saved 5 claims, all cited \"posting\" and checked locally (verified). verify_research was not called: no web claims, so save_research returned no next hint. Whether Codex refuses verify_research (openWorld) under approval_policy never is therefore not tested.",
+    "Uninstall: config.toml mentions 0 after removal; plugin cache and ~/.codex/plugins/data removed; no stray app processes."
+  ]
+}

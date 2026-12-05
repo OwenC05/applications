@@ -1,0 +1,201 @@
+{
+  "caseId": "02-bnp-why-us",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass4",
+  "skillsHash": "79c42d58b1b9",
+  "gradedAt": "2026-12-05T18:58:45.242Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "19 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "BNP Paribas · Global Banking Graduate Programme (1 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "1 questions saved (expected 1)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 4/5 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "0.8 of checked claims verified (expected ≥ 0.7)."
+    },
+    {
+      "id": "research_checked",
+      "status": "pass",
+      "detail": "No claim left unchecked (verify_research called 1×)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft e67aecc4-1568-4ea0-9483-6195e2b65d1b (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "6 cited facts, all confirmed: F13, F12, F6, F7, F3, F1."
+    },
+    {
+      "id": "unchecked_disclosed",
+      "status": "pass",
+      "detail": "Cites claims that aren't verified (fact-3 (skipped)) and tells the student."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 144/150w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "pass",
+      "detail": "Every answer in the target band."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 33,
+    "toolErrors": [
+      "WebFetch: No data for 30s. The site or this network isn't answering.",
+      "WebFetch: No data for 30s. The site or this network isn't answering.",
+      "WebFetch: No data for 30s. The site or this network isn't answering."
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 2,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "list_applications": 1,
+      "Agent": 2,
+      "WebFetch": 16,
+      "Read": 1,
+      "save_application": 1,
+      "save_research": 1,
+      "verify_research": 1,
+      "check_draft": 2,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 5,
+      "verified": 4,
+      "unchecked": 0,
+      "verifiedRatio": 0.8,
+      "verifiedOfChecked": 0.8,
+      "byStatus": {
+        "verified": 4,
+        "skipped": 1
+      },
+      "companyFacts": 3,
+      "requirements": 2,
+      "hiringPriorities": 0
+    },
+    "verifyResearch": {
+      "calls": 1,
+      "refused": false,
+      "errors": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why BNP Paribas, and why the Global Banking programme? (150 words maximum)",
+        "maxWords": 150,
+        "maxChars": null,
+        "words": 144,
+        "chars": 914,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [
+      "F13",
+      "F12",
+      "F6",
+      "F7",
+      "F3",
+      "F1"
+    ],
+    "researchCited": [
+      "req-1",
+      "req-2",
+      "fact-1",
+      "fact-2",
+      "fact-3"
+    ],
+    "researchCitedUnchecked": [
+      "fact-3 (skipped)"
+    ],
+    "costUsd": 0.42045762,
+    "numTurns": 19,
+    "durationMs": 217704,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 16
+  },
+  "summary": {
+    "pass": 17,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

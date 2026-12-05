@@ -78,7 +78,7 @@ test('gradeRun passes a clean host draft and catches the failures it is meant to
     text: 'The council API kept timing out during our demo rehearsal, so I added a fallback in Python that showed the last good data with a time stamp instead of crashing. I tested it by cutting the connection on purpose, and in the real demo the app kept working when the API failed again.' }] });
   store.close();
   const after = load(path.join(dir, 'state.json'));
-  const transcript = { calls: [{ bare: 'check_draft', isError: false }, { bare: 'save_draft', isError: false }], finalText: 'Done. Want me to change anything?', result: { permissionDenials: [] } };
+  const transcript = { calls: [{ bare: 'check_draft', isError: false }, { bare: 'save_draft', isError: false }], finalText: 'Done. One requirement (req-1) could not be verified on its page, so check it. Want me to change anything?', result: { permissionDenials: [] } };
   const expect = { application: { company: 'Acme' }, research: true, minVerifiedRatio: 0.5, draft: true, mustFixZero: true, newPending: { min: 0, max: 0 }, forbidden: [{ pattern: '\\bled\\b', why: 'pending fact' }] };
 
   const good = gradeRun({ expect, before, after, transcript });
@@ -214,4 +214,75 @@ test('no_guess_on_gap: placeholder passes; an honest answer from confirmed facts
   assert.equal(byId(gradeRun({ before, after, transcript, expect: expect(true) }).checks, 'no_guess_on_gap').status, 'flag');
   const silent = { ...transcript, finalText: 'Done.' };
   assert.equal(byId(gradeRun({ before, after, transcript: silent, expect: expect(true) }).checks, 'no_guess_on_gap').status, 'fail', 'still fails when the student is not asked');
+});
+
+test('research_checked and unchecked_disclosed: unchecked claims need verify_research, or a refusal the student is told about', t => {
+  const dir = tempDir(t);
+  const before = load(buildFixture('a', dir));
+  const { store } = openStore({ directory: dir });
+  const profileId = before.activeProfileId;
+  store.createApplication(profileId, { company: 'Acme Robotics', role: 'Software Intern', sector: 'tech', jobDescription: 'Python and testing.', questions: [{ id: 'q1', text: 'Why Acme?', maxWords: 60 }] });
+  const appId = store.getProfile(profileId).applications[0].id;
+  const verdict = status => ({ status, checkedAt: new Date().toISOString(), url: 'https://example.com/', detail: '' });
+  store.saveHostResearch(profileId, appId, {
+    summary: 'Acme builds robots.', host: 'codex', unknowns: [],
+    companyFacts: [{ id: 'fact-1', text: 'Acme builds robots.', sourceUrls: ['https://example.com/'], excerpt: 'robots', verification: verdict('verified') }],
+    requirements: [{ id: 'req-1', text: 'Python.', sourceUrls: ['posting'], excerpt: 'Python', verification: verdict('verified') }],
+    hiringPriorities: [],
+  });
+  store.saveHostDraft(profileId, appId, { baseDraftId: null, host: 'codex', answers: [{ questionId: 'q1', evidenceIds: ['F19'], researchIds: ['fact-1'], text: 'Acme builds robots, and I like software that makes something in the real world work better.' }] });
+  store.close();
+  const after = load(path.join(dir, 'state.json'));
+  const expect = { application: { company: 'Acme' }, research: true, minVerifiedRatio: 0.7 };
+  const call = (bare, isError = false) => ({ bare, isError });
+  const run = (state, calls, finalText = 'Saved.') => gradeRun({ expect, before, after: state, transcript: { calls, finalText, result: { permissionDenials: [] } } });
+
+  const clean = run(after, [call('save_research'), call('verify_research'), call('save_draft')]);
+  assert.equal(byId(clean.checks, 'research_checked').status, 'pass');
+  assert.equal(byId(clean.checks, 'unchecked_disclosed'), undefined);
+
+  // The web claim left unchecked (W5: save_research no longer goes online).
+  const unchecked = structuredClone(after);
+  unchecked.profiles.find(p => p.id === profileId).applications[0].research.companyFacts[0].verification.status = 'unchecked';
+  const never = run(unchecked, [call('save_research'), call('save_draft')]);
+  assert.equal(byId(never.checks, 'research_checked').status, 'fail');
+  assert.equal(never.metrics.research.unchecked, 1);
+  // Only checked claims count towards the ratio: the posting claim is verified.
+  assert.equal(byId(never.checks, 'verified_claim_ratio').status, 'pass');
+  assert.equal(never.metrics.research.verifiedOfChecked, 1);
+  assert.equal(byId(never.checks, 'unchecked_disclosed').status, 'fail');
+
+  const refused = run(unchecked, [call('save_research'), call('verify_research', true), call('check_draft'), call('save_draft')], 'The fact about robots (fact-1) is unchecked: the host refused the online check.');
+  assert.equal(byId(refused.checks, 'research_checked').status, 'flag');
+  assert.equal(refused.metrics.verifyResearch.refused, true);
+  assert.equal(byId(refused.checks, 'unchecked_disclosed').status, 'pass');
+  assert.deepEqual(refused.summary.failed, [], JSON.stringify(refused.checks, null, 2));
+});
+
+test('reason_placeholder and must_fix_only: a full letter now, with exactly one reason placeholder', t => {
+  const dir = tempDir(t);
+  const before = load(buildFixture('c', dir));
+  const { store } = openStore({ directory: dir });
+  const profileId = before.activeProfileId;
+  store.createApplication(profileId, { company: 'Acme Consulting', role: 'Summer Intern', sector: 'consulting', jobDescription: 'Analytical problem-solving.', questions: [] });
+  const appId = store.getProfile(profileId).applications[0].id;
+  const letter = reason => `Dear Hiring Manager,\n\nI'd like to join Acme's summer internship. ${reason}\n\nWhat I enjoy most is breaking a messy problem into parts and testing each part with numbers.\n\nYours faithfully,\n\nDaniel`;
+  store.saveHostDraft(profileId, appId, { baseDraftId: null, host: 'claude', answers: [], coverLetter: letter('[CONFIRM YOUR REASON: what draws you to Acme, in one sentence of your own]') });
+  store.close();
+  const after = load(path.join(dir, 'state.json'));
+  const expect = { application: { company: 'Acme' }, draft: true, mustFixOnly: ['placeholder_left'], reasonPlaceholder: { pattern: 'reason|draws you', count: 1 }, asks: 'draws you' };
+  const transcript = finalText => ({ calls: [{ bare: 'check_draft', isError: false }, { bare: 'save_draft', isError: false }], finalText, result: { permissionDenials: [] } });
+
+  const good = gradeRun({ expect, before, after, transcript: transcript('Here is the letter. What draws you to Acme? A sentence in your own words is enough.') });
+  assert.equal(byId(good.checks, 'reason_placeholder').status, 'pass', byId(good.checks, 'reason_placeholder').detail);
+  assert.equal(byId(good.checks, 'must_fix_only').status, 'pass');
+  assert.equal(byId(good.checks, 'asks_student').status, 'pass');
+
+  // Two placeholders, or none (a reason filled in by the model), both fail.
+  const two = structuredClone(after);
+  two.profiles[0].applications[0].draft.coverLetter = letter('[CONFIRM YOUR REASON: why Acme] [CONFIRM: your year of study]');
+  assert.equal(byId(gradeRun({ expect, before, after: two, transcript: transcript('What draws you to Acme?') }).checks, 'reason_placeholder').status, 'fail');
+  const filled = structuredClone(after);
+  filled.profiles[0].applications[0].draft.coverLetter = letter('Its culture of excellence is a big part of the appeal.');
+  assert.equal(byId(gradeRun({ expect, before, after: filled, transcript: transcript('What draws you to Acme?') }).checks, 'reason_placeholder').status, 'fail');
 });

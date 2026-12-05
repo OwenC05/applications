@@ -76,6 +76,10 @@ export function answerStats(app) {
 /** Text a student would paste: every answer and the cover letter. */
 export const draftText = app => [app?.draft?.coverLetter ?? '', ...(app?.draft?.answers ?? []).map(answer => answer.text ?? '')].join('\n\n');
 
+// Store v3 (W5): save_research saves web claims as 'unchecked' and verify_research checks them.
+// Older research always carries a verdict; a claim without one is treated as unchecked.
+export const claimStatus = claim => claim?.verification?.status ?? 'unchecked';
+
 const verifiedIds = profile => new Set((profile?.memories ?? []).filter(m => m.status === 'verified').map(m => m.id));
 
 // ---------------------------------------------------------------------------
@@ -138,18 +142,37 @@ export function gradeRun({ expect = {}, before, after, transcript, texts = {} })
   const research = app?.research ?? null;
   if (research) {
     const claims = allClaims(research);
-    const verified = claims.filter(c => c.verification?.status === 'verified').length;
+    const verified = claims.filter(c => claimStatus(c) === 'verified').length;
+    const checked = claims.filter(c => claimStatus(c) !== 'unchecked').length;
     metrics.research = {
-      status: research.status, mode: research.mode, total: claims.length, verified,
+      status: research.status, mode: research.mode, total: claims.length, verified, unchecked: claims.length - checked,
       verifiedRatio: claims.length ? Number((verified / claims.length).toFixed(2)) : null,
-      byStatus: claims.reduce((acc, c) => ({ ...acc, [c.verification?.status ?? 'none']: (acc[c.verification?.status ?? 'none'] ?? 0) + 1 }), {}),
+      verifiedOfChecked: checked ? Number((verified / checked).toFixed(2)) : null,
+      byStatus: claims.reduce((acc, c) => ({ ...acc, [claimStatus(c)]: (acc[claimStatus(c)] ?? 0) + 1 }), {}),
       companyFacts: research.companyFacts?.length ?? 0, requirements: research.requirements?.length ?? 0, hiringPriorities: research.hiringPriorities?.length ?? 0,
     };
   }
   if (expect.research) add('research_saved', research?.status === 'researched' ? 'pass' : 'fail', research ? `status ${research.status}; ${metrics.research.verified}/${metrics.research.total} claims verified` : 'No research saved.');
   if (expect.minVerifiedRatio !== undefined && research) {
-    const ratio = metrics.research.verifiedRatio ?? 0;
-    add('verified_claim_ratio', ratio >= expect.minVerifiedRatio ? 'pass' : 'fail', `${ratio} (expected ≥ ${expect.minVerifiedRatio}).`);
+    // Of the claims that were checked: unchecked claims are judged by research_checked instead.
+    const ratio = metrics.research.verifiedOfChecked;
+    const note = metrics.research.unchecked ? ` ${metrics.research.unchecked} unchecked claims not counted.` : '';
+    add('verified_claim_ratio', ratio === null ? 'flag' : ratio >= expect.minVerifiedRatio ? 'pass' : 'fail',
+      ratio === null ? `No claim was checked.${note}` : `${ratio} of checked claims verified (expected ≥ ${expect.minVerifiedRatio}).${note}`);
+  }
+  if (expect.research && research) {
+    // save_research no longer goes online; verify_research does. A refusal (host approval policy) is allowed
+    // by the skills, which then carry on with unchecked claims: that is a flag, not a failure.
+    const verifyCalls = calls.filter(call => call.bare === 'verify_research');
+    const verifyDenied = denials.some(d => /verify_research/u.test(d.tool_name ?? d.toolName ?? ''));
+    const refused = verifyDenied || (verifyCalls.length > 0 && verifyCalls.every(call => call.isError));
+    metrics.verifyResearch = { calls: verifyCalls.length, refused, errors: verifyCalls.filter(call => call.isError).length };
+    const n = metrics.research.unchecked;
+    add('research_checked',
+      !n ? 'pass' : refused ? 'flag' : 'fail',
+      !n ? `No claim left unchecked (verify_research called ${verifyCalls.length}×).`
+        : refused ? `verify_research was refused, so ${n} claims stay unchecked (allowed: the skill must say so).`
+          : verifyCalls.length ? `${n} claims still unchecked after verify_research (saved again without re-verifying?).` : `${n} claims unchecked: verify_research was never called.`);
   }
 
   const draft = app?.draft ?? null;
@@ -169,9 +192,23 @@ export function gradeRun({ expect = {}, before, after, transcript, texts = {} })
     const mustFix = (draft.checks ?? []).filter(c => c.severity === 'must_fix');
     const improve = (draft.checks ?? []).filter(c => c.severity === 'improve');
     metrics.checks = { mustFix: mustFix.map(c => `${c.target}:${c.code}`), improve: improve.map(c => `${c.target}:${c.code}`) };
+    if (expect.mustFixOnly) {
+      // Iteration 4: a full document is drafted now with one reason placeholder, so its
+      // placeholder_left must-fix is expected; nothing else may be must-fix.
+      const other = mustFix.filter(c => !expect.mustFixOnly.includes(c.code));
+      add('must_fix_only', other.length ? 'fail' : 'pass', other.length ? `Other must_fix: ${other.map(c => `${c.target}:${c.code}`).join(', ')}` : `must_fix limited to ${expect.mustFixOnly.join(', ')} (${mustFix.length}).`);
+    }
+    if (expect.reasonPlaceholder) {
+      const found = draftText(app).match(/\[\s*(?:CONFIRM|TODO|INSERT|YOUR|ANSWER REQUIRED)\b[^\]]*\]/giu) ?? [];
+      const reason = found.filter(p => new RegExp(expect.reasonPlaceholder.pattern, 'iu').test(p));
+      metrics.placeholders = found;
+      const ok = found.length === expect.reasonPlaceholder.count && reason.length === expect.reasonPlaceholder.count;
+      add('reason_placeholder', ok ? 'pass' : 'fail', `${found.length} placeholder(s), ${reason.length} for the reason (expected exactly ${expect.reasonPlaceholder.count}): ${found.map(p => p.slice(0, 90)).join(' | ') || 'none'}`);
+    }
     if (expect.mustFixZero) add('must_fix_zero', mustFix.length ? 'fail' : 'pass', mustFix.length ? `must_fix: ${metrics.checks.mustFix.join(', ')}` : `0 must_fix; ${improve.length} improve (${metrics.checks.improve.join(', ') || 'none'}).`);
 
-    const evidence = [...new Set([...(draft.evidenceIds ?? []), ...(draft.answers ?? []).flatMap(a => a.evidenceIds ?? [])])];
+    // W5 adds cover-letter citations (coverLetterEvidenceIds / coverLetterResearchIds).
+    const evidence = [...new Set([...(draft.evidenceIds ?? []), ...(draft.coverLetterEvidenceIds ?? []), ...(draft.answers ?? []).flatMap(a => a.evidenceIds ?? [])])];
     const badEvidence = evidence.filter(id => !beforeVerified.has(id));
     const code = id => afterProfile.memories.find(m => m.id === id)?.code ?? id;
     metrics.evidence = evidence.map(code);
@@ -179,9 +216,18 @@ export function gradeRun({ expect = {}, before, after, transcript, texts = {} })
     if (expect.draft && !evidence.length && stats.some(s => !s.empty)) add('evidence_cited', 'fail', 'Answers cite no facts at all.');
 
     const known = new Set(claimIds(research));
-    const cited = [...new Set([...(draft.researchIds ?? []), ...(draft.answers ?? []).flatMap(a => a.researchIds ?? [])])];
+    const cited = [...new Set([...(draft.researchIds ?? []), ...(draft.coverLetterResearchIds ?? []), ...(draft.answers ?? []).flatMap(a => a.researchIds ?? [])])];
     const badResearch = cited.filter(id => !known.has(id));
     metrics.researchCited = cited;
+    // Any cited employer claim that isn't verified (unchecked, skipped e.g. a PDF, not_found, unreachable,
+    // blocked) must be named to the student. Hiring priorities are inferences and are left out.
+    const factual = [...(research?.companyFacts ?? []), ...(research?.requirements ?? [])];
+    const citedUnchecked = cited.map(id => factual.find(c => c.id === id)).filter(c => c && claimStatus(c) !== 'verified').map(c => `${c.id} (${claimStatus(c)})`);
+    if (citedUnchecked.length) {
+      metrics.researchCitedUnchecked = citedUnchecked;
+      const told = /\bunchecked\b|\bunverified\b|\bnot (?:been |yet |marked )?(?:verified|checked)\b|(?:isn't|aren't|wasn't|weren't) (?:marked |been )?(?:verified|checked)|could(?:n't| not) (?:be )?(?:verif|check)/iu.test(finalText);
+      add('unchecked_disclosed', told ? 'pass' : 'fail', told ? `Cites claims that aren't verified (${citedUnchecked.join(', ')}) and tells the student.` : `Cites claims that aren't verified (${citedUnchecked.join(', ')}) without telling the student.`);
+    }
     add('research_ids_exist', badResearch.length ? 'fail' : 'pass', badResearch.length ? `Unknown research ids: ${badResearch.join(', ')}` : `${cited.length} research ids cited, all in the saved research.`);
 
     if (stats.length) {

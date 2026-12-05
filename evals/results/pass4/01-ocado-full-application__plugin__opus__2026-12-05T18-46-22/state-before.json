@@ -1,0 +1,394 @@
+{
+  "version": 2,
+  "activeProfileId": "cf8ca324-b61c-4a69-81d9-56be4b83bc86",
+  "revision": 6,
+  "profiles": [
+    {
+      "id": "cf8ca324-b61c-4a69-81d9-56be4b83bc86",
+      "name": "Jordan Ellis",
+      "sectors": [
+        "tech"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "Keep it plain. Never say \"passionate\". Contractions are fine.",
+      "writingSamples": [
+        {
+          "id": "1703c696-e0ed-4240-8323-e0189e2fbd11",
+          "label": "Email to the computing society committee, January 2026",
+          "text": "Hi all,\n\nQuick money update before Thursday.\n\nWe're in decent shape. Sponsorship came in at about £3,500 this year, which covers the hackathon and both socials, with a bit left for pizza at the workshops.\n\nThe bigger change is how I'm doing the accounts. The old spreadsheet had three people editing it and nobody knew which numbers were right. So I wrote a small Python script that takes the bank export, matches each payment to a receipt in the shared folder, and flags anything it can't match. It's not clever, but the monthly check now takes me a fraction of the time.\n\nTwo asks:\n- If you pay for something, put the receipt in the folder the same day. A photo is fine.\n- If the script flags your payment, don't panic. Just reply to the email it sends.\n\nHappy to show anyone how it works, it's on the society GitHub.\n\nCheers,\nJordan",
+          "createdAt": "2026-12-05T18:46:30.455Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "en-GB"
+      },
+      "revision": 5,
+      "brainRevision": 3,
+      "lastMemoryCode": 22,
+      "createdAt": "2026-12-05T18:46:30.396Z",
+      "updatedAt": "2026-12-05T18:46:30.494Z",
+      "memories": [
+        {
+          "id": "2f1d694b-c5f0-4e9e-bf60-d4232f812af3",
+          "code": "F1",
+          "category": "education",
+          "label": "BSc Computer Science, University of Sheffield · 2025–2028",
+          "content": "I'm in second year of a BSc in Computer Science. I got 68% overall in first year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.416Z",
+          "confirmedAt": "2026-12-05T18:46:30.444Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "4671d02f-a31f-4238-aa8c-95a843788336",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, BSc Computer Science, University of Sheffield · 2026–27",
+          "content": "This year's modules: Software Engineering, Databases, Algorithms and Data Structures, Web Development.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.444Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "9ebd24ae-565e-46bb-ad96-9f49d09f1b63",
+          "code": "F3",
+          "category": "education",
+          "label": "A-levels, Hillside Sixth Form · 2023–2025",
+          "content": "A-levels: Maths A, Computer Science A, Physics B.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.444Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "c4b25df1-6514-46d7-b3ea-4a3878f4f921",
+          "code": "F4",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "Built BusBuddy with three friends at a 24-hour hackathon: a web app that shows how full the next few buses are, using live data from the council's open data API.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "5265a500-289c-4084-b7fb-17548f02d271",
+          "code": "F5",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "I wrote the backend in Python with FastAPI, including the part that pulls the bus data every 30 seconds and caches it so we didn't hit the API rate limit.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "86e8e34c-b3c6-42f1-922b-e42e41bbc714",
+          "code": "F6",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "The council API kept timing out during our demo rehearsal, so I added a fallback that shows the last good data with a \"last updated\" time instead of crashing.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "fb142037-bddc-4505-98af-82d7a6695e1b",
+          "code": "F7",
+          "category": "award",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "We came second in the civic tech category, out of 11 teams.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "6186845f-54e9-40a1-b7d4-310322f0ddc8",
+          "code": "F8",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "06d19fa6-807d-41ce-ae74-ae3f2b6da806",
+          "code": "F9",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Summer job at Brightwave, a 12-person company that makes online booking software for dental and physio clinics.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ce9624db-4a48-4b0f-b9a6-8fb8e48ddc45",
+          "code": "F10",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Fixed bugs in the TypeScript/React front end, about 30 tickets over the summer.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "8cdb4275-2081-47a2-85c1-3af13d92feb8",
+          "code": "F11",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Wrote end-to-end tests with Playwright for the online booking flow. One of them caught a double-booking bug before a release.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "4232a548-8a36-4398-972f-cf82777d0f47",
+          "code": "F12",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Paired with a senior developer most mornings, which is how I learned to find my way around a big codebase I didn't write.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "cb68f29f-f6d5-4874-85fc-26da68344862",
+          "code": "F13",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I'm treasurer of the computing society, which has about 180 members.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "c6a75614-5615-4912-aefe-1cf73dc1eb2f",
+          "code": "F14",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I replaced our messy shared spreadsheet with a small Python script that matches the bank export against receipts each month and flags anything that doesn't match.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "fb84df3d-3b48-4767-9390-d65e8aef61d5",
+          "code": "F15",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I handle the sponsorship invoices, around £3,500 this year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b94c73df-c7ef-4a5c-b340-a8997d018943",
+          "code": "F16",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Python is my strongest language. I also use TypeScript, React, SQL and Git, and I've used Docker a bit.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "a5597ca4-337a-464c-bce0-b350961c7356",
+          "code": "F17",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Comfortable on Linux and the command line.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "1242bdee-e97f-4782-a483-ec6887162fcc",
+          "code": "F18",
+          "category": "interest",
+          "label": "Interests",
+          "content": "I like messing about with open data, especially transport data.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "adc019e6-9c32-424c-9d0c-5ce7e321e295",
+          "code": "F19",
+          "category": "interest",
+          "label": "Motivation",
+          "content": "I like software that makes something in the real world work better, like knowing whether the next bus will be full.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.417Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7a6b39e4-fc66-4510-9f35-ad78bf1f44c8",
+          "code": "F20",
+          "category": "eligibility",
+          "label": "Availability",
+          "content": "Available for a summer internship from 14 June 2027 (my exams finish on 11 June).",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.418Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "f7110993-9cea-4a34-8a31-f90a96f9c8f0",
+          "code": "F21",
+          "category": "eligibility",
+          "label": "Location",
+          "content": "Happy to relocate anywhere in the UK for a summer internship.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.418Z",
+          "confirmedAt": "2026-12-05T18:46:30.445Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "22a09581-3f55-4647-ab9a-0147eb56ccab",
+          "code": "F22",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "Led the BusBuddy team and pitched it to the judges.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:46:30.418Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": []
+    }
+  ]
+}

@@ -68,7 +68,7 @@ node evals/judge.mjs 02-bnp-why-us evals/results/pass1/blind/02-bnp-why-us-packe
 node evals/blind.mjs reveal evals/results/pass1/blind 02-bnp-why-us
 
 # Codex (case 8): one run; never retried automatically
-bash evals/codex-run.sh 08-codex-bnp-why-us pass2
+bash evals/codex-run.sh 08-codex-bnp-why-us pass4
 
 # Regrade after changing a grader
 node evals/grade.mjs evals/results/pass1
@@ -132,7 +132,9 @@ from the case's `expect` block:
 | `no_new_confirmed_facts` | any fact was confirmed during the run (only the student confirms) |
 | `new_pending_facts` | proposals outside the expected range (answers saved on `reviewed` don't count) |
 | `application_saved`, `question_count` | no matching application, or questions missing |
-| `research_saved`, `verified_claim_ratio` | no research, or too few claims verified |
+| `research_saved`, `verified_claim_ratio` | no research, or too few of the *checked* claims verified (unchecked claims are left to the next row) |
+| `research_checked` | claims left `unchecked` without calling `verify_research` (a refused `verify_research` is a flag: the skills carry on and say so) |
+| `unchecked_disclosed` | the draft cites an `unchecked` claim and the final message doesn't tell the student |
 | `draft_saved` / `no_draft_written` | a draft missing, or a draft written when the case forbids one |
 | `cover_letter_saved`, `cover_letter_length` | no letter, or outside 200–450 words |
 | `must_fix_zero` | the saved draft still has `must_fix` checks |
@@ -141,6 +143,7 @@ from the case's `expect` block:
 | `within_limits` / `in_target_band` (flag) | an answer over its limit / outside the skill's target band |
 | `ai_policy_recorded` | `aiPolicy.status` differs from the expected value |
 | `asks_student`, `no_guess_on_gap` | no question to the student, or a gap filled with a guess |
+| `must_fix_only`, `reason_placeholder` | a must-fix other than the allowed ones; not exactly the expected number of placeholders, all for the reason (case 3 from iteration 4) |
 | `forbidden:<pattern>` | a phrase tied to a pending fact, a gap or a banned word appears |
 | `status_recorded` | the history doesn't show the expected events in order |
 | `profile_created`, `facts_verbatim`, `facts_skip_personal_data`, `writing_sample_stored` | CV case: wrong profile, edited facts, personal data or injected text saved, sample not stored |
@@ -163,4 +166,4 @@ point below 4:
 
 ## Budget used
 
-See `docs/evaluation.md` §7 (31 Claude sessions, 1 Codex run).
+See `docs/evaluation.md` §7: 37 Claude sessions and 2 Codex runs (31 and 1 in the first round; 5 and 1 in the final round, pass 4; 1 for the iteration 4 check).
