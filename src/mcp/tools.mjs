@@ -56,7 +56,7 @@ const LIMIT = label => ({ type: ['integer', 'null'], minimum: 1, maximum: 100000
 const QUESTION = {
   type: 'object',
   properties: {
-    id: str('Your stable question id (q1, q2…). Omit to have one generated.', 200),
+    id: str('The question id (q1, q2…). When you resend or edit an existing question, keep its id from get_application. Omit it for a new question to have one generated; a question sent without an id keeps the id of the existing question with the same text.', 200),
     text: str('The question, word for word as the form asks it.', 10000),
     maxWords: LIMIT('Word'),
     maxChars: LIMIT('Character (including spaces)'),
@@ -192,6 +192,69 @@ function applicationListItem(profile, app, today) {
   };
 }
 const questionsOut = app => app.questions.map(q => ({ id: q.id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null }));
+
+// Draft answers are keyed by question id, so a question must keep its id for as long as it exists,
+// and an id that any answer was saved under must never be handed to another question.
+const questionKey = text => text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
+const GENERATED_ID = /^q(\d{1,9})$/u;
+
+/**
+ * Every question id the application still records: its questions, and the answers in its draft,
+ * earlier drafts and review history. An id that was removed before any answer used it leaves no
+ * trace and may be generated again; no answer can move, because none was ever stored under it.
+ */
+function usedQuestionIds(app) {
+  if (!app) return [];
+  const answers = [app.draft, ...(app.previousDrafts ?? []), ...(app.history ?? [])].flatMap(item => item?.answers ?? []);
+  return [...app.questions.map(q => q.id), ...answers.map(answer => answer.questionId)];
+}
+
+/**
+ * The question list save_application stores. `replace` (the questions field) replaces the list and
+ * `add` (addQuestions) appends, skipping texts already listed. A question keeps an existing id:
+ * an explicit id first, otherwise the id of the unclaimed existing question with the same
+ * normalised text. Every other question gets q<n> after the highest n the application records
+ * (usedQuestionIds), so inserting, reordering or removing questions never moves an answer.
+ */
+function buildQuestions({ replace, add, app }) {
+  const current = app?.questions ?? [];
+  const list = replace ?? current;
+  const claimed = new Set(list.map(q => q.id).filter(Boolean));
+  const byText = new Map();
+  for (const q of current) {
+    const key = questionKey(q.text);
+    if (!claimed.has(q.id) && !byText.has(key)) byText.set(key, q.id);
+  }
+  const matched = list.map(q => {
+    if (q.id) return q;
+    const key = questionKey(q.text);
+    const id = byText.get(key);
+    if (!id) return q;
+    byText.delete(key);
+    return { ...q, id };
+  });
+  const known = new Set(matched.map(q => questionKey(q.text)));
+  const skipped = [];
+  const additions = (add ?? []).filter(q => {
+    const key = questionKey(q.text);
+    if (known.has(key)) { skipped.push(q.text); return false; }
+    known.add(key);
+    return true;
+  });
+  const all = [...matched, ...additions];
+  const taken = new Set([...usedQuestionIds(app), ...all.map(q => q.id).filter(Boolean)]);
+  let n = 0;
+  for (const id of taken) n = Math.max(n, Number(GENERATED_ID.exec(id)?.[1] ?? 0));
+  const questions = all.map(q => {
+    let id = q.id;
+    if (!id) {
+      do { n += 1; id = `q${n}`; } while (taken.has(id));
+      taken.add(id);
+    }
+    return { id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
+  });
+  return { questions, skipped };
+}
 
 function queryTerms(query) {
   return [...new Set((query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(term => !STOPWORDS.has(term)))];
@@ -682,7 +745,7 @@ export function createTools({
         location: { type: 'string', maxLength: 4000, description: 'Office or location, e.g. "London (hybrid)".' },
         deadline: { type: 'string', maxLength: 10, pattern: '^(\\d{4}-\\d{2}-\\d{2})?$', description: 'Application deadline as YYYY-MM-DD, or "" when there is none.' },
         jobDescription: str('The posting text, with requirements kept verbatim. Needed to create an application.', 100000),
-        questions: { type: 'array', maxItems: 100, items: QUESTION, description: 'REPLACES the whole question list (answers to questions you leave out are dropped from future drafts). Send every question, in form order. To add one question, use addQuestions instead.' },
+        questions: { type: 'array', maxItems: 100, items: QUESTION, description: 'REPLACES the whole question list (answers to questions you leave out are dropped from future drafts). Send every question, in form order, with its id from get_application. Questions keep their ids however you reorder them, so saved answers stay with their questions; a new question gets an id never used before. To add one question, use addQuestions instead.' },
         addQuestions: { type: 'array', minItems: 1, maxItems: 20, items: QUESTION, description: 'Questions to append to the existing list; ids are generated as q<n> when missing. A question whose text is already in the list is skipped.' },
         notes: { type: 'string', maxLength: 10000, description: 'Free notes, e.g. the AI policy wording and where it was found. Replaces the current notes.' },
         aiPolicy: objectSchema({
@@ -698,25 +761,9 @@ export function createTools({
         for (const key of ['company', 'role', 'sector', 'url', 'companyUrl', 'location', 'deadline', 'jobDescription', 'notes']) if (fields[key] !== undefined) patch[key] = fields[key];
         if (aiPolicy !== undefined) patch.aiPolicy = { status: aiPolicy.status, quote: aiPolicy.quote ?? '', url: aiPolicy.url ?? '', checkedAt: now().toISOString() };
         const existing = applicationId === undefined ? null : findApp(profile, applicationId);
-        const base = fields.questions ?? existing?.questions ?? [];
-        const skippedQuestions = [];
+        let skippedQuestions = [];
         if (fields.questions !== undefined || addQuestions !== undefined) {
-          const known = new Set(base.map(q => q.text.trim().toLowerCase()));
-          const additions = (addQuestions ?? []).filter(q => {
-            const key = q.text.trim().toLowerCase();
-            if (known.has(key)) { skippedQuestions.push(q.text); return false; }
-            known.add(key); return true;
-          });
-          const list = [...base, ...additions];
-          const taken = new Set(list.map(q => q.id).filter(Boolean));
-          let n = 0;
-          patch.questions = list.map(q => {
-            if (q.id) return { id: q.id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
-            let id;
-            do { n += 1; id = `q${n}`; } while (taken.has(id));
-            taken.add(id);
-            return { id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
-          });
+          ({ questions: patch.questions, skipped: skippedQuestions } = buildQuestions({ replace: fields.questions, add: addQuestions, app: existing }));
         }
         let updated;
         let app;
@@ -734,6 +781,8 @@ export function createTools({
           };
         }
         if (!Object.keys(patch).length) throw new ToolError('Nothing to update: send the fields that change (for example deadline, questions, addQuestions, notes or aiPolicy).');
+        // The question list was built from the snapshot read above. The store's updateApplication takes no
+        // expected revision, so an edit made in the app between that read and this write is overwritten.
         updated = run(() => s.updateApplication(profile.id, existing.id, patch));
         app = updated.applications.find(item => item.id === existing.id);
         const researchKept = Boolean(existing.research) && Boolean(app.research);
