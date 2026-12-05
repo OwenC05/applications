@@ -42,6 +42,6 @@ Check all of these before recording `none_found`:
 4. The careers FAQ.
 5. Candidate guidance and "how we hire" or "our process" pages, including a dedicated "using AI in your application" page and the assessment-invitation guidance (often bans AI in tests and video interviews).
 
-If you couldn't check them (no web access, or research limited to a pasted page), record `unknown`, not `none_found`, and tell the student which of these pages to check.
+If you couldn't check them (no web access, research limited to a pasted page, or a page that wouldn't load, such as a 403 or a timeout), record `unknown`, not `none_found`, and tell the student which of these pages to check.
 
 Quote the exact line, and put the pages you checked in the application's `notes`, keeping any notes already there (the main one in `aiPolicy.url`). A policy often sits on an advice page rather than the posting: one employer's posting said nothing, while its "application advice" page said "Use AI tools to help structure or check tone but speak in your own voice." Policies vary widely: some employers ban AI-written applications outright, some allow refinement of the candidate's own draft, many allow research and proofreading but not generic or invented content, and most ban AI during tests and interviews.
