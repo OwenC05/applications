@@ -553,6 +553,74 @@ test('get_voice and check_draft agree: a phrase in allowedFromSamples is not fla
   assert.match(phraseChecks[0], /"results-driven"/);
 });
 
+// --- Question ids (review M1): answers stay with their questions -------------------------------------------
+
+const MOTIVATION = 'I want to join Northwind because its route-planning team publishes its design reviews, and I enjoy clear technical writing.';
+const TEAMWORK = 'In my robotics society I led a team of four and we finished our robot two days before the competition deadline.';
+
+// The reviewer's setup: two questions created without ids (q1, q2), then a saved answer for each.
+async function draftedApplication() {
+  const h = harness();
+  const profileId = (await h.ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] })).profile.id;
+  await h.ok('propose_facts', { facts: [{ category: 'teamwork', label: 'Robotics society (synthetic)', content: 'I led a team of four to finish our robot two days before the competition deadline.' }] });
+  h.store.reviewMemories(profileId, [{ memoryId: 'F1', action: 'confirm' }], { via: 'app' });
+  const app = (await h.ok('save_application', { company: 'Northwind (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic posting.', questions: [{ text: 'Why Northwind?' }, { text: 'Team?' }] })).application;
+  assert.deepEqual(app.questions.map(q => q.id), ['q1', 'q2']);
+  const saved = await h.ok('save_draft', { applicationId: app.id, baseDraftId: null, host: 'claude', answers: [{ questionId: 'q1', text: MOTIVATION }, { questionId: 'q2', text: TEAMWORK, evidenceIds: ['F1'] }] });
+  return { ...h, app, draftId: saved.draftId };
+}
+
+// Each non-empty saved answer, keyed by the text of the question it is stored under.
+async function answersByQuestion(ok, applicationId) {
+  const full = await ok('get_application', { applicationId });
+  const questionText = new Map(full.questions.map(q => [q.id, q.text]));
+  return Object.fromEntries(full.draft.answers.filter(answer => answer.text).map(answer => [questionText.get(answer.questionId), answer.text]));
+}
+
+test('M1: inserting a new first question without ids keeps every answer on its own question', async () => {
+  const { ok, app, draftId } = await draftedApplication();
+  const replaced = await ok('save_application', { applicationId: app.id, questions: [{ text: 'Right to work?' }, { text: 'Why Northwind?' }, { text: 'Team?' }] });
+  assert.deepEqual(replaced.application.questions.map(q => [q.id, q.text]), [['q3', 'Right to work?'], ['q1', 'Why Northwind?'], ['q2', 'Team?']]);
+  assert.deepEqual(await answersByQuestion(ok, app.id), { 'Why Northwind?': MOTIVATION, 'Team?': TEAMWORK });
+  // The reviewer's step 4: a partial save of the new question carries the others over unchanged.
+  await ok('save_draft', { applicationId: app.id, baseDraftId: draftId, host: 'claude', answers: [{ questionId: 'q3', text: 'I am a British citizen.' }] });
+  assert.deepEqual(await answersByQuestion(ok, app.id), { 'Right to work?': 'I am a British citizen.', 'Why Northwind?': MOTIVATION, 'Team?': TEAMWORK });
+});
+
+test('M1: reversing the question order without ids keeps every answer on its own question', async () => {
+  const { ok, app, draftId } = await draftedApplication();
+  const reversed = await ok('save_application', { applicationId: app.id, questions: [{ text: 'Team?' }, { text: 'Why Northwind?' }] });
+  assert.deepEqual(reversed.application.questions.map(q => [q.id, q.text]), [['q2', 'Team?'], ['q1', 'Why Northwind?']]);
+  assert.deepEqual(await answersByQuestion(ok, app.id), { 'Why Northwind?': MOTIVATION, 'Team?': TEAMWORK });
+  await ok('save_draft', { applicationId: app.id, baseDraftId: draftId, host: 'claude', coverLetter: 'Dear Northwind team,', answers: [] });
+  assert.deepEqual(await answersByQuestion(ok, app.id), { 'Why Northwind?': MOTIVATION, 'Team?': TEAMWORK });
+  // Reordering with the ids from get_application is the same.
+  const withIds = await ok('save_application', { applicationId: app.id, questions: [{ id: 'q1', text: 'Why Northwind?' }, { id: 'q2', text: 'Team?' }] });
+  assert.deepEqual(withIds.application.questions.map(q => q.id), ['q1', 'q2']);
+  assert.deepEqual(await answersByQuestion(ok, app.id), { 'Why Northwind?': MOTIVATION, 'Team?': TEAMWORK });
+});
+
+test('M1: an explicit id wins, text matches ignore case and spacing, and a retired id is never reused', async () => {
+  const { ok, store, app, draftId } = await draftedApplication();
+  // Editing a question's text with its id keeps the id; a matching text without an id is matched loosely.
+  const edited = await ok('save_application', { applicationId: app.id, questions: [{ id: 'q1', text: 'Why do you want to join Northwind?' }, { text: '  TEAM? ' }] });
+  assert.deepEqual(edited.application.questions.map(q => q.id), ['q1', 'q2']);
+  // Retire the answered q2, save a draft without it, then add a question: it gets q3, never q2.
+  await ok('save_application', { applicationId: app.id, questions: [{ id: 'q1', text: 'Why Northwind?' }] });
+  const next = await ok('save_draft', { applicationId: app.id, baseDraftId: draftId, host: 'claude', answers: [{ questionId: 'q1', text: MOTIVATION }] });
+  const stored = store.getProfile(store.getActiveProfileId()).applications.find(item => item.id === app.id);
+  assert.equal(stored.draft.id, next.draftId);
+  assert.deepEqual(stored.draft.answers.map(answer => answer.questionId), ['q1'], 'q2 now appears only in an earlier draft');
+  const added = await ok('save_application', { applicationId: app.id, addQuestions: [{ text: 'Where did you hear about us?' }] });
+  assert.deepEqual(added.application.questions.map(q => q.id), ['q1', 'q3']);
+  // A question without an id cannot take an id another question claims explicitly: it gets a new one.
+  const claimed = await ok('save_application', { applicationId: app.id, questions: [{ id: 'q1', text: 'Why Northwind?' }, { id: 'q3', text: 'How did you find us?' }, { text: 'Where did you hear about us?' }] });
+  assert.deepEqual(claimed.application.questions.map(q => q.id), ['q1', 'q3', 'q4']);
+  // An id number too large to count on is not counted on, and generation still ends.
+  const large = await ok('save_application', { applicationId: app.id, addQuestions: [{ id: 'q99999999999999999999', text: 'Anything else?' }, { text: 'Graduation date?' }] });
+  assert.deepEqual(large.application.questions.map(q => q.id), ['q1', 'q3', 'q4', 'q99999999999999999999', 'q5']);
+});
+
 // --- Launcher ---------------------------------------------------------------------------------------------
 
 function listen(handler) {
