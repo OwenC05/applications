@@ -345,14 +345,24 @@ function checkList(checks) {
   if (!checks.length) return '';
   return `<ul class="check-list">${checks.map(c => `<li class="check-item ${c.severity === 'must_fix' ? 'must' : 'improve'}"><span class="badge ${c.severity === 'must_fix' ? 'stale' : 'pending'}">${esc(L.SEVERITY_LABELS[c.severity] ?? c.severity)}</span> <strong>${esc(L.checkLabel(c.code))}</strong><span class="check-detail">${esc(c.detail)}</span></li>`).join('')}</ul>`;
 }
-function citations(state, app, answer) {
+// Each cited research claim says how it stands in words as well as colour: verified, not
+// found on the page (must fix, like a withdrawn fact), not checked yet, couldn't be fetched,
+// or skipped with its reason. Opening the chip shows the claim and when it was checked.
+function claimChip(id, claim) {
+  const s = L.citationStatus(claim);
+  const v = claim?.verification;
+  const why = s.reason || (s.key !== 'verified' && s.key !== 'inferred' ? String(v?.detail ?? '') : '');
+  const when = v?.checkedAt && s.key !== 'unchecked' ? ` Checked ${L.formatDateTime(v.checkedAt)}.` : '';
+  const text = claim ? claim.text : 'This claim is no longer in the research for this application. Check the text against the current research and cite it again.';
+  return `<details class="cite"><summary class="chip claim-chip ${esc(s.kind)}${s.mustFix ? ' must' : ''}" title="${esc(`${id}: ${s.short}`)}">${esc(id)}<span class="cite-status"><span aria-hidden="true">${esc(s.icon)}</span> ${esc(s.short)}</span></summary><div class="cite-body"><p>${esc(text)}</p>${claim ? `<p class="meta">${esc(s.label)}${why ? ` — ${esc(why)}` : '.'}${esc(when)}</p>` : ''}</div></details>`;
+}
+function citations(state, app, answer, { quietWhenEmpty = false } = {}) {
   const facts = (answer?.evidenceIds ?? []).map(ref => L.findFact(state.profile.memories, ref) ?? { code: ref, label: 'No longer available', content: 'This fact was removed or replaced.', status: 'missing' });
   const claims = L.researchClaims(app.research);
-  const research = (answer?.researchIds ?? []).map(id => claims.find(c => c.id === id) ?? { id, text: 'Not in the current research.' });
-  if (!facts.length && !research.length) return '<p class="meta">Cites no confirmed facts or research.</p>';
+  const research = (answer?.researchIds ?? []).map(id => [id, claims.find(c => c.id === id)]);
+  if (!facts.length && !research.length) return quietWhenEmpty ? '' : '<p class="meta">Cites no confirmed facts or research.</p>';
   const factChip = m => `<details class="cite"><summary class="chip fact-chip" title="${esc(`${m.label}: ${m.content}`)}">${esc(m.code || '?')}</summary><div class="cite-body"><strong>${esc(m.label)}</strong><p>${esc(m.content)}</p>${m.status !== 'verified' ? `<p class="meta">${esc(L.MEMORY_STATUS_LABELS[m.status] ?? 'No longer confirmed')}</p>` : ''}</div></details>`;
-  const claimChip = c => `<details class="cite"><summary class="chip" title="${esc(c.text)}">${esc(c.id)}</summary><div class="cite-body"><p>${esc(c.text)}</p></div></details>`;
-  return `<div class="citations">${facts.length ? `<span class="meta">Facts</span>${facts.map(factChip).join('')}` : ''}${research.length ? `<span class="meta">Research</span>${research.map(claimChip).join('')}` : ''}</div>`;
+  return `<div class="citations">${facts.length ? `<span class="meta">Facts</span>${facts.map(factChip).join('')}` : ''}${research.length ? `<span class="meta">Research</span>${research.map(([id, claim]) => claimChip(id, claim)).join('')}` : ''}</div>`;
 }
 const counter = (key, q) => `<p class="counter" data-counter="${esc(key)}" data-max-words="${esc(q?.maxWords ?? '')}" data-max-chars="${esc(q?.maxChars ?? '')}" aria-live="off"></p>`;
 function draftModeLine(d) {
@@ -382,7 +392,7 @@ function draftSection(state, app) {
       <textarea id="${esc(id)}" rows="${target === 'coverLetter' ? 12 : 7}" data-field="${esc(key)}" data-target="${esc(target)}">${esc(text)}</textarea>
       <div class="answer-tools">${counter(key, q)}${copyButton(key, target === 'coverLetter' ? 'cover letter' : `answer to question ${app.questions.findIndex(item => item.id === target) + 1}`)}</div>
       ${checkList(L.checksFor(checks, target))}
-      ${target === 'coverLetter' ? '' : citations(state, app, d.answers.find(a => a.questionId === target))}
+      ${target === 'coverLetter' ? citations(state, app, { evidenceIds: d.coverLetterEvidenceIds, researchIds: d.coverLetterResearchIds }, { quietWhenEmpty: true }) : citations(state, app, d.answers.find(a => a.questionId === target))}
     </div>`;
   };
   return `<section class="card section-gap" id="draft" aria-labelledby="draft-h" data-scope="${esc(scope)}">

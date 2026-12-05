@@ -119,6 +119,13 @@ legend { font-size: 15px; font-weight: 600; padding: 0; margin-bottom: 6px; }
 .pill-list { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 16px; }
 .chip { display: inline-flex; align-items: center; font: 600 13px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; background: #eef2ef; color: var(--ink); border: 1px solid #d7dfda; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
 .fact-chip { background: #e6f2ee; border-color: #bcddd0; color: #08665b; }
+.claim-chip { gap: 6px; align-items: baseline; white-space: normal; max-width: 100%; text-align: left; }
+.claim-chip .cite-status { font: 600 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+.claim-chip.verified { color: #08665b; background: var(--green-bg); border-color: #bcddd0; }
+.claim-chip.pending { color: var(--amber); background: var(--amber-bg); border-color: #efdcb1; }
+.claim-chip.neutral { color: var(--muted); background: #f3f5f4; }
+.claim-chip.stale { color: var(--red); background: var(--red-bg); border-color: #efcaca; }
+.claim-chip.must { border: 2px solid var(--red); padding: 1px 7px; }
 
 /* Banners and warnings */
 .banner { border-radius: 8px; padding: 14px 16px; margin: 0 0 16px; border-left: 5px solid; overflow-wrap: anywhere; }
