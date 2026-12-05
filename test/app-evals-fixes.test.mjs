@@ -75,6 +75,21 @@ test('research claims not checked yet show a neutral "Not checked yet"; unknown 
   assert.match(html, /<span class="badge neutral" title="Synthetic\.">[^]*?Some new status<\/span>/);
 });
 
+test('the store\'s new improve checks show with their friendly labels', async t => {
+  const app = await startServer({ directory: tempDir(t, 'copilot-new-checks-'), port: 0 });
+  t.after(() => app.close());
+  const profile = app.store.createProfile({ name: 'Synthetic student', sectors: ['tech'] });
+  const created = app.store.createApplication(profile.id, { company: 'Synthetic Co', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic posting.', questions: [{ id: 'why', text: 'Why do you want to work at Synthetic Co?', maxWords: 200 }] });
+  const appId = created.applications[0].id;
+  app.store.saveHostDraft(profile.id, appId, { baseDraftId: null, coverLetter: '', answers: [{ questionId: 'why', text: 'Last summer I built a small synthetic tool, and I want to keep building tools like it with your team because the work suits me well.', evidenceIds: [], researchIds: [] }] });
+  const saved = app.store.getProfile(profile.id);
+  const codes = saved.applications[0].draft.checks.map(c => c.code);
+  assert.ok(codes.includes('motivation_without_fact') && codes.includes('relative_date'), codes.join(', '));
+  const html = V.main({ status: {}, profiles: [], profile: saved, route: { view: 'applications', id: appId }, open: new Map(), rows: {}, today: L.localDate(), nowMs: Date.now() });
+  assert.ok(html.includes('No reason from you — say why you want this'));
+  assert.ok(html.includes('Use a real date'));
+});
+
 test('new improve checks have friendly labels', () => {
   assert.equal(L.checkLabel('motivation_without_fact'), 'No reason from you — say why you want this');
   assert.equal(L.checkLabel('relative_date'), 'Use a real date');
