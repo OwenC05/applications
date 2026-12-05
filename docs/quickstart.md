@@ -92,6 +92,9 @@ question's word or character limit. The assistant then:
      asks your computer to check them on the live pages (`verify_research`).
    - Your app may ask you to allow that, because it fetches public web pages. If
      you say no, the research is still saved and those quotes stay unchecked.
+   - A page that needs JavaScript to show its text can't be checked this way,
+     and is labelled so. The assistant should cite another page, or the
+     posting, instead.
 3. **Drafts each answer** from your strongest confirmed facts, in your voice, and
    inside the limit. It critiques the draft and rewrites once, then runs the
    checks: limits, leftover placeholders, clichés, spelling and evidence. They
@@ -124,15 +127,20 @@ Open the application to see the draft:
   found on the page**, **Not checked yet**, **Couldn't be fetched**, or
   **Skipped** with the reason. Open the source yourself for any claim that
   wasn't verified.
+- **Remove a citation you don't want.** Rewrite the part that uses the claim,
+  then open its chip and choose **Remove citation**. It saves the text as it is
+  on screen, without that claim.
 - **Fix every "Must fix" item.** "Improve" items are suggestions. You can't mark
-  the draft reviewed while any of these is left:
+  the draft reviewed, or submitted, while any of these is left:
   - a placeholder;
   - a fact you removed;
   - research that is no longer saved;
   - research whose quote wasn't found on its page.
 - **Save edits** when you are done. The version you replace stays under
   **Previous versions**, so you can restore it.
-- **Mark reviewed** when you are happy with this exact version.
+- **Mark reviewed** when you are happy with this exact version. If a check
+  after that finds a cited quote isn't on its page, the application goes back
+  to draft for another look.
 - **Paste the answers** into the employer's form, with the **Copy** buttons, and
   submit it yourself. Then **Mark submitted**. Nothing is ever submitted for you.
 - **Download Markdown** or **Download text** gives you a copy. Its "Research

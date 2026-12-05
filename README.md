@@ -193,19 +193,35 @@ What the results mean for your draft:
 - **A quote that wasn't found blocks review.** If an answer or the cover letter
   cites research whose quote wasn't found on its source page, fix that part
   before you can mark the draft reviewed. The same goes for an answer that cites
-  a fact you removed, or research that is no longer saved.
+  a fact you removed, or research that is no longer saved. **Mark submitted** is
+  refused for the same must-fix problems as **Mark reviewed**.
+- **A check after review can reopen the draft.** If you have marked an
+  application reviewed and a later check finds that a quote it cites isn't on
+  its page, the application goes back to draft so you can look at it again. An
+  application you have already marked submitted stays submitted, and the
+  assistant tells you.
 - **Research that couldn't be checked is labelled,** so you know. Examples are a
   page that wouldn't load, a PDF, or a check you declined. A draft can still use
   it, but check those sources yourself before you send anything.
+- **Pages that need JavaScript can't be checked automatically.** The check reads
+  the page without running its scripts, so a page that shows its text only in a
+  full browser is labelled **Not checked** in the research list, and **Skipped:
+  the page needs JavaScript to show its text** next to an answer that cites it.
+  Ask the assistant to cite another page, or the job posting, instead.
 - **The workspace shows each cited claim's status** next to the answer or cover
   letter that cites it, in words: **Verified**, **Not found on the page**, **Not
   checked yet**, **Couldn't be fetched**, or **Skipped** with the reason.
+- **You can remove a citation yourself.** In the workspace, open the claim's chip
+  under the answer or the cover letter and choose **Remove citation**. Rewrite
+  that part first if it still uses the claim: the button saves the text as it is
+  on screen, without that claim. Verified and inferred claims have no button.
 - **The export lists the research cited.** The Markdown and text downloads have
   a "Research cited" section: each claim the draft uses, where it is used, and
   its status.
 
-In pass 4 of the evaluation, `verify_research` ran in every Claude Code run. One
-later run skipped it. Those runs were scripted and allowed the plugin's tools in
+In pass 4 of the evaluation, `verify_research` ran in every Claude Code run. Two
+later runs didn't call it; in one, every claim cited the job posting, so there
+was nothing to check online. Those runs were scripted and allowed the plugin's tools in
 advance, so nobody saw a permission prompt. Codex has not called it yet. The
 prompts described above come from the hosts' rules for tools that reach the
 web. See [docs/evaluation.md](docs/evaluation.md) for the latest pass.
@@ -408,6 +424,15 @@ this one too; that is not tested.
 The research was saved, but `verify_research` has not run, or you declined it.
 Ask "Check the research quotes for my <company> application" and allow the
 check, or open each source yourself.
+
+**"Mark reviewed" or "Mark submitted" is refused, or the application went back to draft**
+
+A must-fix item is still open: usually a cited quote that wasn't found on its
+page, or a fact you removed. The message names each answer to fix. Rewrite that
+part and remove the citation (open the claim's chip, then **Remove citation**),
+or ask the assistant to cite a verified claim instead. Then mark it reviewed
+again. A draft goes back from reviewed to draft when a later check finds such a
+problem.
 
 **Updating the plugin**
 
