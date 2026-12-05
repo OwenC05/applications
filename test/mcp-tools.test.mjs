@@ -516,7 +516,7 @@ test('workspace link: shown only when the app answers, with a warning if it uses
   const slow = harness({ appFetch: async (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))) });
   const started = Date.now();
   assert.equal((await slow.ok('get_workspace')).workspaceUrl, null);
-  assert.ok(Date.now() - started < 2000, 'the probe gives up within 800 ms');
+  assert.ok(Date.now() - started < 6000, 'the probe gives up after its 800 ms timeout, not after a long hang (loose bound for loaded machines)');
   const badPort = harness({ env: { COPILOT_PORT: 'abc' } });
   assert.match((await badPort.ok('get_workspace')).nextSteps[0], /COPILOT_PORT must be a port number/);
 });

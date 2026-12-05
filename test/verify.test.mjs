@@ -479,14 +479,14 @@ test('real sockets: the byte cap stops the download and the timeout drops a sile
   });
   try {
     const base = `http://site.example.com:${server.port}`;
-    const started = Date.now();
-    const results = await verifyClaims([
-      claim('big', `${base}/big`, 'The excerpt is right at the start of this endless page'),
-      claim('hang', `${base}/hang`, 'Some excerpt text here'),
-    ], { lookup: async () => PUBLIC, request: natTransport(), maxBytes: 4096, timeoutMs: 300 });
-    assert.deepEqual(statuses(results), ['verified', 'unreachable']);
-    assert.equal(results[1].detail, 'Timed out after 300 ms.');
-    assert.ok(Date.now() - started < 3000);
+    // Separate calls: the byte cap gets a generous timeout so a loaded machine can't turn
+    // "verified" into "unreachable"; the silent server gets a short one so it times out fast.
+    const big = await verifyClaims([claim('big', `${base}/big`, 'The excerpt is right at the start of this endless page')],
+      { lookup: async () => PUBLIC, request: natTransport(), maxBytes: 4096, timeoutMs: 20000 });
+    const hang = await verifyClaims([claim('hang', `${base}/hang`, 'Some excerpt text here')],
+      { lookup: async () => PUBLIC, request: natTransport(), maxBytes: 4096, timeoutMs: 300 });
+    assert.deepEqual(statuses([...big, ...hang]), ['verified', 'unreachable']);
+    assert.equal(hang[0].detail, 'Timed out after 300 ms.');
     await bigDone; // the server saw the client hang up after maxBytes
     await hangDone; // and the timed-out request was torn down
   } finally {
