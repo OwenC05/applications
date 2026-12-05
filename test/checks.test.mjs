@@ -2,6 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countWords, countChars, classifyQuestion, checkDraft, phrasesInSamples, AI_PHRASES, SPELLING_PAIRS, DRAFT_CHECK_CODES } from '../src/checks.mjs';
 
+// CPU time this process has used, in ms. Unlike wall time it does not grow while the process
+// waits for a core, so a machine busy with other test runs can't inflate it.
+const cpuMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+/** CPU ms per call of fn. Repeats it until 60 ms have been used: Windows counts CPU time in ~16 ms ticks. */
+function cpuPerCall(fn, minMs = 60) {
+  const start = cpuMs();
+  let calls = 0; let used = 0;
+  do { fn(); calls++; used = cpuMs() - start; } while (used < minMs && calls < 1000);
+  return used / calls;
+}
+/**
+ * Timing that holds on a loaded machine. Measures the CPU time of `run(n)` and `run(4n)` and
+ * compares them: linear work grows about 4x and quadratic about 16x, so a ratio of 10 or less
+ * passes, and a ceiling (2 s of CPU per call by default) catches anything pathologically slow.
+ * Up to `floorMs` of extra time is never a failure. Each side is the best of up to three
+ * rounds; a further round runs only while the result still looks slow, so a GC pause during
+ * one round can't fail the test. Returns null when the timing is fine, or a description.
+ * (Wall-clock best-of-3 was not enough: with other workers' suites saturating the CPU,
+ * linear code showed ratios over 40.)
+ */
+function scalingProblem(run, n, { label = `n = ${n}`, warmUp = true, maxRatio = 10, ceilingMs = 2000, floorMs = 20 } = {}) {
+  const once = size => cpuPerCall(() => run(size));
+  if (warmUp) run(n);
+  let small = Infinity; let large = Infinity;
+  const fine = () => large < ceilingMs && large <= Math.max(small * maxRatio, small + floorMs);
+  for (let round = 0; round < 3; round++) {
+    small = Math.min(small, once(n));
+    large = Math.min(large, once(n * 4));
+    if (fine()) return null;
+    if (large >= ceilingMs) break; // a real regression: more rounds would only take longer
+  }
+  return `${label}: ${large.toFixed(1)} ms at 4x against ${small.toFixed(1)} ms (ratio ${(large / small).toFixed(1)}, limit ${maxRatio}; ceiling ${ceilingMs} ms)`;
+}
+
 // Synthetic UK application questions across sectors, labelled by hand. Labels follow the
 // product meaning of each kind: factual = direct fact; motivation = why this employer/role,
 // goals or fit; behavioral = a real past example or personal qualities shown by one;
@@ -265,16 +299,13 @@ test('company_not_named matches on word boundaries and stays linear on pathologi
   const long = `Global ${'Very Long Name '.repeat(12)}Holdings`;
   assert.deepEqual(ask(long, `I want to join ${long} because of its scheme.`), [], 'names over 100 characters still match in full');
 
-  // The reviewer's case took 23.7 s (quadratic name regex, and a quadratic email mask).
-  // Warm up once, then take the best of three, so the figure measures the algorithm, not JIT or GC.
-  const pathological = () => checkDraft({ application: { company: 'A'.repeat(1000), questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'a'.repeat(100000), researchIds: ['r'] }] } });
-  const result = pathological();
-  const times = [1, 2, 3].map(() => { const started = performance.now(); pathological(); return performance.now() - started; });
-  assert.ok(Math.min(...times) < 50, `checkDraft took ${times.map(ms => ms.toFixed(1)).join(' / ')} ms`);
-  assert.ok(result.some(check => check.code === 'company_not_named'), 'a 100-character prefix of the name is not the whole word');
-  const started = performance.now();
-  checkDraft({ application: { company: 'Northwind', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'contact@'.repeat(12500), researchIds: ['r'] }] } });
-  assert.ok(performance.now() - started < 1000, 'email masking stays linear');
+  // The reviewer's case (a 1,000-character name, 100,000 characters of text) took 23.7 s: a
+  // quadratic name regex and a quadratic email mask. Now it is linear (usually 15-25 ms).
+  const pathological = size => checkDraft({ application: { company: 'A'.repeat(1000), questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'a'.repeat(size), researchIds: ['r'] }] } });
+  assert.ok(pathological(100000).some(check => check.code === 'company_not_named'), 'a 100-character prefix of the name is not the whole word');
+  assert.equal(scalingProblem(pathological, 25000, { label: 'long name, one long word' }), null);
+  const emails = size => checkDraft({ application: { company: 'Northwind', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'contact@'.repeat(size / 8), researchIds: ['r'] }] } });
+  assert.equal(scalingProblem(emails, 25000, { label: 'email masking' }), null);
 });
 
 test('ai_phrase reports each distinct hit with its matched text, case-insensitively on word boundaries', () => {
@@ -541,14 +572,12 @@ test('motivation_without_fact: reading fact content stays linear', () => {
   const draft = { coverLetter: 'I want to join Northwind.', evidenceIds: ['F1'], answers: app.questions.map(q => ({ questionId: q.id, text: 'I want to join Northwind.', evidenceIds: ['F1'], researchIds: ['r'] })) };
   const profile = content => ({ memories: [{ id: 'm1', code: 'F1', category: 'experience', content }] });
   const filler = ["I have always been really ", 'made me ', "I'm I've I'd ", 'what my long term ', 'Fixed about 30 front-end bugs with the team. '];
-  const time = n => {
-    const facts = filler.map(text => profile(text.repeat(n)));
-    for (const p of facts) checkDraft({ application: app, draft, profile: p });
-    return Math.min(...[0, 1, 2].map(() => { const started = performance.now(); for (const p of facts) checkDraft({ application: app, draft, profile: p }); return performance.now() - started; }));
-  };
-  const small = time(200); // facts of 1,600 to 9,000 characters, each cited by 20 answers and the letter
-  const large = time(2000); // ten times longer (the store caps a fact at 100,000 characters)
-  assert.ok(large < Math.max(small * 30, 400), `10x the fact text took ${large.toFixed(1)} ms against ${small.toFixed(1)} ms`);
+  // Each filler fact is cited by 20 answers and the letter; at 4n they are 6,400 to 36,000
+  // characters (the store caps a fact at 100,000).
+  const facts = new Map();
+  const factsOf = n => { if (!facts.has(n)) facts.set(n, filler.map(text => profile(text.repeat(n)))); return facts.get(n); };
+  const runAll = n => { for (const p of factsOf(n)) checkDraft({ application: app, draft, profile: p }); };
+  assert.equal(scalingProblem(runAll, 200, { label: 'long fact content' }), null);
   const flagged = checkDraft({ application: app, draft, profile: profile(filler.join('').repeat(500)) }).filter(check => check.code === 'motivation_without_fact');
   assert.equal(flagged.length, 21, 'no cue in any of the filler');
 });
@@ -589,11 +618,11 @@ test('a realistic full draft stays fast and linear with the new checks', () => {
   const sentence = 'Last summer I recently organized a data project at Northwind with three classmates, and it went well. ';
   const draft = n => ({ coverLetter: sentence.repeat(n), evidenceIds: ['F1'], answers: app.questions.map(q => ({ questionId: q.id, text: sentence.repeat(n), evidenceIds: ['F1'], researchIds: ['r'] })) });
   const profile = { settings: { spelling: 'en-GB' }, memories: [{ id: 'm1', code: 'F1', category: 'experience', content: 'Fixed about 30 front-end bugs in a team of four. '.repeat(20) }] };
-  const time = n => { checkDraft({ application: app, draft: draft(n), profile }); const started = performance.now(); checkDraft({ application: app, draft: draft(n), profile }); return performance.now() - started; };
-  const small = time(17); // 20 answers of about 300 words, plus a cover letter
-  const large = time(170); // ten times the text
-  assert.ok(small < 200, `realistic draft took ${small.toFixed(1)} ms`);
-  assert.ok(large < Math.max(small * 30, 400), `10x the text took ${large.toFixed(1)} ms against ${small.toFixed(1)} ms`);
+  // n = 17: 20 answers of about 300 words plus a cover letter (usually about 12 ms); 4n is four
+  // times the text. Drafts are built outside the timing.
+  const drafts = new Map();
+  const draftOf = n => { if (!drafts.has(n)) drafts.set(n, draft(n)); return drafts.get(n); };
+  assert.equal(scalingProblem(n => checkDraft({ application: app, draft: draftOf(n), profile }), 17, { label: 'realistic draft' }), null);
   const checks = checkDraft({ application: app, draft: draft(17), profile });
   assert.equal(checks.filter(check => check.code === 'relative_date').length, 21, 'one per answer and one for the letter');
   assert.equal(checks.filter(check => check.code === 'motivation_without_fact').length, 11, 'ten motivation answers and the letter cite only an experience fact');
@@ -631,22 +660,19 @@ test('checkDraft stays fast and about linear on 50,000-character inputs of every
     { id: 'why', text: 'Why do you want to join Northwind?', maxWords: 300 }, { id: 'team', text: 'Tell us about a time you worked in a team.', maxChars: 2000 },
     { id: 'about', text: 'Tell us about yourself.' }, { id: 'tech', text: 'Explain the difference between a process and a thread.' },
   ] };
-  const run = text => {
-    const draft = { coverLetter: text, evidenceIds: ['F1'], answers: app.questions.map((q, i) => ({ questionId: q.id, text: i === 0 ? text : 'I built a small tool with two classmates.', evidenceIds: ['F1'], researchIds: ['r1'] })) };
-    const profile = { settings: { spelling: 'en-GB' }, writingSamples: [{ text }], memories: [{ id: 'm1', code: 'F1', category: 'experience', content: text }] };
-    const started = performance.now();
-    checkDraft({ application: app, draft, profile });
-    return performance.now() - started;
-  };
-  run('Warm-up: I want to join Northwind because I built a tool last summer.');
+  const inputs = text => ({
+    draft: { coverLetter: text, evidenceIds: ['F1'], answers: app.questions.map((q, i) => ({ questionId: q.id, text: i === 0 ? text : 'I built a small tool with two classmates.', evidenceIds: ['F1'], researchIds: ['r1'] })) },
+    profile: { settings: { spelling: 'en-GB' }, writingSamples: [{ text }], memories: [{ id: 'm1', code: 'F1', category: 'experience', content: text }] },
+  });
+  const check = ({ draft, profile }) => checkDraft({ application: app, draft, profile });
+  // One warm-up that reaches every regex; each class then compares 12,500 with 50,000
+  // characters (usually 20-140 ms at 50,000). Inputs are built outside the timing.
+  check(inputs(Object.values(classes).map(make => make(500)).join(' ')));
   const slow = [];
   for (const [name, make] of Object.entries(classes)) {
-    // Best of two at 5,000; at 50,000 a second run only when the first looks slow, so a stray
-    // garbage collection can't fail it. Quadratic growth (100x for 10x the text) still fails.
-    const small = Math.min(run(make(5000)), run(make(5000)));
-    const first = run(make(50000));
-    const large = first < 150 ? first : Math.min(first, run(make(50000)));
-    if (large >= 300 || large >= Math.max(small * 30, 150)) slow.push(`${name}: ${large.toFixed(0)} ms at 50,000 characters, ${small.toFixed(0)} ms at 5,000`);
+    const built = new Map([[12500, inputs(make(12500))], [50000, inputs(make(50000))]]);
+    const problem = scalingProblem(size => check(built.get(size)), 12500, { label: name, warmUp: false });
+    if (problem) slow.push(problem);
   }
-  assert.deepEqual(slow, [], 'each class is under 300 ms at 50,000 characters and grows about linearly');
+  assert.deepEqual(slow, [], 'each class grows about linearly from 12,500 to 50,000 characters and stays under 2 s');
 });

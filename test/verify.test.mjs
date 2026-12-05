@@ -494,20 +494,81 @@ test('real sockets: the byte cap stops the download and the timeout drops a sile
   }
 });
 
+/** A clock for verifyClaims that moves only when the test calls advance(): no sleeping, no scheduler races. */
+function fakeClock() {
+  let time = 0; let nextId = 1;
+  const timers = new Map();
+  return {
+    now: () => time,
+    setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { due: time + ms, fn }); return id; },
+    clearTimeout: id => { timers.delete(id); },
+    /** Milliseconds until each pending timer fires. */
+    pending: () => [...timers.values()].map(timer => timer.due - time),
+    advance(ms) {
+      time += ms;
+      for (const [id, timer] of [...timers].sort((a, b) => a[1].due - b[1].due)) {
+        if (timer.due <= time && timers.has(id)) { timers.delete(id); timer.fn(); }
+      }
+    },
+  };
+}
+/** Lets queued promise callbacks and I/O run until the condition holds (event-loop turns, not wall time). */
+async function until(condition, what) {
+  for (let turn = 0; turn < 10000; turn++) {
+    if (condition()) return;
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.fail(`never happened: ${what}`);
+}
+
 test('the whole call has a time budget; URLs not checked by then are skipped (review L10)', async () => {
   const hang = () => new Promise(() => {});
   const net = fakeNet({
     'https://a.example.com/': html('<p>Shared words on every page.</p>'), 'https://b.example.com/': html('<p>Shared words on every page.</p>'),
     'https://c.example.com/': hang, 'https://d.example.com/': hang, 'https://e.example.com/': hang, 'https://f.example.com/': hang,
   });
-  const started = Date.now();
-  const results = await verifyClaims(['a', 'b', 'c', 'd', 'e', 'f'].map(host => claim(host, `https://${host}.example.com/`, 'Shared words on every page')), { ...net, concurrency: 2, totalTimeoutMs: 150 });
-  const elapsed = Date.now() - started;
-  assert.ok(elapsed < 1500, `returned after ${elapsed} ms`);
+  const clock = fakeClock();
+  let settled = false;
+  const call = verifyClaims(['a', 'b', 'c', 'd', 'e', 'f'].map(host => claim(host, `https://${host}.example.com/`, 'Shared words on every page')), { ...net, concurrency: 2, totalTimeoutMs: 150, clock });
+  call.then(() => { settled = true; });
+  // a and b answer; the two workers move on to c and d, which hang on what is left of the budget.
+  await until(() => net.calls.length === 4 && clock.pending().length === 2, 'c and d in flight');
+  assert.deepEqual(clock.pending(), [150, 150]);
+  clock.advance(149);
+  await until(() => true);
+  assert.equal(settled, false, 'nothing gives up before the budget ends');
+  clock.advance(1);
+  await until(() => settled, 'the call returns once the budget ends');
+  const results = await call;
   assert.deepEqual(statuses(results), ['verified', 'verified', 'skipped', 'skipped', 'skipped', 'skipped']);
   for (const result of results.slice(2)) assert.equal(result.detail, 'Not checked: the verification time limit was reached.');
   assert.deepEqual(net.calls.map(call => call.url), ['https://a.example.com/', 'https://b.example.com/', 'https://c.example.com/', 'https://d.example.com/'], 'e and f are never requested');
+  assert.deepEqual(clock.pending(), [], 'no timer is left behind');
+
   // The per-URL timeout still applies inside the budget.
-  const [slow] = await verifyClaims([claim('c', 'https://c.example.com/', 'Shared words on every page')], { ...net, timeoutMs: 50, totalTimeoutMs: 5000 });
+  const slowClock = fakeClock();
+  const slowCall = verifyClaims([claim('c', 'https://c.example.com/', 'Shared words on every page')], { ...net, timeoutMs: 50, totalTimeoutMs: 5000, clock: slowClock });
+  await until(() => slowClock.pending().length === 1, 'c in flight');
+  assert.deepEqual(slowClock.pending(), [50]);
+  slowClock.advance(50);
+  const [slow] = await slowCall;
   assert.equal(slow.detail, 'Timed out after 50 ms.');
+});
+
+test('a spent budget skips later URLs even if the clock reads a moment before the deadline', async () => {
+  // A real timer can fire a millisecond before Date.now() reaches the deadline; the next URL
+  // must still be skipped rather than started with 1 ms left.
+  const hang = () => new Promise(() => {});
+  const net = fakeNet({ 'https://c.example.com/': hang, 'https://e.example.com/': hang });
+  const clock = fakeClock();
+  const early = { ...clock, setTimeout: (fn, ms) => clock.setTimeout(fn, ms - 1) }; // fires 1 ms early
+  let settled = false;
+  const call = verifyClaims(['c', 'e'].map(host => claim(host, `https://${host}.example.com/`, 'Shared words on every page')), { ...net, concurrency: 1, totalTimeoutMs: 150, clock: early });
+  call.then(() => { settled = true; });
+  await until(() => net.calls.length === 1 && clock.pending().length === 1, 'c in flight');
+  clock.advance(149);
+  await until(() => settled || net.calls.length > 1, 'the call returns or requests e');
+  assert.deepEqual(net.calls.map(call => call.url), ['https://c.example.com/'], 'e is never requested');
+  const results = await call;
+  assert.deepEqual(results.map(result => result.detail), ['Not checked: the verification time limit was reached.', 'Not checked: the verification time limit was reached.']);
 });
