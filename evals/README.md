@@ -169,4 +169,4 @@ point below 4:
 
 ## Budget used
 
-See `docs/evaluation.md` §7: 37 Claude sessions and 2 Codex runs (31 and 1 in the first round; 5 and 1 in the final round, pass 4; 1 for the iteration 4 check).
+See `docs/evaluation.md` §7: 38 Claude sessions and 2 Codex runs (31 and 1 in the first round; 5 and 1 in the final round, pass 4; 1 for the iteration 4 check; 1 final check).

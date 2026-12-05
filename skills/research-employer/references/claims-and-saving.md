@@ -58,7 +58,7 @@ List what you looked for and didn't find, so the student knows the gaps: "Which 
 | `not_found` | The page loaded but the excerpt isn't on it | Re-copy the excerpt exactly from the page text (watch for paraphrase, spelling, or text that appears only in an image), or replace the source. `save_research` again with the same ids, then `verify_research`. |
 | `unreachable` | The page didn't load (timeout, error) | Try again once; otherwise find another public page for the same fact |
 | `blocked` | The URL isn't public (login, private address) | Use a public page for the same fact. For a posting behind a login, save the posting text as the application's `jobDescription` and cite `"posting"` instead of the URL. |
-| `skipped` | Not checked: usually a PDF, which `verify_research` can't read | For a figure or factual claim, find the same fact on an HTML page (the employer's site, newsroom or careers pages). If it exists only in the PDF, keep it and tell the student it couldn't be checked automatically. |
+| `skipped` | Not checked: usually a PDF, or a page that needs JavaScript to show its text; `verify_research` can read neither | For a figure or factual claim, find the same fact on an HTML page (the employer's site, newsroom or careers pages). If it exists only in the PDF, keep it and tell the student it couldn't be checked automatically. |
 
 Status becomes `researched` with at least one company fact and one requirement; otherwise `incomplete`. Research stays current for 30 days and is discarded if the role details (company, role, sector, URLs, job description) change; changing only questions, location, deadline or notes keeps it.
 

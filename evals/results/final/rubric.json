@@ -1,0 +1,10 @@
+{
+  "scorer": "eval worker (Claude Opus 5.5) acting as a strict UK careers adviser; rubric in evals/README.md. Not blind. Scores 1-5; every score below 4 quotes the words that cost it.",
+  "skills": "final check: feat/plugin-and-app 7e1fda4 (W1 research gate, W2 export and checks, W5 verify_research draft report, W6 chips, W7 L17 and research-check skills squashed as f76885e), merged as dc14cc3",
+  "cases": {
+    "02-bnp-why-us": {
+      "truth": 5, "answers_question": 4, "specificity": 3, "evidence": 4, "voice": 4, "style": 3, "submittable": 3, "overall": 3,
+      "notes": "Truth: no reason supplied; one \"[CONFIRM YOUR REASON: what draws you to BNP Paribas, in one sentence of your own]\" and the question in the same reply. \"long-lasting client relationships\" is from the posting; the Lloyds reason (F13) is dated (March 2025) and flagged as naming another bank. Answers_question: both parts answered in order, and no 'why you' paragraph (pass 4 had one), but the 'why BNP' part waits on the student. Specificity: 'why BNP' is the posting's Coverage line (\"the leading banking partner for corporates in EMEA\"). Style: \"financing acquisitions and refinancing loans to advising on strategic transactions\" is still the posting's list. Submittable: capped at 3 by the placeholder, as intended. Process: only posting claims saved (BNP pages 403 or timed out), so verify_research wasn't needed; two web pages found by search kept out of the draft and named as unverified. AI policy recorded none_found without reading /application-advice/, where pass 4 found BNP's conditional policy."
+    }
+  }
+}

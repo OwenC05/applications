@@ -23,7 +23,7 @@ Avoid forums, anonymous review sites, content farms and AI summaries. Never use 
 - What the team or division does; products, services, clients or sectors.
 - Stated values and competencies, and where possible evidence of them in practice.
 - Selection criteria and requirements (essential versus desirable).
-- The application process: stages, tests, video interview, deadlines, **AI policy**. Look for the AI policy on the posting, the form's declarations, the careers site's application advice or tips pages, the FAQ, and candidate guidance or "how we hire" pages. Record `none_found` only after checking those, and list the pages you checked in the application's `notes`, keeping any notes already there (the main page goes in `aiPolicy.url`). If you couldn't check those pages (no web access, or research limited to a pasted page), record `unknown`, not `none_found`, and say so in your reply, naming the pages the student should check (the form's declarations, the application advice or tips pages, the FAQ).
+- The application process: stages, tests, video interview, deadlines, **AI policy**. Look for the AI policy on the posting, the form's declarations, the careers site's application advice or tips pages, the FAQ, and candidate guidance or "how we hire" pages. Record `none_found` only after checking those, and list the pages you checked in the application's `notes`, keeping any notes already there (the main page goes in `aiPolicy.url`). If you couldn't check those pages (no web access, research limited to a pasted page, or a page that wouldn't load, such as a 403 or a timeout), record `unknown`, not `none_found`, and say so in your reply, naming the pages the student should check (the form's declarations, the application advice or tips pages, the FAQ).
 - Developments from the last 12 months, each with its date.
 
 ## Claims
@@ -48,7 +48,7 @@ List `unknowns`: things you looked for and couldn't find (e.g. "Which team inter
 2. `verify_research` with `applicationId` checks each web excerpt on its live page:
    - `verified`: good.
    - `not_found`: the excerpt isn't on the page. Re-copy it exactly, or replace the source, call `save_research` again with the same ids, then `verify_research` again. A saved draft that cites the claim gets `research_not_found` (must-fix, blocks `reviewed`): rewrite that part without the claim, or cite a verified claim, then check and save the draft again.
-   - `skipped`: not a web page it can read, usually a PDF. Prefer an HTML page for the same fact; otherwise tell the student it couldn't be checked automatically.
+   - `skipped`: not a web page it can read, usually a PDF or a page that needs JavaScript to show its text. Prefer another HTML page for the same fact, or the posting; otherwise tell the student it couldn't be checked automatically.
    - `unreachable` or `blocked`: the page couldn't be fetched (common for job boards behind logins). For the posting itself, cite `"posting"`. For other claims, prefer another public source; otherwise keep the claim, tell the student it couldn't be checked automatically, and use it with care.
 3. If `verify_research` is refused (some hosts ask before a tool goes online) or the student declines it, carry on. The claims stay `unchecked` and can still be cited. Tell the student which employer claims are unchecked, and base the main reasons on `verified` or `"posting"` claims.
 

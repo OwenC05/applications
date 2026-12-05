@@ -270,7 +270,7 @@ test('L5 and labels: forgetting clears drafts only for confirmed facts; new chec
   assert.equal(L.forgetClearsDrafts({ status: 'rejected', confirmedAt: null }), false);
   assert.equal(L.exportsFolder('C:\\Users\\synthetic\\AppData\\Roaming\\application-copilot'), 'C:\\Users\\synthetic\\AppData\\Roaming\\application-copilot\\exports\\');
   assert.equal(L.exportsFolder('/home/synthetic/.local/share/application-copilot/'), '/home/synthetic/.local/share/application-copilot/exports/');
-  assert.equal(L.checkLabel('evidence_withdrawn'), 'A fact this answer used was corrected or removed — re-draft it');
+  assert.equal(L.checkLabel('evidence_withdrawn'), 'Uses a fact that was corrected or removed — re-draft it');
   assert.equal(L.checkLabel('role_changed'), 'Written for an earlier version of this role');
 });
 

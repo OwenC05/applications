@@ -899,7 +899,7 @@ export function createTools({
         addQuestions: { type: 'array', minItems: 1, maxItems: 20, items: QUESTION, description: 'Questions to append to the existing list; ids are generated as q<n> when missing. A question whose text is already in the list is skipped.' },
         notes: { type: 'string', maxLength: 10000, description: 'Free notes, e.g. the AI policy wording and where it was found. Replaces the current notes.' },
         aiPolicy: objectSchema({
-          status: { type: 'string', enum: [...AI_POLICY_STATUSES], description: 'unknown (not checked), none_found, allowed, conditional, own_draft_first (the student writes first; AI may refine), or banned.' },
+          status: { type: 'string', enum: [...AI_POLICY_STATUSES], description: 'unknown (not checked, or the pages would not load), none_found (only after reading the posting, the form declarations and the advice and FAQ pages), allowed, conditional, own_draft_first (the student writes first; AI may refine), or banned.' },
           quote: { type: 'string', maxLength: 1000, description: 'The employer\'s exact words about AI use.' },
           url: { type: 'string', maxLength: 2000, pattern: `^(posting|${URL_PATTERN.slice(1, -1)})?$`, description: 'Where the policy was found: an http(s) URL, or "posting" when the saved job description states it.' },
         }, ['status'], 'The employer\'s stated policy on AI-written applications (from the posting, form or careers site). The check date is set for you.'),

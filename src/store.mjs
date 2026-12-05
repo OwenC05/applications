@@ -217,6 +217,11 @@ function invalidate(profile) {
 function reopen(application) {
   if (application.status !== 'submitted') application.status = 'draft';
 }
+// The open checks that block recording the draft reviewed or submitted: one { target, code } each.
+function blockingChecksOf(draft) {
+  const keys = unique((draft?.checks ?? []).filter(check => REVIEW_BLOCKING_CODES.includes(check.code)).map(check => JSON.stringify([check.target, check.code])));
+  return keys.map(key => { const [target, code] = JSON.parse(key); return { target, code }; });
+}
 // Recomputes the store's derived checks on an existing host draft, in the order a
 // save builds them: research citation checks (only while the draft is built on the
 // current research; a stale draft keeps the ones it has) and the AI-policy check last.
@@ -1065,36 +1070,62 @@ export class BrainStore {
       }
       if ('draft' in patch) {
         if (!a.draft || patch.expectedDraftId !== a.draft.id) fail('Draft version changed', 409);
-        only(patch.draft, ['coverLetter', 'answers']);
+        only(patch.draft, ['coverLetter', 'coverLetterResearchIds', 'answers']);
         const d = copy(a.draft);
+        // Research citations can be removed here, never added (L22): a list given for an answer
+        // (researchIds) or the letter (coverLetterResearchIds) is that target's new full list,
+        // kept in its current order. Citing other research goes through the assistant's save.
+        const added = []; let cited = false;
+        const keepOnly = (target, current, value, name) => {
+          const next = refs(value, name); cited = true;
+          const extra = next.filter(ref => !current.includes(ref));
+          if (extra.length) added.push({ target, ids: extra });
+          return current.filter(ref => next.includes(ref));
+        };
         if ('coverLetter' in patch.draft) d.coverLetter = string(patch.draft.coverLetter, 'coverLetter', 100000, true);
         if ('answers' in patch.draft) {
           if (!Array.isArray(patch.draft.answers)) fail('Invalid answers');
           const edits = new Map();
           for (const edit of patch.draft.answers) {
-            only(edit, ['questionId', 'text']);
+            only(edit, ['questionId', 'text', 'researchIds']);
             if (typeof edit.questionId !== 'string' || edits.has(edit.questionId)) fail('Invalid edited question ID');
             if (!a.questions.some(q => q.id === edit.questionId)) fail(`Unknown question ID: ${edit.questionId}. Edit only this application's questions.`, 422);
-            edits.set(edit.questionId, string(edit.text, 'answer', 100000, true));
+            edits.set(edit.questionId, { text: string(edit.text, 'answer', 100000, true), researchIds: edit.researchIds });
           }
-          d.answers = d.answers.map(answer => ({ ...answer, text: edits.get(answer.questionId) ?? answer.text }));
+          const edited = (answer, edit) => ({ ...answer, text: edit.text, ...(edit.researchIds === undefined ? {} : { researchIds: keepOnly(answer.questionId, answer.researchIds, edit.researchIds, `researchIds for ${answer.questionId}`) }) });
+          d.answers = d.answers.map(answer => edits.has(answer.questionId) ? edited(answer, edits.get(answer.questionId)) : answer);
           // A question added after the draft was written has no entry yet: the edit creates it.
           const missing = [...edits.keys()].filter(questionId => !d.answers.some(answer => answer.questionId === questionId));
           if (missing.length) {
-            d.answers.push(...missing.map(questionId => ({ questionId, text: edits.get(questionId), evidenceIds: [], researchIds: [] })));
+            d.answers.push(...missing.map(questionId => edited({ questionId, text: '', evidenceIds: [], researchIds: [] }, edits.get(questionId))));
             const order = new Map(a.questions.map((question, index) => [question.id, index]));
             d.answers.sort((x, y) => (order.get(x.questionId) ?? order.size) - (order.get(y.questionId) ?? order.size));
           }
         }
+        if ('coverLetterResearchIds' in patch.draft) {
+          const next = keepOnly('coverLetter', d.coverLetterResearchIds ?? [], patch.draft.coverLetterResearchIds, 'coverLetterResearchIds');
+          if ('coverLetterResearchIds' in d) d.coverLetterResearchIds = next;
+        }
+        if (cited && d.mode !== 'host') fail('Research citations can be removed only from drafts saved by the assistant.', 422);
+        if (added.length) {
+          const badResearchIds = unique(added.flatMap(item => item.ids));
+          fail(`Citations can only be removed here, not added: ${added.map(item => `${item.target}: ${item.ids.join(', ')}`).join('; ')}. Ask the assistant to save the draft again to cite other research.`, 422, { badResearchIds });
+        }
+        // The draft-level citations stay the union of the answers' and the letter's.
+        if (cited) d.researchIds = unique([...d.answers.flatMap(answer => answer.researchIds), ...(d.coverLetterResearchIds ?? [])]);
         if (d.quality) { d.quality.status = 'stale'; d.quality.summary = 'Editorial assessment is stale because this prose was edited after the AI check. Generate again to reassess; human review remains required.'; }
         d.id = randomUUID(); d.createdAt = now(); d.humanEdited = true;
         if (d.mode === 'host') {
           // Re-run the checks on the edited text; keep the carry-over checks only where the text is untouched.
           const textOf = (draft, target) => target === 'coverLetter' ? draft.coverLetter : draft.answers.find(answer => answer.questionId === target)?.text;
-          // A draft built on older research keeps its research checks the same way; on the current research they are recomputed.
+          // A draft built on older research keeps its research checks only where both the text and
+          // its citations are untouched; on the current research they are recomputed.
+          const citesOf = (draft, target) => (target === 'coverLetter' ? draft.coverLetterResearchIds : draft.answers.find(answer => answer.questionId === target)?.researchIds) ?? [];
           const onCurrent = d.researchId === (a.research?.id ?? null);
-          const kept = check => CARRY_CODES.has(check.code) || (!onCurrent && (check.code === RESEARCH_NOT_FOUND || check.code === RESEARCH_UNVERIFIED));
-          const carried = a.draft.checks.filter(check => kept(check) && textOf(d, check.target) === textOf(a.draft, check.target));
+          const untouched = check => textOf(d, check.target) === textOf(a.draft, check.target);
+          const kept = check => CARRY_CODES.has(check.code) ? untouched(check)
+            : !onCurrent && (check.code === RESEARCH_NOT_FOUND || check.code === RESEARCH_UNVERIFIED) && untouched(check) && isDeepStrictEqual(citesOf(d, check.target), citesOf(a.draft, check.target));
+          const carried = a.draft.checks.filter(kept);
           d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried, ...researchChecks(a, d), ...policyChecks(a)];
         }
         retire(a, a.draft); a.draft = d; reopen(a);
@@ -1130,7 +1161,18 @@ export class BrainStore {
     return this.#change(id, p => {
       const a = this.#app(p, appId);
       if ((expectedRole !== undefined && a.roleRevision !== expectedRole) || (expectedInput !== undefined && a.inputRevision !== expectedInput)) fail('The role changed while sources were being checked; research again.', 409);
-      a.research = { ...body, id: randomUUID(), inputRevision: a.inputRevision, roleRevision: a.roleRevision };
+      // A claim re-saved with the same id, sourceUrls and supportExcerpt that arrives unchecked
+      // keeps the verification it had (L21): a not_found result isn't lost by saving again,
+      // and a verified one isn't fetched again. Any other arriving verdict (a fresh local check
+      // of a "posting" claim) stands.
+      const before = new Map(a.research?.mode === 'host' ? CLAIM_LISTS.flatMap(([key]) => a.research[key].map(claim => [claim.id, claim])) : []);
+      const carried = claim => {
+        const prior = before.get(claim.id);
+        if (claim.verification.status !== 'unchecked' || !prior || prior.supportExcerpt !== claim.supportExcerpt || !isDeepStrictEqual(prior.sourceUrls, claim.sourceUrls)) return claim;
+        return { ...claim, verification: copy(prior.verification) };
+      };
+      const lists = Object.fromEntries(CLAIM_LISTS.map(([key]) => [key, body[key].map(carried)]));
+      a.research = { ...body, ...lists, id: randomUUID(), inputRevision: a.inputRevision, roleRevision: a.roleRevision };
       staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); reopen(a); a.updatedAt = now();
     });
   }
@@ -1140,6 +1182,8 @@ export class BrainStore {
   // research_unverified checks are recomputed from the new statuses (so a cited claim found
   // not_found now blocks review). No revision moves, the draft keeps its id and is not made
   // stale, and the research id and status stay as they are, so the draft remains current.
+  // When that adds a blocking check to a reviewed application, it is reopened (status
+  // draft); a submitted one keeps its status, but can't be recorded again until fixed.
   // 409 when the research was replaced (or discarded) since the caller read researchId.
   updateResearchVerification(id, appId, input) {
     if (!object(input)) fail('Invalid verification update');
@@ -1169,7 +1213,10 @@ export class BrainStore {
         claim.verification = next; changed = true;
       }
       if (!changed) return false;
+      const blockedBefore = new Set(blockingChecksOf(a.draft).map(check => `${check.target} ${check.code}`));
       refreshDerivedChecks(a, a.draft);
+      // A reviewed draft that now cites a claim found not_found can't stay reviewed (M10).
+      if (a.status === 'reviewed' && blockingChecksOf(a.draft).some(check => !blockedBefore.has(`${check.target} ${check.code}`))) { reopen(a); a.updatedAt = now(); }
     });
   }
   saveDraft(id, appId, draft, { expectedBrainRevision, expectedInputRevision, expectedResearchId, expectedDraftId, expectedHistoryLength } = {}) {
@@ -1336,11 +1383,9 @@ export class BrainStore {
         if (!answer || !answer.text.trim()) fail('Every required application question needs a nonempty answer', 422);
         if ((question.maxWords && answer.text.trim().split(/\s+/u).filter(Boolean).length > question.maxWords) || (question.maxChars && [...answer.text].length > question.maxChars)) fail('Answer exceeds declared limit', 422);
       }
-      if (input.status === 'reviewed') {
-        const keys = unique((d.checks ?? []).filter(check => REVIEW_BLOCKING_CODES.includes(check.code)).map(check => JSON.stringify([check.target, check.code])));
-        const blockingChecks = keys.map(key => { const [target, code] = JSON.parse(key); return { target, code }; });
-        if (blockingChecks.length) fail(`Fix these before marking the draft reviewed: ${blockingChecks.map(item => `${item.target} (${item.code})`).join(', ')}. Re-save or edit those answers, then review again.`, 422, { blockingChecks });
-      }
+      // Both events need the blocking checks closed (M10): a verification after the review can add one.
+      const blockingChecks = blockingChecksOf(d);
+      if (blockingChecks.length) fail(`Fix these before ${input.status === 'reviewed' ? 'marking the draft reviewed' : 'recording the application submitted'}: ${blockingChecks.map(item => `${item.target} (${item.code})`).join(', ')}. Re-save or edit those answers, or remove the failed citations, then review again.`, 422, { blockingChecks });
       const reviewed = a.history.findLast(event => event.status === 'reviewed' && event.draftId === d.id);
       // Before submission, "reviewed" status proves no edit since the review. After
       // it, status stays submitted, so a re-submission needs a review as the latest event.

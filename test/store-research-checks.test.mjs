@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import * as Store from '../src/store.mjs';
 
 const { BrainStore, isDraftCurrent } = Store;
+import { isDeepStrictEqual } from 'node:util';
 const T = '2026-12-05T10:00:00.000Z';
 const fixture = t => {
   const directory = mkdtempSync(join(tmpdir(), 'copilot-research-checks-'));
@@ -166,4 +167,127 @@ test('an app edit to a draft built on older research keeps its research checks o
   assert.equal(isDraftCurrent(store.getProfile(p.id), app()), false);
   store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { answers: [{ questionId: 'q2', text: 'Teams.' }] } });
   assert.deepEqual(researchCodes(app().draft.checks), [['q1', 'research_unverified']], 'q2 was rewritten, q1 was not');
+  // Removing q1's citation (text untouched) drops the check that was about it.
+  store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: [] }] } });
+  assert.deepEqual(researchCodes(app().draft.checks), []);
+});
+
+// ---------------------------------------------------------------------------
+// The final re-check's gaps in the gate: M10, L21 and L22 (store half)
+// ---------------------------------------------------------------------------
+
+const blockingOf = error => error.details.blockingChecks.map(check => [check.target, check.code]);
+
+test('M10 (r-recheck3): verification finding a reviewed draft\'s claim not_found reopens it, and submitted is refused with 422', t => {
+  const { app, save, record, verify } = setup(t);
+  save({ coverLetter: 'Dear Synthetic Consulting, ...', coverLetterResearchIds: ['fact-1'], answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1'] }, { questionId: 'q2', text: 'Small teams.', researchIds: ['req-1'] }] });
+  record('reviewed');
+  const draftId = app().draft.id;
+  verify('fact-1', notFound);
+  const after = app();
+  assert.equal(after.status, 'draft', 'reopened');
+  assert.deepEqual([after.draft.id, after.draft.stale, after.history.map(event => event.status)], [draftId, false, ['reviewed']], 'same draft, still current; history kept');
+  assert.throws(() => record('submitted'), error => error.status === 422
+    && /^Fix these before recording the application submitted: q1 \(research_not_found\), coverLetter \(research_not_found\)\./.test(error.message)
+    && isDeepStrictEqual(blockingOf(error), [['q1', 'research_not_found'], ['coverLetter', 'research_not_found']]));
+  assert.deepEqual([app().status, app().history.length], ['draft', 1]);
+});
+
+test('M10: verification that adds no blocking check keeps the review; a submitted application stays submitted but cannot be recorded again', t => {
+  const { app, save, record, verify } = setup(t);
+  save({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1'] }, { questionId: 'q2', text: 'Small teams.', researchIds: ['req-1'] }] });
+  record('reviewed');
+  verify('fact-1', { status: 'unreachable', checkedAt: T, url: 'https://example.com/news', detail: 'The page could not be reached.' });
+  assert.equal(app().status, 'reviewed', 'research_unverified is not blocking');
+  verify('fact-1', verified('https://example.com/news'));
+  assert.equal(app().status, 'reviewed');
+  record('submitted');
+  verify('fact-1', notFound);
+  assert.equal(app().status, 'submitted', 'submission is final for status');
+  for (const status of ['reviewed', 'submitted']) assert.throws(() => record(status), error => error.status === 422 && isDeepStrictEqual(blockingOf(error), [['q1', 'research_not_found']]), status);
+  assert.deepEqual(app().history.map(event => event.status), ['reviewed', 'submitted']);
+});
+
+test('L21: an identical re-save keeps each claim\'s verification; a changed excerpt or source resets it; a fresh posting result stands', t => {
+  const { store, p, a, app, save, record, verify } = setup(t);
+  const resave = (extra = {}) => store.saveHostResearch(p.id, a.id, research(extra));
+  const claim = id => [...app().research.companyFacts, ...app().research.requirements].find(item => item.id === id);
+  save({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1'] }, { questionId: 'q2', text: 'Small teams.', researchIds: ['req-1'] }] });
+  verify('fact-1', notFound);
+  // r-recheck2 part D: the same claims again, fact-1 arriving unchecked as save_research sends it.
+  resave();
+  assert.deepEqual(claim('fact-1').verification, notFound, 'the failed result survives');
+  save({ answers: [{ questionId: 'q2', text: 'Small teams, again.', researchIds: ['req-1'] }] });
+  assert.deepEqual(researchCodes(app().draft.checks), [['q1', 'research_not_found']], 'q1 is carried over, still blocked');
+  assert.throws(() => record('reviewed'), error => error.status === 422);
+  // The claim's wording may change; its sources and excerpt decide.
+  resave({ companyFacts: [{ ...claims.fact1, text: 'Synthetic Consulting opened a Leeds office.' }, claims.fact2] });
+  assert.deepEqual(claim('fact-1').verification, notFound);
+  verify('fact-1', verified('https://example.com/news'));
+  resave();
+  assert.deepEqual(claim('fact-1').verification, verified('https://example.com/news'), 'a verified result is not re-fetched');
+  resave({ companyFacts: [{ ...claims.fact1, supportExcerpt: 'We opened an office in Leeds.' }, claims.fact2] });
+  assert.deepEqual(claim('fact-1').verification, unchecked, 'a changed excerpt is checked again');
+  verify('fact-1', notFound);
+  resave({ companyFacts: [{ ...claims.fact1, supportExcerpt: 'We opened an office in Leeds.', sourceUrls: ['https://example.com/press'] }, claims.fact2] });
+  assert.deepEqual(claim('fact-1').verification, unchecked, 'a changed source is checked again');
+  // A posting claim is checked locally on every save: the fresh result is kept, never the old one.
+  resave();
+  assert.deepEqual(claim('req-1').verification, verified('posting'), 'a posting claim stays verified');
+  verify('req-1', { status: 'not_found', checkedAt: T, url: 'posting', detail: 'Not in the saved posting.' });
+  resave();
+  assert.deepEqual(claim('req-1').verification, verified('posting'), 'the fresh local result stands');
+});
+
+test('L22: removing a failed citation in the app clears research_not_found, also through a priority, and reviewed then succeeds', t => {
+  const { store, p, a, app, save, record, verify } = setup(t);
+  save({ coverLetter: 'Dear Synthetic Consulting, ...', coverLetterResearchIds: ['fact-1', 'fact-2'], answers: [{ questionId: 'q1', text: 'Your Leeds office and public bodies.', researchIds: ['fact-1', 'fact-2'] }, { questionId: 'q2', text: 'Growing with Leeds.', researchIds: ['pri-1', 'req-1'] }] });
+  verify('fact-1', notFound);
+  assert.deepEqual(researchCodes(app().draft.checks), [['q1', 'research_not_found'], ['q2', 'research_not_found'], ['coverLetter', 'research_not_found']]);
+  // Removing a citation without touching the text: the check follows the citations.
+  store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { answers: [{ questionId: 'q1', text: 'Your Leeds office and public bodies.', researchIds: ['fact-2'] }] } });
+  assert.deepEqual(researchCodes(app().draft.checks), [['q2', 'research_not_found'], ['coverLetter', 'research_not_found']]);
+  store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { coverLetterResearchIds: ['fact-2'], answers: [{ questionId: 'q2', text: 'Small teams.', researchIds: ['req-1'] }] } });
+  const d = app().draft;
+  assert.deepEqual([d.answers.map(answer => answer.researchIds), d.coverLetterResearchIds, d.researchIds], [[['fact-2'], ['req-1']], ['fact-2'], ['fact-2', 'req-1']], 'the draft-level union is recomputed');
+  assert.deepEqual(researchCodes(d.checks), []);
+  record('reviewed');
+  assert.equal(app().status, 'reviewed');
+});
+
+test('L22: a draft edit can only remove citations: adding one is a 422 naming the ids, and nothing is saved', t => {
+  const { store, p, a, app, save } = setup(t);
+  save({ coverLetter: 'Dear Synthetic Consulting, ...', coverLetterResearchIds: ['fact-1'], answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1'] }, { questionId: 'q2', text: 'Small teams.' }] });
+  const before = app().draft;
+  const edit = draft => () => store.updateApplication(p.id, a.id, { expectedDraftId: before.id, draft });
+  assert.throws(edit({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1', 'fact-2'] }, { questionId: 'q2', text: 'Small teams.', researchIds: ['req-1'] }], coverLetterResearchIds: ['ghost'] }),
+    error => error.status === 422 && /q1: fact-2; q2: req-1; coverLetter: ghost/.test(error.message) && isDeepStrictEqual(error.details.badResearchIds, ['fact-2', 'req-1', 'ghost']));
+  assert.throws(edit({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-2'] }] }), error => error.status === 422 && /q1: fact-2/.test(error.message), 'a swap adds one');
+  assert.throws(edit({ answers: [{ questionId: 'q1', text: 'x', researchIds: 'fact-1' }] }), error => error.status === 400);
+  assert.throws(edit({ coverLetterResearchIds: [7] }), error => error.status === 400);
+  assert.deepEqual(app().draft, before, 'nothing saved');
+  edit({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1', 'fact-1'] }] })();
+  assert.deepEqual(app().draft.answers[0].researchIds, ['fact-1'], 'the same list again is fine');
+});
+
+test('L22: an answer added after the draft was written has no citations: an edit may create it with none', t => {
+  const { store, p, a, app, save } = setup(t);
+  // A question added after the draft was written has no citations: an edit may create it with none.
+  save({ answers: [{ questionId: 'q1', text: 'Your Leeds office.', researchIds: ['fact-1'] }] });
+  store.updateApplication(p.id, a.id, { questions: [{ id: 'q1', text: 'Why us?' }, { id: 'q2', text: 'Teamwork?' }, { id: 'q3', text: 'Anything else?' }] });
+  assert.throws(() => store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { answers: [{ questionId: 'q3', text: 'More.', researchIds: ['fact-2'] }] } }), error => error.status === 422 && /q3: fact-2/.test(error.message));
+  store.updateApplication(p.id, a.id, { expectedDraftId: app().draft.id, draft: { answers: [{ questionId: 'q3', text: 'More.', researchIds: [] }] } });
+  assert.deepEqual(app().draft.answers.map(answer => [answer.questionId, answer.researchIds]), [['q1', ['fact-1']], ['q2', []], ['q3', []]]);
+});
+
+test('L22: citations are removed only from drafts the assistant saved', t => {
+  const { store, p, a, app } = setup(t);
+  const current = app();
+  store.saveDraft(p.id, a.id, { mode: 'offline', coverLetter: 'Synthetic letter.', answers: [{ questionId: 'q1', text: 'One.', evidenceIds: [], researchIds: ['fact-2'] }, { questionId: 'q2', text: 'Two.', evidenceIds: [], researchIds: [] }], evidenceIds: [], researchIds: ['fact-2'], missingFacts: [], warnings: [] },
+    { expectedBrainRevision: store.getProfile(p.id).brainRevision, expectedInputRevision: current.inputRevision, expectedResearchId: current.research.id, expectedDraftId: null, expectedHistoryLength: 0 });
+  const offline = app().draft;
+  assert.throws(() => store.updateApplication(p.id, a.id, { expectedDraftId: offline.id, draft: { answers: [{ questionId: 'q1', text: 'One.', researchIds: [] }] } }), error => error.status === 422 && /saved by the assistant/.test(error.message));
+  assert.throws(() => store.updateApplication(p.id, a.id, { expectedDraftId: offline.id, draft: { coverLetterResearchIds: [] } }), error => error.status === 422);
+  store.updateApplication(p.id, a.id, { expectedDraftId: offline.id, draft: { answers: [{ questionId: 'q1', text: 'One, edited.' }] } });
+  assert.deepEqual(app().draft.answers[0].researchIds, ['fact-2'], 'text edits work as before');
 });

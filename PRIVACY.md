@@ -108,7 +108,9 @@ instead. To see which folder is in use:
   saved there yet, it **copies** that data across. This happens even if Claude or
   ChatGPT created the folder first. It never moves or deletes the original,
   which stays in `.data/` until you delete it, and it never replaces data you
-  have saved in the new folder.
+  have saved in the new folder. If it left older data uncopied for that reason,
+  `npm start` prints a notice naming the older folder, so you know a second
+  copy of your data is still there.
 - **Plugin caches.** Claude and Codex copy the plugin's files into their own plugin
   cache when you install it.
   - Installing from GitHub or from the zip copies only the published files.
@@ -201,7 +203,10 @@ When pages are fetched:
   and 45 seconds in all. Links not reached in time are left as **Not checked**.
 - **The page itself is not stored.** Only the result is saved, with the time and
   a short reason. The workspace shows it as **Verified**, **Excerpt not found**,
-  **Unreachable**, **Blocked** or **Not checked**.
+  **Unreachable**, **Blocked** or **Not checked**. Each answer that cites the
+  claim shows the same status, so research that couldn't be checked is
+  labelled where you use it. A quote that wasn't found on its page must be fixed
+  before the draft can be marked reviewed.
 
 ### 3. Optional: in-app AI with your own OpenAI key
 
@@ -252,7 +257,9 @@ apps have their own telemetry under their own terms.
   carefully.
 - **One application:** open it in **Applications**, then use **Status and export →
   Download Markdown** or **Download text**. Or ask the assistant to export it; the
-  file goes to `<data folder>/exports/`.
+  file goes to `<data folder>/exports/`. Besides the job, your answers and the
+  cover letter, it has a "Research cited" section: each claim the draft uses,
+  with its source link and check status.
 - **Everything:** copy the data folder. Saves replace `state.json` in one step, so
   a copy is always a complete file.
 
