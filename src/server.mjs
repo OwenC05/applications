@@ -10,10 +10,17 @@ import { openStore } from './open-store.mjs';
 import { LEGACY_DATA_DIR, resolvePort } from './paths.mjs';
 import { getInterviewQuestions, getInterviewProgress, getNextQuestion } from './interview.mjs';
 import { createAI } from './ai.mjs';
+import { LIMITS, normaliseQuestions, normaliseText, normaliseUrl } from '../public/logic.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = resolve(ROOT, 'public');
-const MAX_BODY = 1024 * 1024;
+const INDEX = resolve(PUBLIC, 'index.html');
+// Big enough for an application at every limit (100 questions of 10,000 characters
+// plus the job description); draft edits send only the answers that changed.
+const MAX_BODY = 4 * 1024 * 1024;
+// The served page carries the session token; /api/status never does.
+const TOKEN_META = '<meta name="copilot-token" content="">';
+export { LIMITS };
 const VERSION = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')).version;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
@@ -26,23 +33,27 @@ function sectors(value) {
   if (!Array.isArray(value) || !value.length || value.some(v => !SECTORS.includes(v))) fail(400, 'Choose one or more sectors: ' + SECTORS.join(', ') + '.');
   return [...new Set(value)];
 }
-function publicUrl(value, name) {
-  if (!value) return '';
-  let url; try { url = new URL(text(value, name, 2000)); } catch { fail(400, name + ' must be a public HTTP(S) URL.'); }
-  const host = url.hostname.toLowerCase();
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || /^(localhost|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.includes(':') || host.endsWith('.localhost') || !host.includes('.')) fail(400, name + ' must be a public employer URL, not a local/private address.');
-  return url.href;
+// The MCP tools' rule: empty, or http(s):// followed by text without spaces. Kept as
+// typed (trimmed), so a link saved here and one saved from chat compare equal. Nothing
+// is fetched from these links here; in-app research checks the employer domain itself.
+const URL_PATTERN = /^https?:\/\/\S+$/i;
+function httpUrl(value, name, max = LIMITS.url) {
+  if (value === undefined || value === null || value === '') return '';
+  const url = text(value, name, max, false);
+  if (url && !URL_PATTERN.test(url)) fail(400, name + ' must be a link starting with http:// or https://, without spaces.');
+  return url;
 }
 function questions(value = []) {
-  if (!Array.isArray(value) || value.length > 40) fail(400, 'Supply at most 40 application questions.');
+  if (!Array.isArray(value) || value.length > LIMITS.questions) fail(400, 'Supply at most ' + LIMITS.questions + ' application questions.');
   const seen = new Set();
   return value.map((q, index) => {
-    const id = text(q.id || 'question-' + (index + 1), 'Question ID', 100);
+    if (!q || typeof q !== 'object' || Array.isArray(q)) fail(400, 'Question ' + (index + 1) + ' must be an object.');
+    const id = text(q.id || 'question-' + (index + 1), 'Question ID', LIMITS.questionId);
     if (seen.has(id)) fail(400, 'Question IDs must be unique.'); seen.add(id);
-    const result = { id, text: text(q.text, 'Question', 4000), maxWords: null, maxChars: null };
+    const result = { id, text: text(q.text, 'Question', LIMITS.questionText), maxWords: null, maxChars: null };
     for (const key of ['maxWords', 'maxChars']) {
       if (q[key] !== null && q[key] !== undefined && q[key] !== '') {
-        if (!Number.isInteger(q[key]) || q[key] < 1 || q[key] > 20000) fail(400, 'Question limits must be positive integers.');
+        if (!Number.isInteger(q[key]) || q[key] < 1 || q[key] > LIMITS.questionLimit) fail(400, 'Question limits must be whole numbers from 1 to ' + LIMITS.questionLimit + '.');
         result[key] = q[key];
       }
     }
@@ -51,14 +62,14 @@ function questions(value = []) {
 }
 function applicationInput(input, partial = false) {
   const result = {};
-  for (const [key, max] of [['company', 200], ['role', 300], ['jobDescription', 40000], ['location', 300]]) {
+  for (const [key, max] of [['company', LIMITS.company], ['role', LIMITS.role], ['jobDescription', LIMITS.jobDescription], ['location', LIMITS.location]]) {
     if (!partial || key in input) result[key] = text(input[key], key, max, key !== 'location');
   }
   if (!partial || 'sector' in input) {
     if (!SECTORS.includes(input.sector)) fail(400, 'Application sector must be one of: ' + SECTORS.join(', ') + '.');
     result.sector = input.sector;
   }
-  for (const key of ['url', 'companyUrl']) if (!partial || key in input) result[key] = publicUrl(input[key], key);
+  for (const key of ['url', 'companyUrl']) if (!partial || key in input) result[key] = httpUrl(input[key], key);
   if (!partial || 'questions' in input) result.questions = questions(input.questions);
   // Tracking fields: optional on create, and changing them never stales research or drafts.
   // The store checks their formats (YYYY-MM-DD deadline, known outcome, policy status).
@@ -66,7 +77,7 @@ function applicationInput(input, partial = false) {
     if (typeof input.deadline !== 'string' || input.deadline.length > 10) fail(400, 'Deadline must be a date (YYYY-MM-DD) or empty.');
     result.deadline = input.deadline.trim();
   }
-  if ('notes' in input) result.notes = text(input.notes ?? '', 'Notes', 10000, false);
+  if ('notes' in input) result.notes = text(input.notes ?? '', 'Notes', LIMITS.notes, false);
   if ('outcome' in input) {
     if (typeof input.outcome !== 'string') fail(400, 'Outcome must be one of: none, interview, offer, rejected, withdrawn.');
     result.outcome = input.outcome;
@@ -74,11 +85,22 @@ function applicationInput(input, partial = false) {
   if ('aiPolicy' in input) result.aiPolicy = aiPolicyInput(input.aiPolicy);
   return result;
 }
+// A field equal to the saved value once normalised as the form normalises it (trimmed,
+// LF line endings, links by their parsed form) is not a change. Dropping it means a
+// role field resent unchanged never discards the research.
+const SAME = { questions: (a, b) => JSON.stringify(normaliseQuestions(a)) === JSON.stringify(normaliseQuestions(b)), url: (a, b) => normaliseUrl(a) === normaliseUrl(b), companyUrl: (a, b) => normaliseUrl(a) === normaliseUrl(b) };
+function dropUnchanged(patch, saved) {
+  for (const key of ['company', 'role', 'sector', 'location', 'url', 'companyUrl', 'jobDescription', 'questions', 'deadline', 'notes']) {
+    if (key in patch && (SAME[key] ?? ((a, b) => normaliseText(a) === normaliseText(b)))(patch[key], saved[key])) delete patch[key];
+  }
+  return patch;
+}
 function aiPolicyInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(400, 'AI policy must be an object with a status.');
   const policy = { status: typeof value.status === 'string' ? value.status : '' };
-  policy.quote = text(value.quote ?? '', 'AI policy quote', 1000, false);
-  policy.url = value.url ? publicUrl(value.url, 'AI policy URL') : '';
+  policy.quote = text(value.quote ?? '', 'AI policy quote', LIMITS.policyQuote, false);
+  // 'posting' marks a policy found in the saved job description; the store decides whether it accepts it.
+  policy.url = value.url === 'posting' ? 'posting' : httpUrl(value.url, 'AI policy URL', LIMITS.policyUrl);
   if (value.checkedAt !== undefined && value.checkedAt !== '') {
     if (typeof value.checkedAt !== 'string' || value.checkedAt.length > 40) fail(400, 'AI policy check date must be YYYY-MM-DD.');
     policy.checkedAt = value.checkedAt.trim();
@@ -137,7 +159,9 @@ function findApplication(profile, id) {
 
 // The data folder comes from openStore (COPILOT_DATA_DIR, else the per-user folder,
 // copying legacy .data/ once); an explicit `directory` wins.
-export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft } = {}) {
+// With idleExitMs, onIdle runs once no request has arrived (and none is running) for
+// that long. An open workspace page polls every few seconds, which keeps the app up.
+export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle } = {}) {
   const { store, dataDir, migrated } = openStore({ directory, checkDraft });
   const provider = ai || createAI({ apiKey, model });
   const token = randomBytes(32).toString('hex');
@@ -158,7 +182,7 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
       if (req.headers['sec-fetch-site'] === 'cross-site') fail(403, 'Cross-site requests are not permitted.');
       const url = new URL(req.url, 'http://127.0.0.1');
       let path; try { path = decodeURIComponent(url.pathname); } catch { fail(400, 'Invalid path.'); }
-      if (path === '/api/status' && req.method === 'GET') return send(res, 200, { app: 'application-copilot', token, provider: provider.status(), version: VERSION, dataDir });
+      if (path === '/api/status' && req.method === 'GET') return send(res, 200, { app: 'application-copilot', provider: provider.status(), version: VERSION, dataDir });
       if (path.startsWith('/api/')) {
         const given = req.headers['x-copilot-token'];
         if (typeof given !== 'string' || Buffer.byteLength(given) !== Buffer.byteLength(token) || !timingSafeEqual(Buffer.from(given), Buffer.from(token))) fail(403, 'Local session token required. Refresh this page.');
@@ -174,16 +198,33 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
       const file = resolve(PUBLIC, '.' + (path === '/' ? '/index.html' : path));
       if (!file.startsWith(PUBLIC + sep) || !MIME[extname(file)]) fail(404, 'Not found.');
       let content; try { content = readFileSync(file); } catch { fail(404, 'Not found.'); }
-      res.writeHead(200, { 'Content-Type': MIME[extname(file)], 'Cache-Control': 'no-cache' });
+      // The page carries this run's session token, so it is never cached.
+      const page = file === INDEX;
+      if (page) {
+        const html = content.toString('utf8');
+        if (!html.includes(TOKEN_META)) fail(500, 'The workspace page has no token placeholder.');
+        content = Buffer.from(html.replace(TOKEN_META, '<meta name="copilot-token" content="' + token + '">'));
+      }
+      res.writeHead(200, { 'Content-Type': MIME[extname(file)], 'Cache-Control': page ? 'no-store' : 'no-cache' });
       res.end(req.method === 'HEAD' ? undefined : content);
     } catch (error) {
-      if (!res.headersSent) send(res, Number.isInteger(error.status) ? error.status : 500, { error: safeError(error, apiKey) });
+      const status = Number.isInteger(error.status) ? error.status : 500;
+      // Store refusals can carry details, such as the checks that block a review.
+      if (!res.headersSent) send(res, status, { error: safeError(error, apiKey), ...(status < 500 && error.details && typeof error.details === 'object' ? { details: error.details } : {}) });
       else res.end();
     }
   });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
-  server.on('close', () => { if (!closed) { closed = true; store.close(); } });
+  server.on('close', () => { clearTimeout(idleTimer); if (!closed) { closed = true; store.close(); } });
+  let idleTimer = null; let inFlight = 0;
+  const armIdle = () => {
+    if (!(idleExitMs > 0) || closed) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (closed) return; if (inFlight) armIdle(); else onIdle?.(); }, idleExitMs);
+  };
+  server.on('listening', armIdle);
+  server.on('request', (req, res) => { inFlight++; armIdle(); res.once('close', () => { inFlight--; armIdle(); }); });
 
   async function runAI(profileId, appId, kind, task) {
     const key = profileId + ':' + (appId || 'interview') + ':' + kind;
@@ -311,15 +352,23 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
       }
       if (action === 'restore' && method === 'POST') return store.restoreDraft(profileId, appId, text(body.draftId, 'Draft ID', 200));
       if (!action && method === 'PATCH') {
-        const patch = applicationInput(body, true);
+        const patch = dropUnchanged(applicationInput(body, true), application);
+        // The input revision the student's page showed: the store answers 409 if it moved.
+        if ('expectedInputRevision' in body) {
+          if (!Number.isSafeInteger(body.expectedInputRevision) || body.expectedInputRevision < 0) fail(400, 'expectedInputRevision must be a revision number.');
+          patch.expectedInputRevision = body.expectedInputRevision;
+        }
         if ('draft' in body) {
-          if (!body.draft || typeof body.draft !== 'object') fail(400, 'Invalid draft edit.');
+          if (!body.draft || typeof body.draft !== 'object' || Array.isArray(body.draft)) fail(400, 'Invalid draft edit.');
           patch.expectedDraftId = text(body.expectedDraftId, 'Expected draft ID', 200);
           patch.draft = {};
-          if ('coverLetter' in body.draft) patch.draft.coverLetter = text(body.draft.coverLetter, 'Cover letter', 30000, false);
+          if ('coverLetter' in body.draft) patch.draft.coverLetter = text(body.draft.coverLetter, 'Cover letter', LIMITS.coverLetter, false);
           if ('answers' in body.draft) {
-            if (!Array.isArray(body.draft.answers) || body.draft.answers.length > 40) fail(400, 'Invalid draft answers.');
-            patch.draft.answers = body.draft.answers.map(a => ({ questionId: text(a.questionId, 'Question ID', 100), text: text(a.text, 'Answer', 30000, false) }));
+            if (!Array.isArray(body.draft.answers) || body.draft.answers.length > LIMITS.answers) fail(400, 'Invalid draft answers.');
+            patch.draft.answers = body.draft.answers.map(a => {
+              if (!a || typeof a !== 'object' || Array.isArray(a)) fail(400, 'Invalid draft answers.');
+              return { questionId: text(a.questionId, 'Question ID', LIMITS.questionId), text: text(a.text, 'Answer', LIMITS.answer, false) };
+            });
           }
         }
         return store.updateApplication(profileId, appId, patch);
@@ -410,12 +459,38 @@ export async function startServer(options = {}) {
     return app;
   } catch (error) { await app.close(); throw error; }
 }
+// What the app prints when it starts. Claude and ChatGPT start their own copy of the
+// tools, which only sees these variables if they are set where those run too.
+// COPILOT_IDLE_EXIT_MINUTES (set by the plugin when it starts the app): stop after that
+// many minutes without a request. Unset means run until stopped, as with npm start.
+export function idleExitMinutes(env = process.env) {
+  const raw = env.COPILOT_IDLE_EXIT_MINUTES;
+  if (typeof raw !== 'string' || raw.trim() === '') return { minutes: 0 };
+  const minutes = Number(raw.trim());
+  if (!Number.isFinite(minutes) || minutes <= 0) return { minutes: 0, warning: 'COPILOT_IDLE_EXIT_MINUTES is not a positive number of minutes, so the app keeps running until you stop it.' };
+  return { minutes };
+}
+export function startupLines({ port, dataDir, migrated = false, env = process.env }) {
+  const lines = ['Application Copilot is running at http://localhost:' + port, 'Data folder: ' + dataDir, 'Port: ' + port];
+  const idle = idleExitMinutes(env);
+  if (idle.minutes) lines.push('It stops after ' + idle.minutes + ' minute' + (idle.minutes === 1 ? '' : 's') + ' without requests; an open workspace page keeps it running.');
+  if (idle.warning) lines.push(idle.warning);
+  if (['COPILOT_DATA_DIR', 'COPILOT_PORT', 'PORT'].some(name => typeof env[name] === 'string' && env[name].trim() !== '')) lines.push('Claude/ChatGPT use the default folder and port unless the same variables are set where they run.');
+  if (migrated) lines.push('Copied your existing data from ' + LEGACY_DATA_DIR + ' into the data folder. The original was left in place.');
+  lines.push('Local data only by default. Cloud AI requires a server-side key and per-profile opt-in.');
+  return lines;
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  startServer().then(app => {
-    console.log('Application Copilot is running at http://localhost:' + app.server.address().port);
-    console.log('Data folder: ' + app.dataDir);
-    if (app.migrated) console.log('Copied your existing data from ' + LEGACY_DATA_DIR + ' into the data folder. The original was left in place.');
-    console.log('Local data only by default. Cloud AI requires a server-side key and per-profile opt-in.');
+  const idle = idleExitMinutes(process.env);
+  let running = null;
+  const onIdle = async () => {
+    console.log('Stopped after ' + idle.minutes + ' minute' + (idle.minutes === 1 ? '' : 's') + ' without requests. Your data is saved; open the workspace from Claude or ChatGPT, or run npm start, to start it again.');
+    await running?.close();
+    process.exit(0);
+  };
+  startServer({ idleExitMs: idle.minutes * 60000, onIdle }).then(app => {
+    running = app;
+    for (const line of startupLines({ port: app.server.address().port, dataDir: app.dataDir, migrated: app.migrated })) console.log(line);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => { await app.close(); process.exit(0); });
   }).catch(error => { console.error('Startup failed: ' + safeError(error, process.env.OPENAI_API_KEY)); process.exitCode = 1; });
 }

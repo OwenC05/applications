@@ -6,20 +6,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server.mjs';
 
+// The session token comes with the served page, never from /api/status.
+const pageToken = async base => /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(base + '/')).text())[1];
 async function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'copilot-v2-'));
   const app = await startServer({ directory, port: 0 });
   t.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const status = await (await fetch(base + '/api/status')).json();
-  async function raw(path, { method = 'GET', body, headers = {}, token = status.token } = {}) {
+  const pageTokenValue = await pageToken(base);
+  async function raw(path, { method = 'GET', body, headers = {}, token = pageTokenValue } = {}) {
     return fetch(base + path, { method, headers: { ...(token === null ? {} : { 'X-Copilot-Token': token }), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   }
   async function request(path, body, method = body === undefined ? 'GET' : 'POST', options = {}) {
     const response = await raw(path, { method, body, ...options });
     return { status: response.status, body: await response.json() };
   }
-  return { ...app, base, status, raw, request };
+  return { ...app, base, status, token: pageTokenValue, raw, request };
 }
 async function profile(f, name = 'Synthetic student', sectors = ['tech']) {
   const response = await f.request('/api/profiles', { name, sectors });
@@ -196,7 +199,7 @@ test('application tracking fields save without touching research or the draft', 
   assert.equal(after.inputRevision, before.inputRevision); assert.equal(after.roleRevision, before.roleRevision);
   assert.equal(after.research.id, before.research.id); assert.equal(after.draft.id, before.draft.id); assert.equal(after.draft.stale, false);
   assert.equal((await f.request(appRoute, { deadline: '' }, 'PATCH')).body.applications[0].deadline, '');
-  for (const bad of [{ deadline: '15/01/2027' }, { deadline: '2027-02-30' }, { outcome: 'hired' }, { notes: 'x'.repeat(10001) }, { aiPolicy: { status: 'forbidden' } }, { aiPolicy: { status: 'banned', url: 'http://127.0.0.1/policy' } }, { aiPolicy: 'banned' }]) {
+  for (const bad of [{ deadline: '15/01/2027' }, { deadline: '2027-02-30' }, { outcome: 'hired' }, { notes: 'x'.repeat(10001) }, { aiPolicy: { status: 'forbidden' } }, { aiPolicy: { status: 'banned', url: 'javascript:alert(1)' } }, { aiPolicy: { status: 'banned', url: 'https://example.com/a b' } }, { aiPolicy: 'banned' }]) {
     assert.equal((await f.request(appRoute, bad, 'PATCH')).status, 400, JSON.stringify(bad));
   }
   // A host draft saved while the policy says "banned" carries the must-fix check.

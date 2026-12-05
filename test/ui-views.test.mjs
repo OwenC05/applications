@@ -15,7 +15,7 @@ async function demoState(t) {
   const app = await startServer({ directory, port: 0 });
   t.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${app.server.address().port}`;
-  const { token } = await (await fetch(`${base}/api/status`)).json();
+  const token = /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(`${base}/`)).text())[1];
   const response = await fetch(`${base}/api/demo`, { method: 'POST', headers: { 'X-Copilot-Token': token, 'Content-Type': 'application/json' }, body: '{}' });
   const demo = await response.json();
   const state = {

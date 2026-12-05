@@ -159,7 +159,9 @@ test('open_workspace starts the real app on the same data folder, then reuses it
   const status = await (await fetch(`${first.url}api/status`)).json();
   assert.equal(status.app, 'application-copilot');
   assert.equal(path.resolve(status.dataDir), path.resolve(dataDir));
-  const profiles = await (await fetch(`${first.url}api/profiles`, { headers: { 'x-copilot-token': status.token } })).json();
+  assert.equal(status.token, undefined, '/api/status never returns the session token');
+  const token = /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(first.url)).text())[1];
+  const profiles = await (await fetch(`${first.url}api/profiles`, { headers: { 'x-copilot-token': token } })).json();
   assert.deepEqual(profiles.map(p => p.id), [created.id], 'the app reads the profile the MCP server saved');
 
   const second = await server.ok('open_workspace', { open: false });

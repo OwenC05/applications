@@ -5,12 +5,19 @@ import * as V from './views.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const POLL_MS = 4000;
+// While the tab is hidden it stops polling but still tells the app it is open, so an
+// app started with an idle timeout keeps running for an open tab.
+const KEEP_ALIVE_MS = 5 * 60000;
 const state = {
   status: null, profiles: [], profile: null, interview: null, busy: false,
   route: L.parseHash(location.hash), today: L.localDate(), nowMs: Date.now(),
   appFilter: 'active', factFilter: { source: 'all', category: 'all', query: '' },
   cv: { preview: null, selected: new Set() }, rows: {}, open: new Map(),
-  epoch: 0, offline: false, stopped: false
+  epoch: 0, offline: false, stopped: false,
+  // The session token comes with the page (never from /api/status).
+  token: document.querySelector('meta[name="copilot-token"]')?.getAttribute('content') ?? '',
+  // Application id -> the draft version that arrived while it was open, until dismissed.
+  newVersions: new Map()
 };
 // Unsaved edits: field key -> { base: saved value when editing began, value }.
 const edits = new Map();
@@ -42,18 +49,74 @@ function announce(message) {
 // API
 // ---------------------------------------------------------------------------
 
+// After a restart the app has a new session token. On a 403 the page reads the token
+// from a fresh copy of itself, checks this profile is still there, and retries once.
+// Nothing on screen is discarded, so unsaved edits survive.
+async function request(url, init = {}, retried = false) {
+  const response = await fetch(url, { ...init, headers: { ...init.headers, 'X-Copilot-Token': state.token } });
+  if (response.status === 403 && !retried && await reconnect()) return request(url, init, true);
+  return response;
+}
+let reconnecting = null;
+function reconnect() {
+  reconnecting ??= (async () => {
+    try {
+      const page = await fetch('/', { cache: 'no-store' });
+      if (!page.ok) return false;
+      const token = new DOMParser().parseFromString(await page.text(), 'text/html').querySelector('meta[name="copilot-token"]')?.getAttribute('content') ?? '';
+      // The same token means the 403 was not about the token: nothing to retry.
+      if (!token || token === state.token) return false;
+      state.token = token;
+      try { state.status = await (await fetch('/api/status', { cache: 'no-store' })).json(); } catch { /* Keep the last status. */ }
+      if (state.profile) {
+        const check = await fetch(`/api/profiles/${encodeURIComponent(state.profile.id)}`, { headers: { 'X-Copilot-Token': token } });
+        if (check.status === 404) {
+          state.stopped = true;
+          throw Object.assign(new Error(`The app restarted without the profile “${state.profile.name}” (data folder: ${state.status?.dataDir ?? 'unknown'}), so nothing was saved. Your unsaved edits are still on this page: copy them before you reload.`), { gone: true });
+        }
+        if (!check.ok) return false;
+      }
+      notify('The app restarted and this page reconnected. Your unsaved edits are kept.', 'update');
+      return true;
+    } finally { reconnecting = null; }
+  })();
+  return reconnecting;
+}
 async function api(url, method = 'GET', body) {
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && body === undefined) body = {};
-  const headers = { 'X-Copilot-Token': state.status?.token ?? '' };
+  const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   let data = null;
   try { data = await response.json(); } catch { /* Non-JSON error body. */ }
-  if (!response.ok) throw Object.assign(new Error(data?.error || data?.message || `Request failed (${response.status}).`), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(data?.error || data?.message || `Request failed (${response.status}).`), { status: response.status, details: data?.details });
   return data;
 }
+// Takes a profile read after a change made elsewhere. If the open application's draft
+// was replaced, the student reads the new version before marking it reviewed.
+function receiveProfile(profile) {
+  const openId = state.route.view === 'applications' ? state.route.id : '';
+  const before = openId ? state.profile?.applications.find(a => a.id === openId)?.draft : null;
+  const after = openId ? profile.applications.find(a => a.id === openId)?.draft : null;
+  const arrived = Boolean(before && after && before.id !== after.id);
+  if (arrived) state.newVersions.set(openId, { draftId: after.id, createdAt: after.createdAt, from: after.humanEdited ? 'your edit in another window' : L.draftWriter(after) });
+  state.profile = profile; state.epoch++;
+  return arrived;
+}
+// Every application PATCH names the input revision this page showed. A 409 means the
+// application changed elsewhere first: nothing was saved, so reload it (unsaved edits
+// stay and conflicting fields are flagged) and say so.
+async function patchApp(id, body) {
+  const app = state.profile.applications.find(a => a.id === id);
+  try { return adopt(await api(appPath(id), 'PATCH', { ...body, ...(app ? { expectedInputRevision: app.inputRevision } : {}) })); }
+  catch (error) {
+    if (error.status !== 409) throw error;
+    receiveProfile(await api(profilePath('')));
+    throw Object.assign(new Error('This application changed elsewhere (Claude, ChatGPT or another window) before your save, so nothing was saved. The page now shows the latest version and keeps your edits: check them, then save again.'), { status: 409 });
+  }
+}
 async function downloadExport(appId, format) {
-  const response = await fetch(appPath(appId, `/export?format=${encodeURIComponent(format)}`), { headers: { 'X-Copilot-Token': state.status.token } });
+  const response = await request(appPath(appId, `/export?format=${encodeURIComponent(format)}`));
   if (!response.ok) { let message = `Export failed (${response.status}).`; try { message = (await response.json()).error || message; } catch { /* keep */ } throw new Error(message); }
   const name = L.dispositionFileName(response.headers.get('Content-Disposition')) || `application.${format === 'text' ? 'txt' : 'md'}`;
   saveBlob(await response.blob(), name);
@@ -76,7 +139,7 @@ async function loadProfiles() {
   state.profiles = await api('/api/profiles');
 }
 async function selectProfile(id, { makeActive = true } = {}) {
-  edits.clear(); state.rows = {}; state.cv = { preview: null, selected: new Set() }; state.interview = null; state.epoch++;
+  edits.clear(); state.rows = {}; state.newVersions.clear(); state.cv = { preview: null, selected: new Set() }; state.interview = null; state.epoch++;
   state.profile = id ? await api(`/api/profiles/${encodeURIComponent(id)}`) : null;
   if (state.profile) {
     localStorage.setItem('copilot-profile', state.profile.id);
@@ -323,7 +386,8 @@ async function poll() {
       else if (wasOffline) paint();
     }
   } catch (error) {
-    if (error.status === 403) { state.stopped = true; notify('The app was restarted. Reload this page to reconnect; unsaved edits in this tab will be lost.', 'error'); paint(); return; }
+    if (error.gone) { notify(error.message, 'error'); paint(); return; }
+    if (error.status === 403) { state.stopped = true; notify('Lost the connection to the app and could not reconnect. Copy any unsaved text, then reload this page.', 'error'); paint(); return; }
     if (error.status === 404 && state.profile) { notify('This profile was deleted elsewhere.', 'error'); await selectProfile(null).catch(() => {}); paint(); }
     else if (!state.offline) { state.offline = true; paint(); }
   } finally { schedulePoll(state.offline ? POLL_MS * 2 : POLL_MS); }
@@ -333,9 +397,10 @@ async function refresh() {
   const id = state.profile.id; const epoch = state.epoch;
   const [profile, profiles] = await Promise.all([api(`/api/profiles/${encodeURIComponent(id)}`), api('/api/profiles')]);
   if (epoch !== state.epoch || state.busy || state.profile?.id !== id || profile.revision === state.profile.revision) return;
-  state.profile = profile; state.profiles = profiles; state.interview = null;
+  const arrived = receiveProfile(profile); state.profiles = profiles; state.interview = null;
   const merged = paint();
   if (merged.conflicts.some(key => scopeOf(key).startsWith('draft:'))) notify('This draft was updated elsewhere — reload to see changes. Your unsaved edits are kept.', 'update');
+  else if (arrived) notify('A new version of this draft arrived. Read it again before marking it reviewed.', 'update');
   else if (merged.conflicts.length) notify('Some fields you are editing were changed elsewhere. Your text is kept.', 'update');
   else notify('Updated from Claude/ChatGPT or another window.', 'update');
   if (merged.dropped.length) notify('A field you were editing was removed elsewhere, so that edit was discarded.', 'update');
@@ -382,22 +447,32 @@ const submitHandlers = {
     }, { savedScopes: ['newapp'] });
     if (ok) { const app = state.profile.applications.at(-1); location.hash = `applications/${encodeURIComponent(app.id)}`; }
   },
+  // Only the fields the student changed are sent: rewriting an unchanged role field
+  // would discard the research.
   async 'job-form'(form) {
-    const id = form.dataset.app;
+    const id = form.dataset.app; const before = findApp(id);
+    const changed = L.changedApplicationFields(before, applicationFields(form));
+    if (!Object.keys(changed).length) { notify('No changes to save.'); return; }
     await task(async () => {
-      adopt(await api(appPath(id), 'PATCH', applicationFields(form)));
+      await patchApp(id, changed);
       delete state.rows[id]; state.open.set(`edit-job:${id}`, false);
-      notify('Job details saved.');
+      const after = findApp(id);
+      notify(before.research && !after?.research ? 'Job details saved. The role changed, so the research was discarded and the draft is out of date.'
+        : before.draft && after?.inputRevision !== before.inputRevision ? 'Job details saved. The draft is now out of date; the research was kept.' : 'Job details saved.');
     }, { savedScopes: [`job:${id}`] });
   },
   async 'track-form'(form) {
     const id = form.dataset.app;
-    await task(async () => { adopt(await api(appPath(id), 'PATCH', { deadline: val(form, 'deadline'), notes: val(form, 'notes') })); notify('Deadline and notes saved.'); }, { savedScopes: [`track:${id}`] });
+    const changed = L.changedApplicationFields(findApp(id), { deadline: val(form, 'deadline'), notes: val(form, 'notes') });
+    if (!Object.keys(changed).length) { notify('No changes to save.'); return; }
+    const what = 'deadline' in changed && 'notes' in changed ? 'Deadline and notes' : 'deadline' in changed ? 'Deadline' : 'Notes';
+    await task(async () => { await patchApp(id, changed); notify(`${what} saved.`); }, { savedScopes: [`track:${id}`] });
   },
   async 'policy-form'(form) {
     const id = form.dataset.app;
-    const aiPolicy = { status: val(form, 'status'), quote: val(form, 'quote').trim(), url: val(form, 'url').trim(), checkedAt: val(form, 'checkedAt') };
-    await task(async () => { adopt(await api(appPath(id), 'PATCH', { aiPolicy })); notify('AI policy saved.'); }, { savedScopes: [`policy:${id}`] });
+    const changed = L.changedApplicationFields(findApp(id), { aiPolicy: { status: val(form, 'status'), quote: val(form, 'quote'), url: val(form, 'url'), checkedAt: val(form, 'checkedAt') } });
+    if (!changed.aiPolicy) { notify('No changes to save.'); return; }
+    await task(async () => { await patchApp(id, changed); notify('AI policy saved.'); }, { savedScopes: [`policy:${id}`] });
   },
   async 'draft-form'(form) {
     const id = form.dataset.app; const scope = `draft:${id}`;
@@ -409,7 +484,7 @@ const submitHandlers = {
     for (const el of changed) { if (el.dataset.target === 'coverLetter') draft.coverLetter = el.value; else answers.push({ questionId: el.dataset.target, text: el.value }); }
     if (answers.length) draft.answers = answers;
     await task(async () => {
-      adopt(await api(appPath(id), 'PATCH', { expectedDraftId: form.dataset.draft, draft }));
+      await patchApp(id, { expectedDraftId: form.dataset.draft, draft });
       notify('Edits saved as a new version. The checks were run again.');
     }, { savedScopes: [scope] });
   },
@@ -466,18 +541,16 @@ const submitHandlers = {
 // ---------------------------------------------------------------------------
 
 const fact = id => state.profile?.memories.find(m => m.id === id);
+const findApp = id => state.profile?.applications.find(a => a.id === id);
 // After a decision the reviewed fact leaves the queue, so focus moves to the next one.
 async function review(decisions, message) {
   const ok = await task(async () => { adopt(await api(profilePath('/memories/review'), 'POST', { decisions })); notify(message); });
   if (ok) ($('#main .fact.pending [data-action="confirm-fact"]') ?? $('#pending-h') ?? $('#main h1'))?.focus();
 }
-function rowsState(form) {
-  if (!state.rows[form]?.touched) {
-    const app = state.profile.applications.find(a => a.id === form);
-    state.rows[form] = { ids: app ? app.questions.map(q => q.id) : [...(state.rows[form]?.ids ?? [])], touched: true };
-  }
-  return state.rows[form];
-}
+// The question rows the student added and removed in a form ('new' or an application id).
+// Views merge them into the saved questions on every render, so a question list changed
+// elsewhere keeps both the new saved questions and the student's own changes.
+const rowsState = form => (state.rows[form] ??= { added: [], removed: [] });
 const newRowId = () => `q-${crypto.randomUUID().slice(0, 8)}`;
 
 const actions = {
@@ -505,16 +578,15 @@ const actions = {
   'filter-apps'(button) { state.appFilter = button.dataset.filter; paint(); $(`[data-filter="${button.dataset.filter}"]`)?.focus(); },
   'add-question'(button) {
     const form = button.dataset.form;
-    if (form === 'new') state.rows.new = { ids: [...(state.rows.new?.ids ?? []), newRowId()], touched: true };
-    else rowsState(form).ids.push(newRowId());
+    rowsState(form).added.push(newRowId());
     paint();
     const rows = document.querySelectorAll(`[data-form="${CSS.escape(form)}"] .question-row textarea`);
     rows[rows.length - 1]?.focus();
   },
   'remove-question'(button) {
     const { form, row } = button.dataset;
-    const rows = form === 'new' ? (state.rows.new ??= { ids: [], touched: true }) : rowsState(form);
-    rows.ids = rows.ids.filter(id => id !== row); rows.touched = true;
+    const rows = rowsState(form);
+    if (rows.added.includes(row)) rows.added = rows.added.filter(id => id !== row); else rows.removed.push(row);
     const scope = form === 'new' ? 'newapp' : `job:${form}`;
     for (const key of [...edits.keys()]) if (key.startsWith(`${scope}|q:${row}:`)) edits.delete(key);
     paint();
@@ -539,8 +611,14 @@ const actions = {
   },
   async 'forget-fact'(button) {
     const m = fact(button.dataset.id);
-    const ok = await confirmDialog({ title: `Forget ${m.code}?`, body: [`“${m.label}” will be removed. Because edited drafts may contain it, this also clears every saved draft and review history in this profile. Other facts stay.`, 'Downloads, backups and anything already sent to an AI provider are not affected.'], confirmLabel: 'Forget fact and clear drafts', danger: true });
-    if (ok) await task(async () => { adopt(await api(profilePath(`/memories/${encodeURIComponent(m.id)}`), 'DELETE')); notify(`${m.code} forgotten and drafts cleared.`); });
+    const clears = L.forgetClearsDrafts(m);
+    const ok = await confirmDialog({
+      title: `Forget ${m.code}?`,
+      body: [clears ? `“${m.label}” will be removed. Because edited drafts may contain it, this also clears every saved draft, earlier version and review history in this profile. Other facts stay.` : `“${m.label}” will be removed. It was never confirmed, so no draft used it: your drafts and review history stay. Other facts stay.`,
+        `Files already exported to ${L.exportsFolder(state.status?.dataDir)} are not deleted, and neither are downloads, backups or anything already sent to an AI provider.`],
+      confirmLabel: clears ? 'Forget fact and clear drafts' : 'Forget fact', danger: true
+    });
+    if (ok) await task(async () => { adopt(await api(profilePath(`/memories/${encodeURIComponent(m.id)}`), 'DELETE')); notify(clears ? `${m.code} forgotten and drafts cleared.` : `${m.code} forgotten. Your drafts were kept.`); });
   },
   'cv-select'(button) {
     const all = button.dataset.all === 'true';
@@ -574,6 +652,12 @@ const actions = {
     const scope = `draft:${button.dataset.id}`;
     if (![...edits.keys()].some(key => scopeOf(key) === scope)) { notify('No unsaved edits.'); return; }
     if (await confirmDialog({ title: 'Discard your unsaved edits?', body: ['The draft goes back to the last saved version.'], confirmLabel: 'Discard edits', danger: true })) { discardScope(scope); paint(); notify('Edits discarded.'); }
+  },
+  'dismiss-version'(button) {
+    state.newVersions.delete(button.dataset.id);
+    paint();
+    announce('Notice dismissed.');
+    ($('#main [data-action="review-application"]:not([disabled])') ?? $('#main h1'))?.focus();
   },
   async 'review-application'(button) { await record(button, 'reviewed'); },
   async 'submit-application'(button) { await record(button, 'submitted'); },
@@ -653,13 +737,23 @@ async function record(button, status) {
   const id = button.dataset.id;
   if ([...edits.keys()].some(key => scopeOf(key) === `draft:${id}`)) { notify('Save or discard your edits first, so you record the version you checked.', 'error'); return; }
   const submitted = status === 'submitted';
+  const app = findApp(id); const d = app?.draft;
   const ok = await confirmDialog({
     title: submitted ? 'Mark as submitted?' : 'Mark this version as reviewed?',
-    body: [submitted ? 'Only do this after you have sent this exact version yourself on the employer\'s website. Nothing is sent for you.' : 'You have checked every claim, the placeholders and the limits in this exact saved version.'],
+    body: [d ? `This version was saved ${L.formatDateTime(d.createdAt)} by ${L.draftAuthor(d)}.` : '', submitted ? 'Only do this after you have sent this exact version yourself on the employer\'s website. Nothing is sent for you.' : 'You have checked every claim, the placeholders and the limits in this exact saved version.'].filter(Boolean),
     confirmLabel: submitted ? 'Mark submitted' : 'Mark reviewed'
   });
   if (!ok) return;
-  await task(async () => { adopt(await api(appPath(id, '/record'), 'POST', { status, eventId: crypto.randomUUID(), expectedDraftId: button.dataset.draft })); notify(submitted ? 'Marked as submitted.' : 'Marked as reviewed.'); });
+  await task(async () => {
+    try { adopt(await api(appPath(id, '/record'), 'POST', { status, eventId: crypto.randomUUID(), expectedDraftId: button.dataset.draft })); }
+    catch (error) {
+      const blocking = error.details?.blockingChecks;
+      if (error.status === 422 && Array.isArray(blocking) && blocking.length) throw new Error(`Not marked reviewed. Fix these first: ${L.blockerList(app, blocking)}. Edit or re-draft those answers, then mark it reviewed.`);
+      if (error.status === 409) { receiveProfile(await api(profilePath(''))); throw new Error('The draft changed elsewhere before you marked it, so nothing was recorded. Read the version now shown, then try again.'); }
+      throw error;
+    }
+    notify(submitted ? 'Marked as submitted.' : 'Marked as reviewed.');
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -697,7 +791,7 @@ document.addEventListener('change', async event => {
     ensureInterview();
   } else if (el.id === 'outcome-select') {
     const id = el.dataset.app; const outcome = el.value;
-    await task(async () => { adopt(await api(appPath(id), 'PATCH', { outcome })); notify(`Outcome set to ${L.OUTCOME_LABELS[outcome].toLowerCase()}.`); });
+    await task(async () => { await patchApp(id, { outcome }); notify(`Outcome set to ${L.OUTCOME_LABELS[outcome].toLowerCase()}.`); });
   } else if (el.id === 'chat-confirmation') {
     const on = el.checked;
     if (on && !await confirmDialog({ title: 'Turn on chat confirmation?', body: ['Claude or ChatGPT will be able to confirm facts after showing you the exact text and getting your yes in chat.'], confirmLabel: 'Turn on' })) { el.checked = false; return; }
@@ -723,7 +817,12 @@ window.addEventListener('hashchange', () => {
   ensureInterview();
 });
 window.addEventListener('beforeunload', event => { if (edits.size) { event.preventDefault(); event.returnValue = ''; } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedulePoll(0); else clearTimeout(pollTimer); });
+let keepAliveTimer;
+document.addEventListener('visibilitychange', () => {
+  clearInterval(keepAliveTimer);
+  if (document.visibilityState === 'visible') schedulePoll(0);
+  else { clearTimeout(pollTimer); keepAliveTimer = setInterval(() => { fetch('/api/status', { cache: 'no-store' }).catch(() => {}); }, KEEP_ALIVE_MS); }
+});
 
 async function boot() {
   try {
