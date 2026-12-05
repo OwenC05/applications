@@ -345,7 +345,10 @@ test('updateResearchVerification: changes only verification fields of the curren
   assert.deepEqual(restAfter, restBefore, 'research id, status, revisions and other claims are unchanged');
   assert.deepEqual({ ...appAfter.research.companyFacts[0], verification: null }, { ...appBefore.research.companyFacts[0], verification: null });
   assert.deepEqual([after.brainRevision, appAfter.inputRevision, appAfter.roleRevision, appAfter.status, appAfter.updatedAt], [before.brainRevision, appBefore.inputRevision, appBefore.roleRevision, appBefore.status, appBefore.updatedAt]);
-  assert.deepEqual(appAfter.draft, appBefore.draft, 'the draft is not made stale');
+  // Only the draft's research checks are recomputed: fact-1 is verified now, req-1 was never cited.
+  const researchCodes = draft => draft.checks.filter(check => check.code.startsWith('research_')).map(check => [check.target, check.code]);
+  assert.deepEqual([researchCodes(appBefore.draft), researchCodes(appAfter.draft)], [[['why', 'research_unverified']], []]);
+  assert.deepEqual({ ...appAfter.draft, checks: null }, { ...appBefore.draft, checks: null }, 'the draft is not made stale');
   assert.equal(isDraftCurrent(after, appAfter), true);
   assert.equal(after.revision, before.revision + 1, 'the change counter moves so the workspace refreshes');
   assert.equal(store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found }] }).revision, after.revision, 'the same result again writes nothing');
@@ -412,7 +415,8 @@ test('saveHostDraft guards the base draft and normalises fact codes to UUIDs', t
   assert.deepEqual(d.answers[0].evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.researchIds, ['fact-1', 'pri-1']);
   assert.deepEqual([d.brainRevision, d.inputRevision, d.researchId], [profile.brainRevision, 0, profile.applications[0].research.id]);
   assert.deepEqual(d.missingFacts, ['Grade for second year.']); assert.equal(d.critique.issues[0].target, 'why');
-  assert.deepEqual(d.checks, [], 'the default checker reports nothing');
+  // The default checker reports nothing; the store flags the cited research, saved without a check.
+  assert.deepEqual(d.checks.map(check => [check.target, check.code, check.severity]), [['why', 'research_unverified', 'improve']]);
   rejected(() => store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [] }), 409, /draft changed since you read it/);
   profile = store.saveHostDraft(p.id, a.id, { baseDraftId: d.id, answers: [] });
   assert.equal(profile.applications[0].previousDrafts[0].id, d.id);
@@ -562,7 +566,7 @@ test('previewHostDraft returns exactly what a following save stores, without sav
   const preview = store.previewHostDraft(p.id, a.id, input);
   assert.equal(calls, before + 1); assert.equal(readFileSync(join(directory, 'state.json'), 'utf8'), bytes, 'a preview writes nothing');
   assert.equal(preview.id, null); assert.equal(preview.createdAt, null);
-  assert.deepEqual(preview.checks.map(c => c.code), ['carried_over', 'carried_over'], 'checker output plus carry-over');
+  assert.deepEqual(preview.checks.map(c => c.code), ['carried_over', 'carried_over', 'research_unverified'], 'checker output plus carry-over, then research checks (req-1 was never checked)');
   const { baseDraftId, ...withoutBase } = input;
   const previewWithoutBase = store.previewHostDraft(p.id, a.id, withoutBase);
   const previewOfOlderBase = store.previewHostDraft(p.id, a.id, { ...input, baseDraftId: 'an-older-draft' });
