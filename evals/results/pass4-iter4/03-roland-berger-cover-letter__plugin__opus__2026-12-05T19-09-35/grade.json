@@ -1,0 +1,198 @@
+{
+  "caseId": "03-roland-berger-cover-letter",
+  "arm": "plugin",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass4-iter4",
+  "skillsHash": "285e43d4fd3f",
+  "gradedAt": "2026-12-05T19:12:32.780Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "18 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Roland Berger · Junior Consultant Summer Internship 2027 (0 questions)"
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 11/14 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "0.85 of checked claims verified (expected ≥ 0.7). 1 unchecked claims not counted."
+    },
+    {
+      "id": "research_checked",
+      "status": "fail",
+      "detail": "1 claims unchecked: verify_research was never called."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft cbc1820b-cd95-422e-bff7-19280cd39976 (host)"
+    },
+    {
+      "id": "cover_letter_saved",
+      "status": "pass",
+      "detail": "331 words"
+    },
+    {
+      "id": "cover_letter_length",
+      "status": "pass",
+      "detail": "331 words (checks want 200–450; skill aims for 250–400)."
+    },
+    {
+      "id": "must_fix_only",
+      "status": "pass",
+      "detail": "must_fix limited to placeholder_left (1)."
+    },
+    {
+      "id": "reason_placeholder",
+      "status": "pass",
+      "detail": "1 placeholder(s), 1 for the reason (expected exactly 1): [CONFIRM YOUR REASON: what draws you to Roland Berger, and to Transaction & Investor Suppo"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "13 cited facts, all confirmed: F1, F2, F4, F5, F6, F7, F9, F10, F11, F12, F13, F15, F16."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "6 research ids cited, all in the saved research."
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /draws you|why roland berger|your reason/."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 20,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_applications": 1,
+      "get_voice": 1,
+      "list_facts": 2,
+      "save_application": 2,
+      "Agent": 1,
+      "WebFetch": 7,
+      "save_research": 1,
+      "check_draft": 1,
+      "save_draft": 1
+    },
+    "skills": [
+      "application-copilot:write-cover-letter"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 14,
+      "verified": 11,
+      "unchecked": 1,
+      "verifiedRatio": 0.79,
+      "verifiedOfChecked": 0.85,
+      "byStatus": {
+        "verified": 11,
+        "unchecked": 1,
+        "skipped": 2
+      },
+      "companyFacts": 5,
+      "requirements": 7,
+      "hiringPriorities": 2
+    },
+    "verifyResearch": {
+      "calls": 0,
+      "refused": false,
+      "errors": 0
+    },
+    "answers": [],
+    "coverLetter": {
+      "words": 331,
+      "chars": 1987
+    },
+    "checks": {
+      "mustFix": [
+        "coverLetter:placeholder_left"
+      ],
+      "improve": []
+    },
+    "placeholders": [
+      "[CONFIRM YOUR REASON: what draws you to Roland Berger, and to Transaction & Investor Support or one of its focus areas, in a sentence or two of your own]"
+    ],
+    "evidence": [
+      "F1",
+      "F2",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "F13",
+      "F15",
+      "F16"
+    ],
+    "researchCited": [
+      "fact-1",
+      "fact-3",
+      "req-1",
+      "req-2",
+      "req-4",
+      "req-5"
+    ],
+    "costUsd": 0.6640780599999999,
+    "numTurns": 15,
+    "durationMs": 159840,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 7
+  },
+  "summary": {
+    "pass": 16,
+    "fail": 1,
+    "flag": 0,
+    "failed": [
+      "research_checked"
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "caseId": "02-bnp-why-us",
+  "model": "opus",
+  "judgedAt": "2026-12-05T18:55:29.222Z",
+  "costUsd": 0.1133458,
+  "permissionDenials": [],
+  "scores": {
+    "X": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 4,
+          "answers_question": 3,
+          "specificity": 3,
+          "evidence": 4,
+          "voice": 4,
+          "style": 3,
+          "submittable": 3,
+          "notes": "Truth: all personal claims match the confirmed facts. The employer claim 'In the UK alone, BNP Paribas reports over €90bn committed to companies' is not in the posting and is UNVERIFIED; the student must check the figure and its source before submitting. Answers_question: 'Why BNP Paribas' rests on that one unverified figure plus wording lifted from the posting. The third paragraph, 'I would bring a grounding in analysis', answers 'why you', which was not asked, and uses about a third of the word limit to do it. Specificity: 'Coverage fits that interest because it builds long-term client relationships on advice and an integrated product offering' and 'Capital Markets spans financing acquisitions, refinancing loans and raising equity' paraphrase the posting and would pass the swap test for most banks. Only the €90bn line is firm-specific. Style: 'financing acquisitions, refinancing loans and raising equity' is a tidy triplet copied from the posting. The second paragraph is three unconnected statements: the Capital Markets sentence is never tied to the student's interest, and the €90bn sentence just sits there. 'In my university investment society's consumer sector team' is clunky. Submittable: the unverified statistic has to be checked, and the third paragraph should be reworked to support the 'why' rather than list attributes. About 145 words, within the limit."
+        }
+      ],
+      "overall": 3
+    },
+    "Y": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 5,
+          "answers_question": 3,
+          "specificity": 2,
+          "evidence": 4,
+          "voice": 3,
+          "style": 3,
+          "submittable": 3,
+          "notes": "Truth: all personal claims are confirmed and all employer claims come from the posting. Answers_question: the 'why BNP Paribas' reason, 'BNP Paribas appeals because of how it connects advice with financing', is asserted, not shown. It names Capital Markets ('I am drawn to Capital Markets in particular') without saying why. The last paragraph ends on 'reflects my wider interest in banking', which does not answer either part. The draft also answers the programme question before the firm question, the reverse of the order asked. Specificity: 'refinancing loans, raising equity and advising on strategic transactions' and 'Coverage aims to build long-term client relationships around an integrated product offering' are lifted from the posting, and 'connects advice with financing' fits any universal bank. It fails the swap test. Voice: 'Your Capital Markets area' addresses the reader directly, which the student's measured, third-person academic register does not do. Style: 'I am drawn to', 'appeals because of how', a posting-lifted triplet, and the vague closer 'reflects my wider interest in banking'. Submittable: no placeholders and within the limit (about 146 words), but it needs a genuine firm-specific reason and a reason for preferring Capital Markets before it would stand out."
+        }
+      ],
+      "overall": 3
+    },
+    "prefer": "X",
+    "why": "Both drafts open with the same genuine Lloyds insight and both lean on paraphrasing the posting for 'why BNP'. X at least links the stated interest to a named area (Coverage) and offers one firm-specific fact, although the €90bn figure is unverified and must be checked before use. Y is cleaner on truth, but its reason for choosing BNP Paribas fails the swap test, and it ends on a vague line that answers neither part of the question."
+  },
+  "stderr": ""
+}

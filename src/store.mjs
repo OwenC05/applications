@@ -29,11 +29,15 @@ export const MAX_SOURCE_TITLE_LENGTH = 1000;
 // Store-added must_fix checks on carried-over text (see #buildHostDraft).
 export const EVIDENCE_WITHDRAWN = 'evidence_withdrawn';
 export const ROLE_CHANGED = 'role_changed';
+// Store-computed research citation checks (see researchChecks and #buildHostDraft).
+export const RESEARCH_NOT_FOUND = 'research_not_found';
+export const RESEARCH_WITHDRAWN = 'research_withdrawn';
+export const RESEARCH_UNVERIFIED = 'research_unverified';
 // Open checks with these codes block recording a draft as reviewed.
-export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', EVIDENCE_WITHDRAWN, ROLE_CHANGED]);
+export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', EVIDENCE_WITHDRAWN, ROLE_CHANGED, RESEARCH_NOT_FOUND, RESEARCH_WITHDRAWN]);
 const ROLE_CHANGED_DETAIL = 'The role details (company, role, sector, links or job description) changed after this was written; re-draft it for the current role.';
 // Checks about carried-over text: an edit keeps them only where that text is untouched.
-const CARRY_CODES = new Set(['carried_over', EVIDENCE_WITHDRAWN, ROLE_CHANGED]);
+const CARRY_CODES = new Set(['carried_over', EVIDENCE_WITHDRAWN, ROLE_CHANGED, RESEARCH_WITHDRAWN]);
 const CLOUD_RESEARCH_MAX_AGE_MS = 7 * 86400000;
 const LOCK_STALE_MS = 30000;
 const BREAKER_STALE_MS = 5000;
@@ -213,9 +217,14 @@ function invalidate(profile) {
 function reopen(application) {
   if (application.status !== 'submitted') application.status = 'draft';
 }
-// Replaces any ai_policy_banned check on a host draft with the current policy's.
-function applyPolicy(application, draft) {
-  if (draft?.mode === 'host') draft.checks = [...draft.checks.filter(check => check.code !== AI_POLICY_BANNED_CHECK.code), ...policyChecks(application)];
+// Recomputes the store's derived checks on an existing host draft, in the order a
+// save builds them: research citation checks (only while the draft is built on the
+// current research; a stale draft keeps the ones it has) and the AI-policy check last.
+function refreshDerivedChecks(application, draft) {
+  if (draft?.mode !== 'host') return;
+  const onCurrent = draft.researchId === (application.research?.id ?? null);
+  const recomputed = new Set([AI_POLICY_BANNED_CHECK.code, ...(onCurrent ? [RESEARCH_NOT_FOUND, RESEARCH_UNVERIFIED] : [])]);
+  draft.checks = [...draft.checks.filter(check => !recomputed.has(check.code)), ...(onCurrent ? researchChecks(application, draft) : []), ...policyChecks(application)];
 }
 // The fact that now stands for a superseded one: follows confirmed corrections to the newest.
 function replacementOf(profile, m) {
@@ -291,6 +300,56 @@ function aiPolicy(value) {
   return { status: value.status, quote, url, checkedAt };
 }
 const policyChecks = application => application.aiPolicy?.status === 'banned' ? [{ ...AI_POLICY_BANNED_CHECK }] : [];
+// Research citation checks for a host draft (review M9), one per target and code:
+// - research_not_found (must_fix): an answer or the cover letter cites a claim whose
+//   excerpt was not found on its source when it was checked;
+// - research_unverified (improve): it cites claims not confirmed on their source yet
+//   (unchecked, unreachable, blocked or skipped).
+// A hiring priority is an inference with no source of its own, so it is judged by the
+// claims it rests on (supportingClaimIds). Only text with words is checked, and only
+// when the draft is built on the application's current host research. Pure.
+const UNVERIFIED_STATUSES = new Set(['unchecked', 'unreachable', 'blocked', 'skipped']);
+const CLAIM_QUOTE_LENGTH = 80;
+const statusReason = verification => {
+  if (verification.status === 'unchecked') return 'not checked yet';
+  const detail = clip(String(verification.detail ?? '').trim().replace(/\.$/, ''), 60);
+  return detail ? `${verification.status}: ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : verification.status;
+};
+export function researchChecks(application, draft) {
+  const research = application?.research;
+  if (draft?.mode !== 'host' || research?.mode !== 'host' || draft.researchId !== research.id) return [];
+  const list = key => Array.isArray(research[key]) ? research[key] : [];
+  const sourcedById = new Map([...list('companyFacts'), ...list('requirements')].map(claim => [claim.id, claim]));
+  const priorities = new Map(list('hiringPriorities').map(claim => [claim.id, claim]));
+  const targets = [...draft.answers.map(answer => [answer.questionId, answer.text, answer.researchIds]), ['coverLetter', draft.coverLetter, draft.coverLetterResearchIds ?? []]];
+  const checks = [];
+  for (const [target, text, ids] of targets) {
+    if (!String(text ?? '').trim()) continue;
+    // Each sourced claim once, cited directly or only through the priorities named.
+    const cited = new Map();
+    const entry = claim => cited.get(claim.id) ?? cited.set(claim.id, { claim, direct: false, via: [] }).get(claim.id);
+    for (const ref of ids) {
+      if (sourcedById.has(ref)) { entry(sourcedById.get(ref)).direct = true; continue; }
+      for (const id of priorities.get(ref)?.supportingClaimIds ?? []) {
+        if (!sourcedById.has(id)) continue;
+        const item = entry(sourcedById.get(id)); if (!item.via.includes(ref)) item.via.push(ref);
+      }
+    }
+    const missing = []; const unverified = [];
+    for (const { claim, direct, via } of cited.values()) {
+      const quote = `"${clip(String(claim.text), CLAIM_QUOTE_LENGTH)}"`; const behind = direct ? null : `behind ${via.join(', ')}`;
+      const status = claim.verification?.status;
+      if (status === 'not_found') missing.push(`${claim.id} (${[quote, behind].filter(Boolean).join(', ')})`);
+      else if (UNVERIFIED_STATUSES.has(status)) unverified.push(`${claim.id} (${quote}, ${[statusReason(claim.verification), behind].filter(Boolean).join('; ')})`);
+    }
+    if (missing.length) checks.push({ target, code: RESEARCH_NOT_FOUND, severity: 'must_fix', detail: missing.length === 1
+      ? `Cites ${missing[0]}, whose excerpt wasn't found on its source page when it was checked. Rewrite that part without it, or cite a claim that was verified.`
+      : `Cites ${missing.join('; ')}, whose excerpts weren't found on their source pages when they were checked. Rewrite those parts without them, or cite claims that were verified.` });
+    if (unverified.length) checks.push({ target, code: RESEARCH_UNVERIFIED, severity: 'improve', detail: `Cites research not yet confirmed on its source: ${unverified.join(', ')}. Tell the student, or cite verified claims.` });
+  }
+  return checks;
+}
+const researchWithdrawnDetail = ids => `Cited research that is no longer in this application's research (${unique(ids).join(', ')}). Check the text against the current research and cite it again.`;
 
 // Normalises application input fields. Creation requires the role fields and
 // defaults the rest; a partial update returns only the fields it was given.
@@ -698,24 +757,31 @@ export class BrainStore {
   // Imports an older state.json into this folder when nothing a user wrote is in
   // it: no profiles and no write since the file was created (root revision 0).
   // The replaced file is kept as state.before-import-<time>.json. A legacy file
-  // without profiles is ignored; an unreadable one fails visibly (500).
-  // Returns { migrated, backup }.
+  // without profiles is ignored; an unreadable one fails visibly (500) when it
+  // would have been imported. Returns { migrated, backup, skipped }: skipped is
+  // true when this folder already has data and the legacy file holds a non-demo
+  // profile this folder does not have (or cannot be read), so it was left alone.
   adoptLegacy(sourceFile) {
     this.#ready();
     const text = readOptional(sourceFile);
-    if (text === null) return { migrated: false, backup: null };
-    let legacy;
+    if (text === null) return { migrated: false, backup: null, skipped: false };
+    let legacy = null; let unreadable = null;
     try { legacy = upgrade(JSON.parse(text)); validateState(legacy); }
-    catch (error) { fail(`Older data in ${sourceFile} could not be read, so it was not imported: ${error instanceof SyntaxError ? 'invalid JSON' : error.message}`, 500); }
-    if (!legacy.profiles.length) return { migrated: false, backup: null };
+    catch (error) { legacy = null; unreadable = error; }
+    const used = state => state.profiles.length > 0 || state.revision !== 0;
+    const missingHere = state => !legacy || legacy.profiles.some(profile => !profile.isDemo && !state.profiles.some(own => own.id === profile.id));
+    const current = this.#load();
+    if (used(current)) return { migrated: false, backup: null, skipped: missingHere(current) };
+    if (unreadable) fail(`Older data in ${sourceFile} could not be read, so it was not imported: ${unreadable instanceof SyntaxError ? 'invalid JSON' : unreadable.message}`, 500);
+    if (!legacy.profiles.length) return { migrated: false, backup: null, skipped: false };
     return this.#mutate(state => {
-      if (state.profiles.length || state.revision !== 0) return { write: false, value: { migrated: false, backup: null } };
+      if (used(state)) return { write: false, value: { migrated: false, backup: null, skipped: missingHere(state) } };
       const current = readOptional(this.#file);
       const backup = current === null ? null : join(this.#directory, `state.before-import-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.json`);
       if (backup) writeFileSync(backup, current, { mode: 0o600, flag: 'wx' });
       for (const key of Object.keys(state)) delete state[key];
       Object.assign(state, copy(legacy));
-      return { write: true, value: { migrated: true, backup } };
+      return { write: true, value: { migrated: true, backup, skipped: false } };
     });
   }
   #profile(state, id) { const p = state.profiles.find(item => item.id === id); if (!p) fail('Profile not found', 404); return p; }
@@ -995,7 +1061,7 @@ export class BrainStore {
         Object.assign(a, next);
         if (inputChanged) { a.inputRevision++; staleDraft(a.draft, 'Editorial assessment is stale because the role or application questions changed.'); reopen(a); }
         if (roleChanged) { a.roleRevision++; a.research = null; }
-        if (policyChanged) applyPolicy(a, a.draft);
+        if (policyChanged) refreshDerivedChecks(a, a.draft);
       }
       if ('draft' in patch) {
         if (!a.draft || patch.expectedDraftId !== a.draft.id) fail('Draft version changed', 409);
@@ -1025,8 +1091,11 @@ export class BrainStore {
         if (d.mode === 'host') {
           // Re-run the checks on the edited text; keep the carry-over checks only where the text is untouched.
           const textOf = (draft, target) => target === 'coverLetter' ? draft.coverLetter : draft.answers.find(answer => answer.questionId === target)?.text;
-          const carried = a.draft.checks.filter(check => CARRY_CODES.has(check.code) && textOf(d, check.target) === textOf(a.draft, check.target));
-          d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried, ...policyChecks(a)];
+          // A draft built on older research keeps its research checks the same way; on the current research they are recomputed.
+          const onCurrent = d.researchId === (a.research?.id ?? null);
+          const kept = check => CARRY_CODES.has(check.code) || (!onCurrent && (check.code === RESEARCH_NOT_FOUND || check.code === RESEARCH_UNVERIFIED));
+          const carried = a.draft.checks.filter(check => kept(check) && textOf(d, check.target) === textOf(a.draft, check.target));
+          d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried, ...researchChecks(a, d), ...policyChecks(a)];
         }
         retire(a, a.draft); a.draft = d; reopen(a);
       }
@@ -1067,8 +1136,10 @@ export class BrainStore {
   }
   // Records the result of checking claims against their sources, for the current research only.
   // `results` is [{ id: claimId, verification: { status, checkedAt, url, detail } }]. Only those
-  // claims' verification fields change: no revision moves, the draft is not made stale, and the
-  // research id and status stay as they are, so drafts citing the research remain current.
+  // claims' verification fields change, and the current draft's research_not_found and
+  // research_unverified checks are recomputed from the new statuses (so a cited claim found
+  // not_found now blocks review). No revision moves, the draft keeps its id and is not made
+  // stale, and the research id and status stay as they are, so the draft remains current.
   // 409 when the research was replaced (or discarded) since the caller read researchId.
   updateResearchVerification(id, appId, input) {
     if (!object(input)) fail('Invalid verification update');
@@ -1097,7 +1168,8 @@ export class BrainStore {
         if (isDeepStrictEqual(claim.verification, next)) continue;
         claim.verification = next; changed = true;
       }
-      return changed ? undefined : false;
+      if (!changed) return false;
+      refreshDerivedChecks(a, a.draft);
     });
   }
   saveDraft(id, appId, draft, { expectedBrainRevision, expectedInputRevision, expectedResearchId, expectedDraftId, expectedHistoryLength } = {}) {
@@ -1173,7 +1245,8 @@ export class BrainStore {
     }
     // Carried-over text keeps its words. It is flagged improve (carried_over) when
     // its base was out of date, and must_fix when a fact it cited is no longer
-    // confirmed (evidence_withdrawn) or it was written for an earlier role (role_changed).
+    // confirmed (evidence_withdrawn), a research claim it cited is no longer in the
+    // research (research_withdrawn), or it was written for an earlier role (role_changed).
     const carried = []; const warnings = [];
     const carriedDetail = 'Carried over unchanged from a draft that was out of date. Check it against the current facts, role and research.';
     const roleChanged = Boolean(base) && base.roleRevision !== a.roleRevision;
@@ -1187,6 +1260,8 @@ export class BrainStore {
         const withdrawn = prior.evidenceIds.filter(ref => !verified.has(ref));
         if (baseStale) carried.push({ target: question.id, code: 'carried_over', severity: 'improve', detail: carriedDetail });
         if (withdrawn.length) carried.push({ target: question.id, code: EVIDENCE_WITHDRAWN, severity: 'must_fix', detail: withdrawnDetail(p, withdrawn) });
+        const lostResearch = prior.researchIds.filter(ref => !claims.has(ref));
+        if (lostResearch.length) carried.push({ target: question.id, code: RESEARCH_WITHDRAWN, severity: 'must_fix', detail: researchWithdrawnDetail(lostResearch) });
         if (roleChanged) carried.push({ target: question.id, code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
       }
       return { questionId: question.id, text: prior.text, evidenceIds, researchIds };
@@ -1203,6 +1278,8 @@ export class BrainStore {
         const withdrawn = priorEvidence.filter(ref => !verified.has(ref));
         if (baseStale) carried.push({ target: 'coverLetter', code: 'carried_over', severity: 'improve', detail: carriedDetail });
         if (withdrawn.length) carried.push({ target: 'coverLetter', code: EVIDENCE_WITHDRAWN, severity: 'must_fix', detail: withdrawnDetail(p, withdrawn, 'the cover letter') });
+        const lostResearch = priorResearch.filter(ref => !claims.has(ref));
+        if (lostResearch.length) carried.push({ target: 'coverLetter', code: RESEARCH_WITHDRAWN, severity: 'must_fix', detail: researchWithdrawnDetail(lostResearch) });
         if (roleChanged) carried.push({ target: 'coverLetter', code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
       }
     }
@@ -1214,7 +1291,7 @@ export class BrainStore {
       critique: critique(input.critique, new Set(['coverLetter', 'draft', ...questionIds])), host: string(input.host, 'host', 200, true),
       id: null, brainRevision: p.brainRevision, inputRevision: a.inputRevision, roleRevision: a.roleRevision, researchId: a.research?.id ?? null, createdAt: null, stale: false, humanEdited: false
     };
-    draft.checks = [...this.#runChecks(p, a, draft), ...carried, ...policyChecks(a)];
+    draft.checks = [...this.#runChecks(p, a, draft), ...carried, ...researchChecks(a, draft), ...policyChecks(a)];
     return draft;
   }
   // Dry run of saveHostDraft: same validation and checks, no lock, nothing saved.
@@ -1240,7 +1317,7 @@ export class BrainStore {
       const [restored] = a.previousDrafts.splice(index, 1);
       retire(a, a.draft);
       if (!restored.stale && !revisionsMatch(p, a, restored)) staleDraft(restored, 'Editorial assessment is stale because this earlier draft was restored after the facts, role or research changed.');
-      applyPolicy(a, restored);
+      refreshDerivedChecks(a, restored);
       a.draft = restored; reopen(a); a.updatedAt = now();
     });
   }

@@ -20,6 +20,7 @@
 - **text:** your plain statement of what the source supports. One fact per claim. Include the date for anything time-bound.
 - **excerpt:** a passage copied **exactly** from the page text, at most 300 characters, that supports `text`. Copy from the fetched or pasted page, not from a search snippet or memory. The checker ignores case, quote style, dash style and whitespace, and accepts "…" between fragments of the same passage, but the words must match.
 - **sourceUrls:** the page the excerpt is on (public http or https). One URL is normal. For the posting text saved with the application (`jobDescription`), use `"posting"`: the excerpt is checked against that saved text, so it works for pasted postings and pages behind a login.
+- **Press items:** start `text` with "Press report" and the outlet and date ("Press report, Reuters, 3 November 2026: …") and set `publishedAt`. A press item can support a "why us" reason but never be its only source; if no employer page covers it, add "No official source found for …" to `unknowns`.
 
 ## Good and bad claims
 
@@ -48,13 +49,16 @@ List what you looked for and didn't find, so the student knows the gaps: "Which 
 
 ## Verification results and fixes
 
+`save_research` works offline: `"posting"` claims are checked against the saved posting when you save, and web claims are saved as `unchecked`. `verify_research` (`applicationId`, optional `claimIds`) then fetches each web source and sets its status.
+
 | Status | Meaning | Fix |
 |---|---|---|
+| `unchecked` | Saved, not yet checked online | Call `verify_research`. If it is refused or the student declines, keep the claim, tell the student it is unchecked, and don't make it the main reason. |
 | `verified` | Excerpt found on the page | None |
-| `not_found` | The page loaded but the excerpt isn't on it | Re-copy the excerpt exactly from the page text (watch for paraphrase, spelling, or text that appears only in an image), or replace the source. Save again. |
+| `not_found` | The page loaded but the excerpt isn't on it | Re-copy the excerpt exactly from the page text (watch for paraphrase, spelling, or text that appears only in an image), or replace the source. `save_research` again with the same ids, then `verify_research`. |
 | `unreachable` | The page didn't load (timeout, error) | Try again once; otherwise find another public page for the same fact |
 | `blocked` | The URL isn't public (login, private address) | Use a public page for the same fact. For a posting behind a login, save the posting text as the application's `jobDescription` and cite `"posting"` instead of the URL. |
-| `skipped` | Not checked | Usually fine; say so |
+| `skipped` | Not checked: usually a PDF, which `verify_research` can't read | For a figure or factual claim, find the same fact on an HTML page (the employer's site, newsroom or careers pages). If it exists only in the PDF, keep it and tell the student it couldn't be checked automatically. |
 
 Status becomes `researched` with at least one company fact and one requirement; otherwise `incomplete`. Research stays current for 30 days and is discarded if the role details (company, role, sector, URLs, job description) change; changing only questions, location, deadline or notes keeps it.
 

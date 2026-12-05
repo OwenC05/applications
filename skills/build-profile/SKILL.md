@@ -31,7 +31,7 @@ The tools are available if you can call `get_workspace`. Hosts may add a prefix 
 - **Existing profile:** note counts (confirmed, pending, writing samples, interview progress) and `nextSteps`. Don't redo what's done.
 
 Offer a route:
-- **Quick start (about 5 minutes):** CV → facts, one writing sample, spelling, then confirmation. The best first step before any application.
+- **Quick start (about 5 minutes):** CV → facts, the student's reasons (motivation), one writing sample, spelling, then confirmation. The best first step before any application.
 - **Interview (10–30 minutes, in sittings):** deepen examples one question at a time.
 - **Voice only:** add writing samples and preferences.
 
@@ -40,11 +40,12 @@ Offer a route:
 Follow `references/cv-extraction.md`. In short:
 1. Ask the student to paste the CV text (or the document). If they share a file you can read, read it.
 2. Split it into **atomic facts**: one achievement, responsibility, qualification or skill per fact.
-3. **content:** the student's own words and numbers, exactly (drop bullet symbols; join wrapped lines). **label:** role or qualification, organisation, dates (e.g. "Treasurer, Investment Society · 2025–26"). **category:** education, experience, project, leadership, skill, award, interest, or eligibility (right to work, availability, location).
+3. **content:** the student's own words and numbers, exactly (drop bullet symbols; join wrapped lines). **label:** role or qualification, organisation, dates (e.g. "Treasurer, Investment Society · 2025–26"). **category:** education, experience, project, leadership, skill, award, interest, motivation (what draws them to a sector, a kind of work or an employer; what they enjoy; their goals and values), or eligibility (right to work, availability, location).
 4. Before saving, `list_facts` (status `all`) to avoid re-proposing what's there; for an updated version of an existing fact, set `supersedes` to its code.
 5. `propose_facts` with `source: 'cv'` (or `'document'`), at most 100 per call.
 6. Show a compact list of what was proposed (code · label · first few words), note anything `skipped` as a duplicate, and pass on the `confirmHow` instructions.
 7. Point out 2–3 facts that are vague ("Responsible for social media") as good topics for the interview.
+8. **Motivation, early.** Almost every application asks "why us" or "why this role", and the answer must be the student's own reasons. Aim for 2–3 `motivation` facts. Take them from the CV's profile or personal statement when it gives reasons ("I enjoy…", "I want to…"). If it has none, ask **one** question before moving on: "What draws you to <their target sectors or roles>, and what kind of work do you enjoy most? A sentence or two in your own words is enough." Propose each reason they give as its own fact (`propose_facts`, category `motivation`, source `chat`), in their words, with the date in the label ("Why consulting · Dec 2026"). Never suggest reasons for them to agree to.
 
 ## 4. Adaptive interview
 

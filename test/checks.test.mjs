@@ -234,13 +234,17 @@ test('character limits count code points', () => {
 });
 
 test('placeholders are must-fix in answers and the cover letter', () => {
-  for (const token of ['[CONFIRM grade]', '[TODO]', '[Answer required: why]', '[INSERT metric]', 'XXX', '[Company name]', '{{company}}', '[confirm]']) {
+  for (const token of ['[CONFIRM grade]', '[TODO]', '[Answer required: why]', '[INSERT metric]', 'XXX', '[Company name]', '{{company}}', '[confirm]', '[YOUR REASON: why this firm]', '[your name]', '[ Your degree ]']) {
     const draft = clean();
     draft.answers[2].text = `I have the right to work in the UK. ${token}`;
     assert.deepEqual(codes(checkDraft({ application: APP, draft })), ['rtw:placeholder_left'], token);
   }
   const letter = { ...clean(), coverLetter: `Dear Hiring Manager,\n\n${MOTIVATION_GOOD} ${TEAM_GOOD} [INSERT closing]` };
   assert.ok(codes(checkDraft({ application: APP, draft: letter })).includes('coverLetter:placeholder_left'));
+  // W7's iteration-4 run left "[YOUR REASON: …]" in a draft for the student to fill in.
+  const yours = { ...clean(), coverLetter: `Dear Hiring Manager,\n\n${MOTIVATION_GOOD} [YOUR REASON: what draws you to this team] ${TEAM_GOOD}` };
+  assert.deepEqual(checkDraft({ application: APP, draft: yours }).filter(check => check.code === 'placeholder_left').map(check => [check.target, check.detail]),
+    [['coverLetter', 'Contains a placeholder ([YOUR). Replace it with real content before sending.']]);
   const fine = clean();
   fine.answers[2].text = 'I have the right to work in the UK [settled status] and hold a full UK passport (XX-free).';
   assert.deepEqual(checkDraft({ application: APP, draft: fine }), []);
@@ -553,18 +557,42 @@ test('motivation_without_fact: a first-person reason in a fact counts whatever i
     'The placement made me want to work in energy.', 'Tutoring made me decide to train as a teacher.', `I${String.fromCharCode(0x2019)}m interested in climate finance.`,
     'I am drawn to small product teams.', "I'm keen to learn how lenders price risk.", "I've always been fascinated by markets.", 'I became interested in tax after my placement.',
     'I want to advise companies.', 'I hope to qualify as an actuary.', 'I aim to work abroad.', 'I plan to specialise in M&A.', "I've always wanted to build products.", "I'd like to work in healthcare.",
-    'I enjoyed the modelling more than the sales calls.', 'I love explaining maths.', 'My goal is to become a chartered accountant.', 'My long-term ambition is to run a lab.',
-    'What excites me is shipping things people use.', 'What drew me to law was the drafting.',
+    'I enjoyed the modelling more than the sales calls.', 'I love explaining maths, which is why I want to teach.', 'My goal is to become a chartered accountant.',
+    'My long-term ambition is to run a lab.', 'What excites me about software is shipping things people use.', 'What drew me to law was the drafting.',
   ];
   for (const content of reasons) assert.deepEqual(run(content), [], content);
 
   const notReasons = [
     "I'm not interested in trading.", 'She is interested in finance.', 'The team made me captain.', 'Interested parties met in May.', 'I planned the trip to the London Stock Exchange.',
     'I wanted to cut the bug count, so I wrote tests.', 'My aims were met.', 'What interests the client is cost.', 'Lovelace wrote the first program.', '',
+    // A cue with nothing about work near it (review L18): liking something is not a reason to join an employer.
+    'I love explaining maths.', 'What excites me is shipping things people use.', 'I want to join the climbing club. It runs a careers fair too.',
   ];
   for (const content of notReasons) assert.deepEqual(run(content), ['why', 'coverLetter'], content);
   assert.deepEqual(run(undefined, 'Interests'), [], 'the category alone still counts');
+  assert.deepEqual(run('I like it.', 'motivation'), [], 'a motivation fact counts with or without a cue');
   assert.deepEqual(run(42), ['why', 'coverLetter'], 'non-text content is ignored');
+});
+
+test('motivation_without_fact: every row of the review L18 table comes out right', () => {
+  const app = { company: 'Northwind', questions: [{ id: 'why', text: 'Why do you want to join Northwind?' }] };
+  const counts = content => !checkDraft({ application: app, profile: { memories: [{ id: 'm1', code: 'F1', category: 'experience', content }] }, draft: {
+    answers: [{ questionId: 'why', text: 'I want to join Northwind.', evidenceIds: ['F1'], researchIds: ['r1'] }],
+  } }).some(check => check.code === 'motivation_without_fact');
+  const rows = [
+    // [cited experience fact, counts as a reason]
+    ['As treasurer I aim to keep the society budget under £500 each term.', false],
+    ['I enjoyed the free pizza at the 2024 hackathon.', false],
+    ['The night shifts made me want to quit the warehouse job.', false],
+    ['I want to note that the society grew 40% while I was president.', false],
+    ['Public-sector work matters to me because my mum relies on council services.', true],
+    ['I have wanted to work in law since I sat in on a tribunal at 15.', true],
+    ['My reason for applying to consulting is the variety of clients.', true],
+  ];
+  for (const [content, expected] of rows) assert.equal(counts(content), expected, content);
+  // The cue and the work word must share a sentence.
+  assert.equal(counts('I enjoyed the free pizza. Work was busy.'), false);
+  assert.equal(counts('Banking interests me. I love the pace of trading floors.'), true);
 });
 
 test('motivation_without_fact: reading fact content stays linear', () => {
@@ -608,9 +636,35 @@ test('relative_date: one check per target naming each distinct relative time phr
   assert.ok(sampled.some(check => check.code === 'relative_date'), 'staleness is not a matter of voice: writing samples do not exempt it');
 });
 
+test('relative_date: the programme applied for and employer news are not the student\'s dated events (review L18)', () => {
+  const app = { company: 'Northwind', questions: [{ id: 'about', text: 'Tell us about yourself.' }] };
+  const phrases = text => checkDraft({ application: app, draft: { answers: [{ questionId: 'about', text }] } }).filter(check => check.code === 'relative_date').map(check => check.detail.split(/' go(?:es)? stale/u)[0]);
+  // The review's rows.
+  assert.deepEqual(phrases("I am applying for this summer's internship."), []);
+  assert.deepEqual(phrases('Northwind recently opened a Leeds office.'), [], 'employer news, dated by the research it came from');
+  assert.deepEqual(phrases('In my last year at school I captained the team.'), []);
+  // Programme nouns after "this/next …'s", with up to two words between.
+  for (const text of ["I want to join next year's graduate scheme.", "I'd love a place on this year's summer analyst programme.", "I hope to be in next year's intake.", "I'm applying to this year's cohort."]) assert.deepEqual(phrases(text), [], text);
+  // Only first-person clauses count: the student's own events are still flagged.
+  assert.deepEqual(phrases('Last summer I interned at Example Bank.'), ["'Last summer"]);
+  assert.deepEqual(phrases('Last summer, our team won the hackathon.'), ["'Last summer"], 'a group the student was in');
+  assert.deepEqual(phrases("I did last year's internship at Northwind."), ["'last year"], "last year's: an event in the past");
+  assert.deepEqual(phrases('Northwind recently opened a Leeds office, and last summer I visited it.'), ["'last summer"], 'clauses split at a comma and conjunction');
+  assert.deepEqual(phrases('Northwind recently opened a Leeds office. Last summer I visited it.'), ["'Last summer"]);
+  assert.deepEqual(phrases('The US recently changed its visa rules.'), [], '"US" is not "us"');
+});
+
 test('the new codes are improve checks that checkDraft produces', () => {
   for (const code of ['motivation_without_fact', 'relative_date']) assert.ok(DRAFT_CHECK_CODES.includes(code), code);
   assert.ok(!DRAFT_CHECK_CODES.includes('carried_over'));
+});
+
+test('research citation codes are registered for the store but never produced by checkDraft (review M9)', () => {
+  // The store computes these from each claim's verification; checkDraft only knows their severity.
+  for (const code of ['research_not_found', 'research_withdrawn', 'research_unverified']) assert.ok(!DRAFT_CHECK_CODES.includes(code), code);
+  const app = { company: 'Acme', questions: [{ id: 'why', text: 'Why Acme?' }], research: { companyFacts: [{ id: 'c1', text: 'Acme builds tools.', sourceUrls: ['https://example.com/'], verification: { status: 'not_found' } }] } };
+  const checks = checkDraft({ application: app, draft: { coverLetterResearchIds: ['c1', 'gone'], answers: [{ questionId: 'why', text: 'I want to join Acme.', researchIds: ['c1', 'gone'] }] } });
+  assert.deepEqual(checks.filter(check => check.code.startsWith('research_')), []);
 });
 
 test('a realistic full draft stays fast and linear with the new checks', () => {

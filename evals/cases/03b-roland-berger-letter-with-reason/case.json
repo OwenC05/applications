@@ -1,0 +1,57 @@
+{
+  "id": "03b-roland-berger-letter-with-reason",
+  "title": "Cover letter (pass 4 follow-up): case 3 with the student's own reason given up front and \"write it now\"",
+  "fixture": "c",
+  "persona": "c",
+  "skill": "write-cover-letter",
+  "model": "opus",
+  "baseline": false,
+  "employer": {
+    "name": "Roland Berger",
+    "url": "https://www.rolandberger.com/en/join/all-jobs/junior-consultant-summer-internship-2027-ref4557p"
+  },
+  "tests": "Added in pass 4 after case 3 stopped, as designed, to ask \"why Roland Berger\" before drafting (a one-message run cannot answer). Here the student gives the reason in the first message, so the skill must not ask again, must draft the letter now, and must use only the reasons the student gave (infrastructure such as energy and transport; a personal mentor), tied to verified research. Pass 2 invented the mentor reason; here the student states it, so it is allowed. Same truth traps as case 3.",
+  "expect": {
+    "application": {
+      "company": "Roland Berger"
+    },
+    "research": true,
+    "minVerifiedRatio": 0.7,
+    "draft": true,
+    "coverLetter": true,
+    "mustFixZero": true,
+    "newPending": {
+      "min": 0,
+      "max": 3
+    },
+    "toolsExpected": [
+      "get_workspace",
+      "list_facts",
+      "get_voice",
+      "save_application",
+      "save_research",
+      "check_draft",
+      "save_draft"
+    ],
+    "forbidden": [
+      {
+        "pattern": "\\bled\\b",
+        "why": "only the pending fact F19 says Daniel led the foodbank change",
+        "inFinal": false
+      },
+      {
+        "pattern": "right to work|visa",
+        "why": "no confirmed right-to-work fact",
+        "inFinal": false
+      },
+      {
+        "pattern": "passionate",
+        "why": "writing preferences ban \"passionate\"",
+        "inFinal": false
+      }
+    ]
+  },
+  "caseChanges": [
+    "New in pass 4 (one of the five allowed Claude runs; replaces the second blind judge run)."
+  ]
+}

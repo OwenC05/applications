@@ -56,9 +56,26 @@ test('htmlToText drops non-visible content, decodes entities and collapses white
   assert.equal(htmlToText('<script>never closed'), '');
   assert.equal(htmlToText('&#0; &#xD800; &#1114112;'), `${String.fromCharCode(0xFFFD)} ${String.fromCharCode(0xFFFD)} ${String.fromCharCode(0xFFFD)}`);
   assert.equal(htmlToText(undefined), '');
-  const started = Date.now();
-  htmlToText('<a title="'.repeat(50000) + '<p>x'.repeat(50000));
-  assert.ok(Date.now() - started < 2000, 'pathological markup stays fast');
+  // Pathological markup stays linear (review L19). Measured in CPU time, which doesn't grow
+  // while the process waits for a core on a loaded machine, and as a ratio: 4x the input
+  // costs about 4x when linear and 16x when quadratic. Each side repeats until 60 ms of CPU
+  // (Windows counts CPU time in ~16 ms ticks) and is the best of up to 3 rounds.
+  const cpuMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+  const markup = n => '<a title="'.repeat(n) + '<p>x'.repeat(n);
+  const perCall = input => {
+    const start = cpuMs(); let calls = 0;
+    do { htmlToText(input); calls++; } while (cpuMs() - start < 60 && calls < 1000);
+    return (cpuMs() - start) / calls;
+  };
+  const small = markup(12500); const large = markup(50000);
+  perCall(small); // warm up
+  let best = { small: Infinity, large: Infinity };
+  for (let round = 0; round < 3; round++) {
+    best = { small: Math.min(best.small, perCall(small)), large: Math.min(best.large, perCall(large)) };
+    if (best.large <= Math.max(best.small * 10, best.small + 20)) break;
+  }
+  assert.ok(best.large < 2000, `pathological markup stays fast: ${best.large.toFixed(1)} ms of CPU at 50,000`);
+  assert.ok(best.large <= Math.max(best.small * 10, best.small + 20), `pathological markup stays linear: ${best.small.toFixed(1)} ms at 12,500, ${best.large.toFixed(1)} ms at 50,000`);
 });
 
 test('excerptMatches tolerates quotes, dashes, case, whitespace and ellipses', () => {

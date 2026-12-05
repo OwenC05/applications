@@ -19,6 +19,10 @@ export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.u
 export const APP_MARKER = 'application-copilot';
 export const PROBE_TIMEOUT_MS = 800;
 export const START_TIMEOUT_MS = 8000;
+// COPILOT_START_TIMEOUT_SECONDS (whole seconds, 1 to MAX_START_TIMEOUT_SECONDS) changes how long
+// open_workspace waits for the app it started, for a machine too busy to start it in 8 s. The
+// end-to-end test sets 30. Anything else, or nothing, means START_TIMEOUT_MS.
+export const MAX_START_TIMEOUT_SECONDS = 120;
 // The app open_workspace starts exits after this many idle minutes (src/server.mjs reads
 // COPILOT_IDLE_EXIT_MINUTES), so it does not outlive the session by days. A value already set in
 // the environment wins.
@@ -26,6 +30,13 @@ export const IDLE_EXIT_MINUTES = 120;
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const nonEmptyEnv = value => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/** How long open_workspace waits for the app to answer, in ms: COPILOT_START_TIMEOUT_SECONDS when valid. */
+export function startTimeout(env = process.env) {
+  const raw = nonEmptyEnv(env?.COPILOT_START_TIMEOUT_SECONDS);
+  const seconds = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : NaN;
+  return seconds >= 1 && seconds <= MAX_START_TIMEOUT_SECONDS ? seconds * 1000 : START_TIMEOUT_MS;
+}
 
 /** The workspace link for a port. 127.0.0.1, not localhost: the app listens on IPv4 loopback only. */
 export function appUrl(port) {
@@ -117,12 +128,13 @@ function portTaken(port, detail) {
  * running app uses a different data folder). Starts the app detached when nothing answers:
  * `process.execPath <pluginRoot>/src/server.mjs` with COPILOT_DATA_DIR and COPILOT_PORT set (and
  * COPILOT_IDLE_EXIT_MINUTES, so an app nobody uses stops on its own after the session), then
- * polls for up to `startTimeoutMs`. Throws ToolError for problems the student can fix.
+ * polls for up to `startTimeoutMs` (8 s, or COPILOT_START_TIMEOUT_SECONDS). Throws ToolError for
+ * problems the student can fix.
  */
 export async function openWorkspace({
   dataDir, env = process.env, open = true, pluginRoot = PLUGIN_ROOT, fetchImpl = globalThis.fetch,
   spawnImpl = nodeSpawn, platform = process.platform, execPath = process.execPath,
-  startTimeoutMs = START_TIMEOUT_MS, pollMs = 150, isPortFree = portIsFree,
+  startTimeoutMs = startTimeout(env), pollMs = 150, isPortFree = portIsFree,
 } = {}) {
   let port;
   try {
@@ -169,7 +181,8 @@ export async function openWorkspace({
       if (probe.state === 'other') throw portTaken(port, probe.detail);
       if (exited) throw new ToolError(`The workspace app stopped while starting (exit code ${exited.code ?? exited.signal}). Ask the student to run "npm start" in ${pluginRoot} to see the error.`);
     }
-    if (!started) throw new ToolError(`The workspace app did not answer on ${url} within ${Math.round(startTimeoutMs / 1000)} seconds. It may still be starting: call open_workspace again in a few seconds. If it keeps failing, ask the student to run "npm start" in ${pluginRoot}.`);
+    const waited = Math.round(startTimeoutMs / 1000);
+    if (!started) throw new ToolError(`The workspace app did not answer on ${url} within ${waited} second${waited === 1 ? '' : 's'}. It may still be starting: call open_workspace again in a few seconds. If it keeps failing, ask the student to run "npm start" in ${pluginRoot}.`);
   }
 
   const skipBrowser = open === false || env.COPILOT_NO_BROWSER === '1';

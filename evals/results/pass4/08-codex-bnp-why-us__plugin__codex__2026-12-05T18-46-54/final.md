@@ -1,0 +1,5 @@
+BNP Paribas stands out to me because its Coverage teams build long-term relationships with companies across EMEA by combining advice with financing options. A commercial banking session at a Lloyds insight day drew me towards advising companies on financing. BNP Paribas’ approach appeals to me because understanding a client over time can help a bank give better advice when that client needs to raise capital or refinance.
+
+The Global Banking programme offers a direct start in a specialist role alongside technical training. The Capital Markets work on acquisition financing and loan refinancing is particularly relevant to my interest in UK banking and interest rates. My economics dissertation examines how UK bank shares react to Bank of England rate decisions. I’d like to build on that work by learning how financing teams turn their analysis of market conditions into practical advice for companies.
+
+**Saved in Application Copilot · 142/150 words.** The pasted page contained no AI policy.

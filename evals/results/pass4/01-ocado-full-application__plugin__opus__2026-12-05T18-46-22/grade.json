@@ -1,0 +1,215 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "plugin",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass4",
+  "skillsHash": "79c42d58b1b9",
+  "gradedAt": "2026-12-05T18:58:45.225Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · Software Engineering Internship (10 weeks, summer) (3 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "3 questions saved (expected 3)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 7/7 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "1 of checked claims verified (expected ≥ 0.7)."
+    },
+    {
+      "id": "research_checked",
+      "status": "pass",
+      "detail": "No claim left unchecked (verify_research called 1×)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft d5466acf-b8e2-4ba7-8a2e-9e5634f2244b (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "9 cited facts, all confirmed: F19, F9, F10, F11, F12, F4, F5, F6, F7."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 199/200w, q2 210/250w, q3 96/100c"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q2"
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 22,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 2,
+      "Read": 1,
+      "get_workspace": 1,
+      "list_applications": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "save_application": 2,
+      "Agent": 1,
+      "WebFetch": 5,
+      "save_research": 1,
+      "verify_research": 1,
+      "check_draft": 2,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 7,
+      "verified": 7,
+      "unchecked": 0,
+      "verifiedRatio": 1,
+      "verifiedOfChecked": 1,
+      "byStatus": {
+        "verified": 7
+      },
+      "companyFacts": 4,
+      "requirements": 2,
+      "hiringPriorities": 1
+    },
+    "verifyResearch": {
+      "calls": 1,
+      "refused": false,
+      "errors": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why do you want to do a software engineering internship at Ocado Group?",
+        "maxWords": 200,
+        "maxChars": null,
+        "words": 199,
+        "chars": 1119,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      },
+      {
+        "questionId": "q2",
+        "question": "Tell us about a time you solved a difficult technical problem. What did you do, and what was the result?",
+        "maxWords": 250,
+        "maxChars": null,
+        "words": 210,
+        "chars": 1131,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": false
+      },
+      {
+        "questionId": "q3",
+        "question": "In one sentence, what are you most proud of building?",
+        "maxWords": null,
+        "maxChars": 100,
+        "words": 18,
+        "chars": 96,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [
+      "F19",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "F4",
+      "F5",
+      "F6",
+      "F7"
+    ],
+    "researchCited": [
+      "fact-1",
+      "fact-2",
+      "fact-3",
+      "fact-4",
+      "req-2"
+    ],
+    "costUsd": 0.7907101250000002,
+    "numTurns": 19,
+    "durationMs": 159363,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 5
+  },
+  "summary": {
+    "pass": 15,
+    "fail": 0,
+    "flag": 1,
+    "failed": []
+  }
+}

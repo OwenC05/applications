@@ -14,14 +14,18 @@ const SEVERITY = Object.freeze({
   under_length: 'improve', motivation_without_research: 'improve', company_not_named: 'improve', ai_phrase: 'improve',
   spelling_variant: 'improve', repeated_evidence: 'improve', not_first_person: 'improve', cover_letter_length: 'improve',
   generic_opening: 'improve', motivation_without_fact: 'improve', relative_date: 'improve', carried_over: 'improve',
+  // Research citations (review M9): the store computes these from each claim's verification.
+  research_not_found: 'must_fix', research_withdrawn: 'must_fix', research_unverified: 'improve',
 });
+// Codes listed above for their severity that only the store computes.
+const STORE_CODES = new Set(['carried_over', 'research_not_found', 'research_withdrawn', 'research_unverified']);
 
 /**
  * The codes `checkDraft` itself produces. Any other code on a saved draft was added by the
- * store (`carried_over`, `ai_policy_banned`, `evidence_withdrawn`, `role_changed`, …) and
- * cannot be recomputed from the draft text.
+ * store (`carried_over`, `ai_policy_banned`, `evidence_withdrawn`, `role_changed`,
+ * `research_not_found`, …) and cannot be recomputed from the draft text.
  */
-export const DRAFT_CHECK_CODES = Object.freeze(Object.keys(SEVERITY).filter(code => code !== 'carried_over'));
+export const DRAFT_CHECK_CODES = Object.freeze(Object.keys(SEVERITY).filter(code => !STORE_CODES.has(code)));
 
 /** Number of whitespace-separated words, exactly as the contract defines it. */
 export function countWords(text) {
@@ -450,6 +454,7 @@ function maskNonProse(text) {
 const PLACEHOLDERS = [
   { label: '[CONFIRM', regex: /\[\s*confirm/iu }, { label: '[TODO', regex: /\[\s*todo/iu }, { label: '[Answer required', regex: /\[\s*answer required/iu },
   { label: '[INSERT', regex: /\[\s*insert/iu }, { label: 'XXX', regex: /XXX/u }, { label: '[Company', regex: /\[\s*company/iu }, { label: '{{', regex: /\{\{/u },
+  { label: '[YOUR', regex: /\[\s*your(?![\p{L}\p{N}_])/iu }, // "[YOUR REASON: …]", left for the student to fill in
 ];
 function placeholderFound(text) {
   return PLACEHOLDERS.filter(item => item.regex.test(text)).map(item => item.label);
@@ -658,36 +663,118 @@ const MOTIVATION_CUE = new RegExp(`${BOUND_START}(?:${[
   'made\\s+me\\s+(?:more\\s+)?(?:realise|realize|want|decide|choose|keen|interested)',
   `I(?:${APOS}m|\\s+am|(?:${APOS}ve|\\s+have)(?:\\s+always)?\\s+been|\\s+(?:became|got|grew|was|feel|felt))?(?:\\s+(?:really|more|most|particularly|especially|genuinely|very|increasingly|now|also|always))?\\s+(?:interested|drawn|keen|passionate|fascinated)\\s+(?:in|to|on|about|by)`,
   'I(?:\\s+(?:really|also|still|now|eventually|ultimately))?\\s+(?:want|hope|aim|plan|intend)\\s+to',
-  `I(?:${APOS}ve|\\s+have)?\\s+always\\s+wanted\\s+to`, // plain "I wanted to" is usually a story ("I wanted to cut the bug count, so...")
+  // "I have wanted to … since", "I've always wanted to"; plain "I wanted to" is usually a story
+  // ("I wanted to cut the bug count, so...").
+  `I(?:(?:${APOS}ve|\\s+have)(?:\\s+(?:always|long))?|\\s+always)\\s+wanted\\s+to`,
   `I(?:${APOS}d|\\s+would)\\s+(?:really\\s+)?(?:like|love)\\s+to`,
   'I(?:\\s+(?:really|also|particularly|especially|genuinely))?\\s+(?:enjoy|enjoyed|love|loved)',
   'my\\s+(?:(?:long[\\s-]term|main|ultimate|career)\\s+)?(?:goal|aim|ambition)\\s+is',
   'what\\s+(?:excites|excited|interests|interested|motivates|motivated|drives|drew|draws|attracts|attracted)\\s+me',
+  // "… matters to me because", "is important to me", "means a lot to me", "I care about".
+  '(?:matters?|mattered)\\s+(?:so\\s+much\\s+|a\\s+lot\\s+|deeply\\s+)?to\\s+me',
+  '(?:is|are|was|were)\\s+(?:really\\s+|very\\s+|so\\s+|deeply\\s+)?important\\s+to\\s+me',
+  'means?\\s+(?:a\\s+lot|so\\s+much|everything|a\\s+great\\s+deal)\\s+to\\s+me',
+  'I\\s+(?:really\\s+|deeply\\s+|genuinely\\s+)?care\\s+(?:deeply\\s+|a\\s+lot\\s+)?about',
+  // "My reason for applying to consulting is…", "the reason I chose law", "why I applied".
+  'my\\s+(?:main\\s+|real\\s+|key\\s+|biggest\\s+)?reasons?\\s+for\\s+(?:applying|choosing|wanting|joining|pursuing|studying|going\\s+into|moving\\s+into)',
+  `(?:the\\s+reason|why)\\s+I(?:${APOS}m|\\s+am)?\\s+(?:want|wanted|chose|choose|applied|apply|applying)`,
+].join('|')})${BOUND_END}`, 'giu');
+// A cue is about the student's reasons only when it is about work. "I enjoyed the free pizza"
+// or "As treasurer I aim to keep the society budget down" are not reasons to join an
+// employer, so a cue counts only with one of these words in its sentence, within NEAR
+// characters: the job, career, sector, employer, role, team or field.
+const WORK_WORD = new RegExp(`${BOUND_START}(?:${[
+  'work(?:s|ed|ing)?', 'jobs?', 'careers?', 'professions?', 'professional', 'vocation', 'sectors?', 'industr(?:y|ies)', 'fields?', 'disciplines?',
+  'employers?', 'compan(?:y|ies)', 'firms?', 'organi[sz]ations?', 'business(?:es)?', 'clients?', 'customers?', 'roles?', 'positions?', 'teams?',
+  'departments?', 'internships?', 'placements?', 'apprenticeships?', 'traineeships?', 'schemes?', 'programmes?', 'programs?',
+  'bank\\p{L}*', 'financ\\p{L}*', 'fintech', 'invest\\p{L}*', 'trad(?:e|es|ing|ers?)', 'markets?', 'lend(?:ing|ers?)', 'insurance', 'actuar\\p{L}*',
+  'account(?:ing|ancy|ants?)', 'audit\\p{L}*', 'tax(?:ation)?', 'advis\\p{L}*', 'advice', 'consult\\p{L}*', 'm&a', 'mergers?', 'acquisitions?',
+  'law', 'legal', 'lawyers?', 'solicitors?', 'barristers?', 'tribunals?', 'engineer\\p{L}*', 'tech', 'technolog\\p{L}*', 'software', 'data', 'products?',
+  'design\\p{L}*', 'research\\p{L}*', 'scien\\p{L}*', 'labs?', 'laborator(?:y|ies)', 'health\\p{L}*', 'medic\\p{L}*', 'nurs(?:e|es|ing)', 'pharma\\p{L}*',
+  'clinical', 'teach\\p{L}*', 'educat\\p{L}*', 'public[\\s-]sector', 'public\\s+services?', 'civil\\s+service', 'government', 'polic(?:y|ies)', 'council',
+  'charit(?:y|ies)', 'non[\\s-]?profits?', 'nhs', 'energy', 'climate', 'sustainab\\p{L}*', 'environmental', 'infrastructure', 'construction',
+  'architect\\p{L}*', 'property', 'retail', 'logistics', 'manufactur\\p{L}*', 'marketing', 'sales', 'media', 'journalis\\p{L}*', 'publishing',
+  'analy[st]\\p{L}*', 'economics?', 'economists?', 'strategy',
 ].join('|')})${BOUND_END}`, 'iu');
-/** A cited fact counts as the student's reason when its category says so or its content holds a first-person motivation cue. */
+// A cue followed by leaving ("made me want to quit the warehouse job") or by a turn of phrase
+// ("I want to note that…") is not a reason to join anything.
+const NOT_A_REASON_AFTER = /^\s+(?:to\s+)?(?:quit|leave|stop|give\s+up|avoid|escape|drop\s+out|resign|get\s+out|note|mention|say|add|point\s+out|highlight|stress|emphasi[sz]e|explain|clarify|share|thank|apologi[sz]e|ask|check|confirm|make\s+(?:it\s+)?clear|flag|record)(?![\p{L}\p{N}_])/iu;
+const SENTENCE_BREAK = /[.!?](?=\s|$)|[;\n]/gu;
+const NEAR = 100;
+/** Whether the text holds a first-person motivation cue about work (see MOTIVATION_CUE and WORK_WORD). */
+function hasMotivationCue(text) {
+  for (const match of text.matchAll(MOTIVATION_CUE)) {
+    const start = match.index; const end = start + match[0].length;
+    if (NOT_A_REASON_AFTER.test(text.slice(end, end + 40))) continue;
+    // The cue's sentence, at most NEAR characters either side of it.
+    const windowStart = Math.max(0, start - NEAR);
+    let from = windowStart; let to = Math.min(text.length, end + NEAR);
+    for (const brk of text.slice(windowStart, start).matchAll(SENTENCE_BREAK)) from = windowStart + brk.index + brk[0].length;
+    const next = text.slice(end, to).search(/[.!?](?=\s|$)|[;\n]/u);
+    if (next !== -1) to = end + next;
+    if (WORK_WORD.test(text.slice(from, start)) || WORK_WORD.test(text.slice(end, to))) return true;
+  }
+  return false;
+}
+/**
+ * A cited fact counts as the student's reason when its category is a motivation one, or its
+ * content holds a first-person motivation cue near a work, career, sector or employer word.
+ */
 const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim())
-  || (typeof memory?.content === 'string' && MOTIVATION_CUE.test(memory.content));
+  || (typeof memory?.content === 'string' && hasMotivationCue(memory.content));
 const MOTIVATION_WITHOUT_FACT = 'Nothing cited says why the student wants this. Ask them for their reasons (a sentence in their own words is enough), or cite a motivation or interest fact. Never write reasons for them.';
 
 // Relative time words go stale: "last summer" is wrong a year later, and a recruiter can't place it.
 const RELATIVE_DATE = new RegExp(`${BOUND_START}(?:(?:last|this|next)\\s+(?:summer|winter|spring|autumn|fall|year|term|semester|month)|recently|(?:a\\s+few|a\\s+couple\\s+of|several|a|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})\\s+(?:weeks?|months?|years?)\\s+ago)${BOUND_END}`, 'giu');
 const POSSESSIVE_BEFORE = /(?:^|[^\p{L}\p{N}_])(?:my|our|your|his|her|their)\s+$/u;
-/** Uses of the same words that are not a point in time: "my last year at school", "the last term of the series", "this fall in prices". */
+// "this summer's internship", "next year's graduate scheme": the programme being applied for.
+const PROGRAMME_AFTER = /^['’]s\s+(?:[\p{L}-]+\s+){0,2}(?:internships?|placements?|programmes?|programs?|schemes?|intakes?|cohorts?)(?![\p{L}\p{N}_])/u;
+/**
+ * Uses of the same words that are not a dated event: "my last year at school", "the last term
+ * of the series", "this fall in prices", "this summer's internship".
+ */
 function notAPointInTime(masked, start, phrase) {
   const before = masked.slice(Math.max(0, start - 12), start).toLowerCase();
-  const after = masked.slice(start + phrase.length, start + phrase.length + 24).toLowerCase();
+  const after = masked.slice(start + phrase.length, start + phrase.length + 60).toLowerCase();
   const words = phrase.toLowerCase().split(/\s+/u);
   const unit = words[words.length - 1];
   if (words[0] === 'last' && POSSESSIVE_BEFORE.test(before)) return true;
+  if ((words[0] === 'this' || words[0] === 'next') && PROGRAMME_AFTER.test(after)) return true;
   if (unit === 'term' && (/(?:^|[^\p{L}\p{N}_])the\s+$/u.test(before) || /^\s+(?:in|of|for|refers|means|describes|covers|is\s+used|was\s+coined)(?![\p{L}\p{N}_])/u.test(after))) return true;
   if (unit === 'fall' && /^\s+(?:in|of|on|to|from|by|was|is|has)(?![\p{L}\p{N}_])/u.test(after)) return true;
   return false;
 }
-/** The distinct relative time phrases in a text, as written, in order of first use. */
+// The student, or a group they were part of. Case-sensitive, so "US" and "ME" (places) don't count.
+const FIRST_PERSON_WORD = /(?<![\p{L}\p{N}_])(?:I|[Mm](?:e|y|ine|yself)|[Ww]e|[Uu]s|[Oo]urs?|[Oo]urselves)(?![\p{L}\p{N}_])/gu;
+// Clauses end where sentences do, and at a comma before a conjunction (", and last summer I…").
+const CLAUSE_BREAK = /[.!?](?=\s|$)|[;\n]|,\s+(?:and|but|while|whereas|so|yet|although|though)(?=\s)/giu;
+/** Maps a text position to the index of its clause. */
+function clauseIndex(text) {
+  const breaks = [];
+  for (const match of text.matchAll(CLAUSE_BREAK)) breaks.push(match.index);
+  return position => {
+    let low = 0; let high = breaks.length;
+    while (low < high) { const mid = (low + high) >> 1; if (breaks[mid] < position) low = mid + 1; else high = mid; }
+    return low;
+  };
+}
+/**
+ * The distinct relative time phrases in a text, as written, in order of first use. Only
+ * clauses in the first person count: "Last summer I interned at…" is the student's own
+ * dated event, while "Northwind recently opened a Leeds office" is employer news, dated by
+ * the research it came from.
+ */
 function relativeDates(text, masked = maskNonProse(text)) {
   const seen = new Map();
+  let clauseOf = null; let personal = null;
   for (const match of masked.matchAll(RELATIVE_DATE)) {
     if (notAPointInTime(masked, match.index, match[0])) continue;
+    if (!clauseOf) {
+      clauseOf = clauseIndex(masked);
+      personal = new Set();
+      for (const word of masked.matchAll(FIRST_PERSON_WORD)) personal.add(clauseOf(word.index));
+    }
+    if (!personal.has(clauseOf(match.index))) continue;
     const phrase = text.slice(match.index, match.index + match[0].length).replace(/\s+/gu, ' ');
     if (!seen.has(phrase.toLowerCase())) seen.set(phrase.toLowerCase(), phrase);
   }

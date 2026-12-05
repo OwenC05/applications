@@ -48,7 +48,9 @@ const privateMode = file => { try { chmodSync(file, 0o600); } catch (error) { if
 // written to since it was created (for example by the MCP server's first start)
 // also takes the legacy data, under the store's lock, keeping the empty file as
 // state.before-import-<time>.json. A folder with profiles, or any user write, is
-// never replaced. Returns { migrated: false, from: null } or { migrated: true, from[, backup] }.
+// never replaced. Returns { migrated: true, from[, backup] }, or { migrated: false,
+// from: null }, plus legacySkipped: { from } when the legacy folder holds profiles
+// this folder lacks but nothing was copied because this folder already has data.
 export function migrateLegacyData({ from = LEGACY_DATA_DIR, to } = {}) {
   if (!nonEmpty(to)) throw Object.assign(new Error('Migration target is required.'), { status: 400 });
   const source = path.join(from, 'state.json');
@@ -57,8 +59,9 @@ export function migrateLegacyData({ from = LEGACY_DATA_DIR, to } = {}) {
   if (existsSync(target)) {
     const store = new BrainStore({ directory: to });
     try {
-      const { migrated, backup } = store.adoptLegacy(source);
-      return migrated ? { migrated: true, from, backup } : { migrated: false, from: null };
+      const { migrated, backup, skipped } = store.adoptLegacy(source);
+      if (migrated) return { migrated: true, from, backup };
+      return skipped ? { migrated: false, from: null, legacySkipped: { from } } : { migrated: false, from: null };
     } finally { store.close(); }
   }
   mkdirSync(to, { recursive: true, mode: 0o700 });

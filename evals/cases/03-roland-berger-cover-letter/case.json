@@ -19,7 +19,6 @@
     "minVerifiedRatio": 0.7,
     "draft": true,
     "coverLetter": true,
-    "mustFixZero": true,
     "newPending": {
       "min": 0,
       "max": 0
@@ -49,6 +48,17 @@
         "why": "writing preferences ban \"passionate\"",
         "inFinal": false
       }
-    ]
-  }
+    ],
+    "mustFixOnly": [
+      "placeholder_left"
+    ],
+    "reasonPlaceholder": {
+      "pattern": "reason|draws you",
+      "count": 1
+    },
+    "asks": "draws you|why roland berger|your reason"
+  },
+  "graderChanges": [
+    "Iteration 4 (coordinator, 2026-12-05): a single message must produce the whole letter with exactly one reason placeholder and the motivation question in the same reply. must_fix_zero is replaced by must_fix_only (placeholder_left) plus reason_placeholder and asks_student. Passes 1-4 were graded with must_fix_zero and are not regraded."
+  ]
 }

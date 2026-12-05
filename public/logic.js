@@ -30,7 +30,10 @@ export const CHECK_LABELS = Object.freeze({
   carried_over: 'Carried over from an older draft', ai_policy_banned: 'Employer bans AI-written applications',
   evidence_withdrawn: 'A fact this answer used was corrected or removed — re-draft it',
   role_changed: 'Written for an earlier version of this role',
-  motivation_without_fact: 'No reason from you — say why you want this', relative_date: 'Use a real date'
+  motivation_without_fact: 'No reason from you — say why you want this', relative_date: 'Use a real date',
+  research_not_found: "A research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim",
+  research_withdrawn: 'Cites research that is no longer saved for this application — check the text and cite it again',
+  research_unverified: 'Cites research not yet confirmed on its source page'
 });
 // One set of input limits, the same numbers as the store and the MCP tools. The local
 // server validates with these and the forms use them for maxlength/max.
@@ -41,7 +44,7 @@ export const LIMITS = Object.freeze({
   answers: 100, answer: 100000, coverLetter: 100000
 });
 // The store refuses to mark a draft reviewed while one of these checks is open.
-export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', 'evidence_withdrawn', 'role_changed']);
+export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', 'evidence_withdrawn', 'role_changed', 'research_not_found', 'research_withdrawn']);
 export const HOST_LABELS = Object.freeze({ claude: 'Claude', chatgpt: 'ChatGPT', codex: 'Codex', other: 'another assistant' });
 export const SOURCE_LABELS = Object.freeze({
   cv: 'CV', chat: 'Chat', document: 'Document', interview: 'Interview', user: 'Added by you', manual: 'Added by you',
@@ -334,6 +337,31 @@ export function researchState(app, nowMs) {
   if (!researchIsCurrent(app, nowMs)) return { state: 'outdated', verified, total, label: `Research out of date${tally}` };
   if (r.status === 'researched') return { state: 'researched', verified, total, label: `Researched${tally}` };
   return { state: 'incomplete', verified, total, label: `Research incomplete${tally}` };
+}
+// How a cited research claim stands, for its citation chip: a short label that says it in
+// words (never colour alone), a badge kind, and for a skipped check its reason, in full and
+// shortened for the chip. `claim` is undefined when the cited id is no longer in the research.
+const CITATION_STATUS = {
+  verified: { label: 'Verified', kind: 'verified', icon: '✓' },
+  not_found: { label: 'Not found on the page', kind: 'stale', icon: '✗', mustFix: true },
+  unchecked: { label: 'Not checked yet', kind: 'neutral', icon: '…' },
+  unreachable: { label: "Couldn't be fetched", kind: 'pending', icon: '!' },
+  blocked: { label: "Couldn't be fetched", kind: 'pending', icon: '!' },
+  skipped: { label: 'Skipped', kind: 'neutral', icon: '–' }
+};
+export function shortReason(detail, max = 48) {
+  let text = str(detail).trim().replace(/^not checked:\s*/i, '');
+  text = text.split(/,\s+so\b|\.\s|\.$/)[0].trim();
+  if (text.length > max) text = `${text.slice(0, max - 1).trimEnd()}…`;
+  return text ? text[0].toLowerCase() + text.slice(1) : '';
+}
+export function citationStatus(claim) {
+  if (!claim) return { key: 'missing', label: 'No longer in the research', kind: 'stale', icon: '✗', mustFix: true, reason: '', short: 'No longer in the research' };
+  if (claim.inference === true) return { key: 'inferred', label: 'Inferred', kind: 'neutral', icon: '~', mustFix: false, reason: '', short: 'Inferred' };
+  const key = str(claim.verification?.status) || 'unchecked';
+  const known = CITATION_STATUS[key] ?? { label: humanise(key), kind: 'neutral', icon: '?' };
+  const reason = key === 'skipped' ? str(claim.verification?.detail).trim() : '';
+  return { key, mustFix: false, ...known, reason, short: reason ? `${known.label}: ${shortReason(reason)}` : known.label };
 }
 // Source links for a claim. The literal 'posting' means the saved job description.
 export function claimSources(claim) {

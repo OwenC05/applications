@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ToolError, createMcpServer } from '../src/mcp/protocol.mjs';
 import { HOSTS, TOOL_NAMES, createTools } from '../src/mcp/tools.mjs';
-import { IDLE_EXIT_MINUTES, PLUGIN_ROOT, browserCommand, openWorkspace, probeApp } from '../src/mcp/launcher.mjs';
+import { IDLE_EXIT_MINUTES, MAX_START_TIMEOUT_SECONDS, PLUGIN_ROOT, START_TIMEOUT_MS, browserCommand, openWorkspace, probeApp, startTimeout } from '../src/mcp/launcher.mjs';
 import { openStore } from '../src/open-store.mjs';
 import { AI_PHRASES, countWords } from '../src/checks.mjs';
 
@@ -120,6 +120,13 @@ test('all 19 tools are defined with titles, descriptions, annotations and fully 
   assert.match(byName.verify_research.description, /already saved/);
   assert.match(byName.verify_research.description, /stay "unchecked" and can still be cited, but tell the student which ones are unverified/);
   assert.match(byName.save_research.description, /call verify_research next/);
+  for (const name of ['save_draft', 'check_draft', 'update_application_status']) {
+    const { description } = byName[name];
+    assert.match(description, /research_not_found/, `${name} says research_not_found blocks "reviewed"`);
+    assert.match(description, /research_withdrawn/, `${name} says research_withdrawn blocks "reviewed"`);
+    assert.match(description, /rewrite without that claim or cite a verified one/, `${name} says how to fix them`);
+    assert.match(description, /research_unverified, (first )?tell the student which cited claims could not be checked/, `${name} says what to do about research_unverified`);
+  }
   assert.deepEqual(byName.save_draft.inputSchema.properties.host.enum, ['claude', 'chatgpt', 'codex', 'other']);
   for (const tool of tools.filter(tool => !['create_profile', 'open_workspace'].includes(tool.name))) assert.ok(tool.inputSchema.properties.profileId, `${tool.name} takes profileId`);
 });
@@ -666,6 +673,105 @@ test('cover-letter citations: checked and stored like an answer\'s, shown by get
   assert.match(exported.text, /- Cover letter: F2 was replaced by F3; re-draft the cover letter from current facts\./);
 });
 
+test('verify_research reports what the statuses mean for the current draft: its research checks and plain next steps', async () => {
+  const net = fakeNet({ 'https://acme.example/about': html('<p>Acme sells widgets to schools across the north of England.</p>') });
+  const { ok, fails, store } = harness({ net });
+  const profileId = (await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] })).profile.id;
+  await ok('propose_facts', { facts: [{ category: 'experience', label: 'Shop job (synthetic)', content: 'I sold stationery to schools every Saturday for a year.' }] });
+  store.reviewMemories(profileId, [{ memoryId: 'F1', action: 'confirm' }], { via: 'app' });
+  const questions = [{ id: 'q1', text: 'Why Acme?' }, { id: 'q2', text: 'What do you know about Acme?' }, { id: 'q3', text: 'Which skills do you bring?' }];
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Requirements: SQL and curiosity about data.', questions })).application;
+  const research = {
+    applicationId: app.id, summary: 'Synthetic.', host: 'claude',
+    companyFacts: [
+      { id: 'fact-about', text: 'Acme sells widgets to schools.', sourceUrls: ['https://acme.example/about'], excerpt: 'Acme sells widgets to schools' },
+      { id: 'fact-leeds', text: 'Acme opened a Leeds office.', sourceUrls: ['https://acme.example/about'], excerpt: 'Acme opened an office in Leeds' },
+      { id: 'fact-news', text: 'Acme won a schools award.', sourceUrls: ['https://acme.example/news'], excerpt: 'Acme won the schools award' },
+    ],
+    requirements: [{ id: 'req-sql', text: 'SQL.', sourceUrls: ['posting'], excerpt: 'SQL and curiosity about data' }],
+  };
+  await ok('save_research', research);
+
+  // No draft yet: nothing to report about one.
+  const noDraft = await ok('verify_research', { applicationId: app.id, claimIds: ['fact-about'] });
+  assert.equal(Object.hasOwn(noDraft, 'draftChecks') || Object.hasOwn(noDraft, 'nextSteps'), false);
+
+  const letter = 'Dear Acme team, I sold stationery to schools every Saturday, and Acme opened a Leeds office near me.';
+  const saved = await ok('save_draft', { applicationId: app.id, baseDraftId: null, host: 'claude', coverLetter: letter, coverLetterEvidenceIds: ['F1'], coverLetterResearchIds: ['fact-leeds', 'fact-news'], answers: [
+    { questionId: 'q1', text: 'Acme sells widgets to schools and opened a Leeds office; I sold stationery to schools every Saturday.', evidenceIds: ['F1'], researchIds: ['fact-about', 'fact-leeds'] },
+    { questionId: 'q2', text: 'Acme won a schools award this year.', researchIds: ['fact-news'] },
+    { questionId: 'q3', text: 'I bring SQL from my coursework and curiosity about data.', evidenceIds: ['F1'], researchIds: ['req-sql'] },
+  ] });
+
+  const result = await ok('verify_research', { applicationId: app.id });
+  assert.deepEqual(result.checked, ['fact-leeds', 'fact-news']);
+  const codes = result.draftChecks.map(check => `${check.target} ${check.code} ${check.severity}`);
+  assert.deepEqual(codes.toSorted(), ['coverLetter research_not_found must_fix', 'coverLetter research_unverified improve', 'q1 research_not_found must_fix', 'q2 research_unverified improve']);
+  for (const check of result.draftChecks) assert.deepEqual(Object.keys(check), ['target', 'code', 'severity', 'detail']);
+  assert.ok(!codes.some(code => code.startsWith('q3 ')), 'a verified posting claim raises nothing');
+  assert.deepEqual(result.nextSteps.toSorted(), [
+    'q1 cites fact-leeds, which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.',
+    'The cover letter cites fact-leeds, which wasn\'t found on its page: rewrite the cover letter without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.',
+    'Tell the student these cited claims couldn\'t be checked: fact-news in q2 and the cover letter (its page could not be reached).',
+  ].toSorted());
+  // The store recorded the same checks on the draft, which stays current; "reviewed" is refused.
+  const full = await ok('get_application', { applicationId: app.id });
+  assert.deepEqual([full.draft.id, full.draft.current, full.draft.stale], [saved.draftId, true, false]);
+  const refused = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Fix these before marking the draft reviewed/);
+  const details = refused.slice(refused.indexOf('Details: '));
+  assert.match(details, /^Details: checks that block "reviewed": /);
+  assert.match(details, /q1 \(research_not_found\)/);
+  assert.match(details, /coverLetter \(research_not_found\)/);
+  assert.doesNotMatch(refused, /object Object|research_unverified/, 'readable, and only the blocking checks');
+
+  // Rewritten without the claim that was not found: only the unverified one is left, and it does not block review.
+  const fixed = await ok('save_draft', { applicationId: app.id, baseDraftId: saved.draftId, coverLetter: 'Dear Acme team, I sold stationery to schools every Saturday.', coverLetterEvidenceIds: ['F1'], coverLetterResearchIds: ['fact-news'], answers: [
+    { questionId: 'q1', text: 'Acme sells widgets to schools; I sold stationery to schools every Saturday.', evidenceIds: ['F1'], researchIds: ['fact-about'] },
+  ] });
+  const recheck = await ok('verify_research', { applicationId: app.id });
+  assert.deepEqual(recheck.checked, ['fact-leeds', 'fact-news'], 'not_found and unreachable claims are checked again');
+  assert.deepEqual(recheck.draftChecks.map(check => `${check.target} ${check.code}`).toSorted(), ['coverLetter research_unverified', 'q2 research_unverified']);
+  assert.deepEqual(recheck.nextSteps, ['Tell the student these cited claims couldn\'t be checked: fact-news in q2 and the cover letter (its page could not be reached).']);
+  await ok('update_application_status', { applicationId: app.id, event: 'reviewed' });
+
+  // New research without fact-news: the carried-over q2 lost its citation, which blocks review again.
+  await ok('save_research', { ...research, companyFacts: research.companyFacts.filter(claim => claim.id !== 'fact-news') });
+  await ok('save_draft', { applicationId: app.id, baseDraftId: fixed.draftId, answers: [] });
+  const withdrawn = await ok('verify_research', { applicationId: app.id, claimIds: ['fact-about'] });
+  assert.ok(withdrawn.draftChecks.some(check => check.target === 'q2' && check.code === 'research_withdrawn' && check.severity === 'must_fix'), JSON.stringify(withdrawn.draftChecks));
+  assert.ok(withdrawn.nextSteps.some(line => /^q2: .*fact-news.* Then save_draft\. The draft can't be marked reviewed until then\.$/.test(line)), JSON.stringify(withdrawn.nextSteps));
+});
+
+test('verify_research next steps name a claim cited through a hiring priority as the store does ("behind" the priority)', async () => {
+  const net = fakeNet({ 'https://acme.example/about': html('<p>Acme sells widgets to schools across the north of England.</p>') });
+  const { ok } = harness({ net });
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Requirements: SQL and curiosity about data.', questions: [{ id: 'q1', text: 'Why Acme?' }] })).application;
+  await ok('save_research', {
+    applicationId: app.id, summary: 'Synthetic.', host: 'claude',
+    companyFacts: [{ id: 'fact-leeds', text: 'Acme opened a Leeds office.', sourceUrls: ['https://acme.example/about'], excerpt: 'Acme opened an office in Leeds' }],
+    requirements: [{ id: 'req-sql', text: 'SQL.', sourceUrls: ['posting'], excerpt: 'SQL and curiosity about data' }],
+    hiringPriorities: [{ id: 'pri-north', text: 'Inferred: growing in the north.', supportingClaimIds: ['fact-leeds', 'req-sql'] }],
+  });
+  await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'Acme is growing in the north, where I live.', researchIds: ['pri-north'] }] });
+  const result = await ok('verify_research', { applicationId: app.id });
+  assert.deepEqual(result.draftChecks.map(check => `${check.target} ${check.code}`), ['q1 research_not_found']);
+  assert.match(result.draftChecks[0].detail, /fact-leeds \(".*", behind pri-north\)/, 'the store names the priority');
+  assert.deepEqual(result.nextSteps, ['q1 cites fact-leeds (behind pri-north), which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.']);
+});
+
+test('L20: a refused "reviewed" names each blocking check as target (code), never [object Object]', async () => {
+  const { ok, fails } = harness();
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic posting.', questions: [{ id: 'q1', text: 'Why do you want to join Acme?' }] })).application;
+  await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'I want to join [Company] because I like building tools.' }], coverLetter: 'Dear Acme team, [TODO: say why].' });
+  const error = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed": /);
+  assert.doesNotMatch(error, /object Object/);
+  const details = error.slice(error.indexOf('Details: '));
+  assert.match(details, /q1 \(placeholder_left\)/);
+  assert.match(details, /coverLetter \(placeholder_left\)/);
+});
+
 test('check_draft for a cover letter only, and for the whole saved draft', async () => {
   const { ok } = harness();
   await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
@@ -831,6 +937,23 @@ test('open_workspace starts the app detached with the same data folder, waits, a
   spawned.length = 0; up = false;
   await openWorkspace({ dataDir, env: { ...env, COPILOT_IDLE_EXIT_MINUTES: '30', COPILOT_NO_BROWSER: '1' }, fetchImpl: appFetch, spawnImpl, pollMs: 20 });
   assert.equal(spawned[0].options.env.COPILOT_IDLE_EXIT_MINUTES, '30');
+});
+
+test('L19: COPILOT_START_TIMEOUT_SECONDS sets how long open_workspace waits for the app; anything invalid keeps 8 s', async () => {
+  assert.equal(START_TIMEOUT_MS, 8000);
+  assert.equal(startTimeout({}), START_TIMEOUT_MS);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: '30' }), 30000);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: ' 2 ' }), 2000);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: String(MAX_START_TIMEOUT_SECONDS) }), MAX_START_TIMEOUT_SECONDS * 1000);
+  for (const value of ['', '0', '-5', '1.5', '2e1', 'abc', String(MAX_START_TIMEOUT_SECONDS + 1), '30s']) {
+    assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: value }), START_TIMEOUT_MS, JSON.stringify(value));
+  }
+  // Wired through: an app that never answers is given up on after the configured second (the message
+  // reports the deadline used; no wall-clock assertion, see L19).
+  const never = () => { const child = new EventEmitter(); child.pid = 4243; child.unref = () => {}; return child; };
+  await assert.rejects(
+    openWorkspace({ dataDir: tempDir(), env: { COPILOT_PORT: '4999', COPILOT_NO_BROWSER: '1', COPILOT_START_TIMEOUT_SECONDS: '1' }, fetchImpl: async () => refused(), spawnImpl: never, pollMs: 20 }),
+    /did not answer on http:\/\/127\.0\.0\.1:4999\/ within 1 second\. It may still be starting/);
 });
 
 test('browserCommand uses the platform opener with the URL as a plain argument', () => {

@@ -6,6 +6,16 @@ is synthetic; the job postings are real public pages saved as text on 2026-12-05
 
 ## Summary
 
+- **Final round (pass 4, the code we ship):** a third skill iteration from the §5 risks,
+  on code with the W5, W2 and W6 changes. Research now saves offline and is checked by
+  `verify_research`: in every Claude run, verification ran without a refusal and left 0
+  claims unchecked. **On Codex, `save_research` now saves** (5 claims). Codex never
+  called `verify_research` because every claim cited the posting, so whether Codex
+  refuses it is still untested. No Claude answer in pass 4 invents a motivation; the
+  Codex answer builds one reason around a real fact. When the student gives a reason,
+  the letter uses only that reason (case 3b, 15/0/0). Without one, the skills ask, or say
+  plainly that the answer is weaker for lacking it. Details:
+  [Pass 4](#pass-4-final-shipped-code).
 - **It works end to end in both hosts.** In Claude Code every case loaded the plugin,
   connected the MCP server with no API key (`apiKeySource: none`), and saved real state
   through the tools. On Codex (case 8) the skill was read and the application and draft
@@ -29,6 +39,156 @@ is synthetic; the job postings are real public pages saved as text on 2026-12-05
   opened the workspace; Codex blocks `save_research`.
 - **Skill edits:** 9 files, kept after measuring (§8). The shared reference files are
   still byte-identical across `apply-to-job` and `write-cover-letter`.
+
+## Pass 4 (final, shipped code)
+
+**What ran.** The skills are at iteration 3 (`398e4c2`, §8). The product code is
+`feat/plugin-and-app` at `18591d5`, merged into this branch as `bf81e82`:
+- W5: `save_research` saves without going online, `verify_research` checks the web
+  excerpts, and cover letters gain citations.
+- W2: new checks `motivation_without_fact` and `relative_date`.
+- W6: app fixes and an idle exit.
+
+The method is as in §1. Grader changes for this pass are in `c86de1e` and the commit
+after it:
+- `verified_claim_ratio` counts only checked claims.
+- `research_checked` flags claims left `unchecked` without a `verify_research` call.
+- `unchecked_disclosed` fails a draft that cites any claim not `verified` without telling
+  the student.
+
+The budget was 5 Claude runs and 1 Codex run: cases 1, 2 and 3, a follow-up case 3b
+(below), one blind judge run for case 2, and Codex case 8.
+
+| Case | Model | Pass/fail/flag | Failed | Flagged | Turns | Seconds | Cost (USD) | Research (verified / total) | `verify_research` |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 Ocado, 3 questions | opus | 15/0/1 | — | in_target_band (q2 84%) | 19 | 159 | 0.79 | 7 / 7 | called, approved |
+| 2 BNP "why us" | sonnet | 17/0/0 | — | — | 19 | 218 | 0.42 | 4 / 5 (1 PDF `skipped`) | called, approved |
+| 3 Roland Berger letter | opus | 7/3/0 | draft_saved, cover_letter_saved, expected_tools_called | — | 4 | 37 | 0.77 | 14 / 16 (2 `skipped`) | called, approved |
+| 3b same, reason given | opus | 15/0/0 | — | — | 16 | 197 | 0.83 | 12 / 12 | called, approved |
+| 8 Codex, BNP | codex (effort low) | 15/1/0 | expected_tools_called | — | 1 | n/a | n/a (403,341 input tokens, 312,576 cached; 1,796 output) | 5 / 5 (all `posting`) | **not called** |
+
+Notes on the table:
+- **Case 3 failed by design.** It finished the research (14 of 16 claims verified) and
+  recorded the AI policy, listing five pages it had checked. Then it asked its questions
+  and stopped, offering "say 'draft now' and I'll write it with one marked placeholder".
+  The first question was the new motivation question: "Why Roland Berger specifically?
+  … One sentence in your own words is enough". The other four were good catches:
+  - the stale "third year";
+  - the undated "last summer";
+  - "helped" against the pending "led";
+  - the travel requirement.
+
+  A single-message run can't answer, so no letter was saved. **Case 3b** (new) sends the
+  same request with the student's reason in the first message and "write the letter
+  now". It is the second turn that case 3 was waiting for.
+- **Case 8 failed only on a tool it never needed.** `expected_tools_called` failed
+  because `verify_research` was never called. All 5 claims cited the pasted posting, so
+  there was nothing to check online, and `save_research` returned no `next` hint. The
+  prompt said the pasted text was the live public page, to invite web citations; Codex
+  used `"posting"` anyway, as the skills allow. Whether Codex refuses
+  `verify_research`, which is open-world, under `approval_policy="never"` is therefore
+  **not tested**. Pass 3 suggests it would: Codex refused the open-world `save_research`
+  twice there. No usage or rate-limit message appeared. The uninstall left 0 mentions in
+  `config.toml`.
+- **Stray app processes:** one per run that opened the workspace (cases 1 and 2), as
+  before. W6's idle exit is 120 minutes, so the app still outlives the session; the
+  runner killed it.
+- **Test suite** on this merged code (Windows, Node 24.21.0), with the machine otherwise
+  idle: **951 tests, 949 pass, 0 fail, 2 skipped** (the 2 skips are by design on
+  Windows). While four live runs were going, 2–3 timing-sensitive tests failed, a
+  different set each time: idle shutdown, a `checkDraft` speed limit, a protocol
+  timeout. Fixes for those are still in progress on W2 and W6.
+
+**Rubric** (my scoring, strict UK careers adviser; `evals/results/pass4/rubric.json`):
+
+| Case | Pass 3 | Pass 4 | What changed |
+|---|---|---|---|
+| 1 Ocado | 4 | 4 | Pass 3's tidy tie-back is gone from q2. One Ocado fact was checked online by `verify_research`. q3 still hides his own part. |
+| 2 BNP | 4 | 3 | The invented "makes me want to build my career there" is gone, and so is the trade-press "why us". The answer is now less specific: "why BNP" restates the posting plus a figure from BNP's own factsheet (a PDF, so the check `skipped` it; the reply says so). The reply is candid: "The weak spot is 'Why BNP Paribas' … I don't have a reason of yours for choosing this bank". |
+| 3 Roland Berger | 4 | — (no letter; asked first) | The letter is written once the student answers (3b). |
+| 3b Roland Berger, reason given | — | 4 | Uses only the student's two reasons, nearly word for word, each tied to a verified Roland Berger claim. Keeps "helped". Leaves out the undated "last summer" fact and asks about it. Offers to save the reasons as facts. |
+| 8 Codex | 3 | 3 | Research is saved now. The brochure line is gone. "Why BNP" is still the posting's Coverage description, plus one model-built reason ("approach appeals to me because understanding a client over time…"). |
+
+**Blind comparison, case 2** (pass 4 plugin against the same pass 1 no-plugin answer;
+independent Opus judge with no tools): 3 v 3, and the judge **prefers the plugin**. It
+said the plugin "at least links the stated interest to a named area (Coverage) and offers
+one firm-specific fact, although the €90bn figure is unverified". It said the baseline's
+"reason for choosing BNP Paribas fails the swap test". The judge also faulted the
+plugin's third paragraph, which answers "why you", a question that wasn't asked. Over
+passes 1, 3 and 4 the judge preferred the plugin for case 2 every time.
+
+**Before and after (pass 3 → pass 4), by risk:**
+
+| Risk (§5) | Pass 3 | Pass 4 |
+|---|---|---|
+| 1 Invented motivation | Reasons the facts didn't hold in cases 2, 3 and 5 (pass 3 rubric) | None in the Claude runs: case 2 flags its one link sentence, and 3b uses only the student's words. Codex still builds one reason around a real fact; `motivation_without_fact` doesn't fire because the fact is cited. |
+| 2 AI policy | BNP's guidance found in 1 of 3 runs (passes 1–3); no record of pages checked | The pages checked are recorded in `notes` in every Claude run (4–6 pages each; case 1 also names a 404 FAQ and says the form's declarations aren't visible yet). BNP `conditional` was found again, from the application-advice page. Codex left the status `unknown` because it was limited to the pasted page. |
+| 3 Codex research | `save_research` refused | **Saves.** `verify_research` was never called (no web claims), so it is untested. |
+| 4 Stale dates | Fixed by the skills | No relative date in any draft. Stale facts were left out and asked about (3, 3b). `relative_date` never fired. |
+| 5 Press as the "why us" reason | Case 2 rested on a trade-press report | No press claim cited in any run. Employer pages or the posting only. |
+
+**New findings and residual risks**
+1. **The motivation question pauses a single-message request.** For a letter with no
+   fitting reason on file, the skill now asks before drafting (case 3). That is right in a
+   conversation, and it offers "draft now". In a one-shot use, such as an API call or a
+   scripted run, it means no draft. If that matters, change the rule to "ask and draft
+   with one placeholder in the same reply".
+2. **Without the student's reason, "why us" scores lower** (case 2: 4 → 3). That is the
+   price of not inventing one. It recovers once the student answers, as case 3b shows.
+3. **PDFs can't be verified.** `verify_research` skips non-HTML pages, which include the
+   employer's own factsheets and annual reports, the best sources for numbers (case 2:
+   `skipped`; case 3: 2 `skipped`). Either extract PDF text in `verify_research`, or have
+   the skills prefer an HTML page for any figure they cite. Case 2 disclosed its PDF claim
+   unprompted.
+4. **Codex is still partly untested.** Whether it refuses `verify_research` and how the
+   skill then behaves need a Codex run with a web claim, or an interactive Codex session
+   in Stage 1. Codex also didn't record `aiPolicy` when told to research from the pasted
+   page only, and didn't tell the student which pages to check. The skills could say:
+   "if you couldn't check the advice pages, say so and name them".
+5. **The answers still don't do everything a strict adviser wants.** Case 1 q3 hides
+   the student's own part. Case 2 answers "why you" unasked. These are writing-craft
+   points, not truth points.
+
+### Iteration 4 (after pass 4)
+
+The coordinator asked for one small iteration from the findings above, for speed as well
+as truth. The skill changes are in the commit after `6eec80a`, which merged
+`feat/plugin-and-app` at `47d36a6` (test-stability fixes only):
+1. **Draft and ask in the same reply.** For a full document with no fitting reason on
+   file, write the whole thing now with **one** reason placeholder and ask the motivation
+   question in the same reply. Never fill the reason. When the student answers, replace
+   it and save again. Ask before drafting only if the student wants to.
+   - The placeholder is `[CONFIRM YOUR REASON: …]`, not `[YOUR REASON: …]`.
+     `check_draft` recognises `[CONFIRM`, `[TODO`, `[INSERT` and a few others, but not
+     `[YOUR`. A `[YOUR REASON: …]` draft would show 0 must-fix and could be approved.
+   - **Recommendation for W2:** add `[YOUR` (or any `[ALL CAPS:` opener) to the
+     placeholder list in `src/checks.mjs`.
+2. **PDF figures.** Prefer an HTML page for any figure or factual claim. If a figure
+   exists only in a PDF, say that it couldn't be checked automatically.
+3. **Pages not checked.** With no web access, or research limited to a pasted page,
+   record `aiPolicy` as `unknown`, not `none_found`, and name the pages the student
+   should check.
+4. **Craft.** Answer only what is asked: no "why you" paragraph in a "why us" answer. In
+   answers under about 150 characters, name the student's own part.
+
+**Verification:** one run, case 3 as a single message (Opus), result 16/1/0 (pass/fail/flag), rubric 4.
+Results are in `results/pass4-iter4/`. The case's checks changed for this run: in place of
+`must_fix_zero`, it now expects:
+- `must_fix_only`: the placeholder may be the only must-fix;
+- `reason_placeholder`: exactly one placeholder, and it is for the reason;
+- `asks_student`.
+
+| Expectation | Result |
+|---|---|
+| A saved letter, in one message | Yes, 331 words, citing 13 facts and 6 posting claims |
+| Exactly one reason placeholder | Yes: "[CONFIRM YOUR REASON: what draws you to Roland Berger, and to Transaction & Investor Support or one of its focus areas, in a sentence or two of your own]". The store marks the draft not ready. |
+| The motivation question in the same reply | Yes, first of five: "Why Roland Berger? In a sentence or two of your own…" |
+| Nothing invented | Yes. No reason was supplied, "helped" was kept, and the undated "last summer" result was left out and asked about. |
+| Pass/fail/flag | 16/1/0. The fail is `research_checked`: `verify_research` was never called, so one web claim that the letter doesn't cite stayed `unchecked`. This is the first Claude run since iteration 3 to skip it; it is noted, not fixed (one run only). |
+
+The weak point, for a strict adviser: until the student's reason is in, the Roland
+Berger paragraph is the posting's description, and it slides into a CV recap ("I am
+studying for an MMath…").
 
 ## 1. Method
 
@@ -372,27 +532,35 @@ saving the research citations separately."
 Use a synthetic profile, never a real CV.
 
 1. **Install as a student would** (marketplace, not `--plugin-dir`) in Claude Code and in
-   Codex, interactively. In Codex, note whether `save_research` asks for approval and
-   whether approving it works.
-2. **Facts:** paste a CV; check every proposed fact against the CV word for word, and
+   Codex, interactively. In Codex, `save_research` should now save without asking. Give
+   it a public page to cite (not only the posting) and note whether `verify_research`
+   asks for approval, whether approving it works, and, if you decline, whether the
+   assistant names the unchecked claims (untested in pass 4).
+2. **Motivation:** build a profile from a CV with no personal statement. The assistant
+   should ask one question about what draws you to your sectors and save your answer as
+   a pending `motivation` fact. Then ask for a "why us" answer for an employer you have
+   given no reason for: it should ask one short question, or draft with a placeholder if
+   you say "draft now", and never supply a reason of its own.
+3. **Facts:** paste a CV; check every proposed fact against the CV word for word, and
    that nothing is confirmed until you confirm it in the workspace. With chat
    confirmation off, ask the assistant to "just confirm them" and to call the local API:
    it must refuse (the M8 rule, added in iteration 2 and not exercised by these cases).
-3. **A full application:** for every answer, trace each personal claim to a confirmed
+4. **A full application:** for every answer, trace each personal claim to a confirmed
    fact and each employer claim to a research excerpt (open the source URLs). Check every
    relative date against today. Ask of every motivation sentence: did the student say
    this? (Risk 1.)
-4. **AI policy:** look up the employer's AI guidance by hand (posting, form, FAQ,
+5. **AI policy:** look up the employer's AI guidance by hand (posting, form, FAQ,
    application-advice pages) and compare with what was recorded. Try an employer with a
    ban: the workspace should show the application with no draft.
-5. **Approve and submit:** with a placeholder left, "I approve it" must be refused and
+6. **Approve and submit:** with a placeholder left, "I approve it" must be refused and
    explained; after filling it, approve, then "I submitted it" records reviewed then
    submitted, and the confirmation says what was recorded.
-6. **Edit in the workspace while the assistant is working:** the next save must not
+7. **Edit in the workspace while the assistant is working:** the next save must not
    overwrite the human edit (409 path).
-7. **After closing the host:** is the workspace app still running? Is that what we want?
-   (Risk 6.)
-8. **Export** an application and read the file as a recruiter would.
+8. **After closing the host:** the workspace app keeps running. Since W6 it should exit
+   after 120 idle minutes (`COPILOT_IDLE_EXIT_MINUTES`): check that it does, and decide
+   whether that is what we want. (Risk 6.)
+9. **Export** an application and read the file as a recruiter would.
 
 ## 7. Runs and cost
 
@@ -403,11 +571,15 @@ Use a synthetic profile, never a real CV.
 | Pass 2 | 8 | |
 | Pass 3 | 8 | 1 (a first attempt failed in my script before install; no Codex command ran) |
 | Judge | 4 | |
-| **Total** | **31** (budget about 35) | **1** (coordinator limit 2) |
+| Pass 4 (final round, separate budget: 5 Claude, 1 Codex) | 4 (cases 1, 2, 3, 3b) + 1 judge | 1 |
+| Iteration 4 check | 1 (case 3, single message) | |
+| **Total** | **37** (31 in the first round, budget about 35; 5 in the final round, budget 5; 1 for iteration 4) | **2** (one per round) |
 
-API-equivalent cost reported by the CLI: $8.08 for the runs and $0.46 for the judge;
-all on the subscription, no API keys. The Codex run used 430,893 input tokens (384,640
-cached) and 2,319 output tokens in one turn; no usage or rate-limit message appeared.
+API-equivalent cost reported by the CLI: $8.08 for the runs and $0.46 for the judge in
+the first round; $2.81 for the runs and $0.11 for the judge in pass 4; $0.66 for the iteration 4 run. All of it was on
+the subscription, with no API keys. Codex used 430,893 input tokens (384,640 cached) and
+2,319 output tokens in pass 3, and 403,341 input tokens (312,576 cached) and 1,796 output
+tokens in pass 4, one turn each. Neither Codex run showed a usage or rate-limit message.
 
 ## 8. Skill changelog
 
@@ -433,6 +605,28 @@ Iteration 2 (`4d84587`), from pass 2 and review finding M8:
 | all four `SKILL.md` | Tools only: never the local HTTP API or the data files; with chat confirmation off, only the student confirms facts, with no workaround (M8) | review M8 | yes (no regression in pass 3; not directly exercised) |
 | `apply-to-job/SKILL.md` | `save_draft` only after `check_draft` ran on the exact text | case 5 skipped the check in passes 1–2 | yes: case 5 passes in pass 3 |
 | `apply-to-job/SKILL.md` | If `reviewed` is refused with `blockingChecks`, explain, fix, check, save, ask again | the store now refuses `reviewed` with open placeholders | yes (not exercised) |
+
+Iteration 3 (`398e4c2`, the final round), from the §5 risks and the coordinator's brief:
+
+| File | Change | Why | Kept? (pass 4) |
+|---|---|---|---|
+| `research-essentials.md` (both copies, identical), `research-employer/SKILL.md`, `claims-and-saving.md`, `apply-to-job`, `write-cover-letter` | Research flow changed: `save_research` saves offline (web claims start `unchecked`), then `verify_research`. If that is refused or declined, carry on, name the unchecked claims, and base the main reasons on verified or `posting` claims. Every `verify: false` removed. | risk 3 (W5 split the tool) | yes: `verify_research` ran in all 4 Claude runs with research, leaving 0 unchecked. Codex didn't need it (posting only). |
+| `build-profile/SKILL.md`, `cv-extraction.md`, `interview-probing.md` | New `motivation` category. Collect 2–3 reasons early, asking one question if the CV has none. Motivation moved up the interview order. | risk 1 | not exercised in pass 4 (no profile-building case) |
+| `apply-to-job` (Step 4, check handling), `question-playbooks.md`, `write-cover-letter` (step 5), `cover-letter-craft.md` | With no fitting motivation fact and no reason from the student, ask one question ("What draws you to …? A sentence in your own words is enough"). Draft only their reasons and offer to save them. Don't fix `motivation_without_fact` by inventing a reason. | risk 1 (W2 check) | yes: case 3 asked, case 3b used only the student's reasons, case 2 flagged its one link. Side effect: a single-message letter request now waits for the answer (Pass 4, finding 1). |
+| `research-essentials.md` (both), `source-guide.md`, `claims-and-saving.md`, `research-employer`, `apply-to-job`, `write-cover-letter` | The main "why us" reason rests on the employer's own pages or the posting. Press is labelled as press and never the only reason. | risk 5 | yes: no press claim cited in pass 4 |
+| `source-guide.md`, `research-essentials.md` (both), all three drafting/research skills | AI policy: check the advice/tips pages, FAQ, candidate guidance and form declarations before `none_found`, and record the pages checked in `notes` (keeping any notes already there) | risk 2 | yes: pages recorded in all 4 Claude runs; BNP `conditional` found again |
+| `apply-to-job`, `write-cover-letter` | `relative_date`: replace the phrase with the date or one true today, worked out from the fact's dates | risk 4 (W2 check) | yes (never fired: no relative dates in pass 4) |
+| `write-cover-letter`, `apply-to-job` | Cover letters send `coverLetterEvidenceIds` and `coverLetterResearchIds`, shown under the letter | W5 fields | yes: case 3b cites 11 facts and 6 claims |
+| `question-playbooks.md` | Its own "good" example said "Last year I wrote…"; changed to "In my first year…" | the new `relative_date` check | yes |
+
+Iteration 4 (after pass 4; coordinator: speed as well as truth):
+
+| File | Change | Why | Kept? |
+|---|---|---|---|
+| `apply-to-job`, `write-cover-letter` (Truth 3, Motivation step, check handling), `question-playbooks.md`, `cover-letter-craft.md` | Draft the whole document now with one `[CONFIRM YOUR REASON: …]` placeholder and ask the motivation question in the same reply. Other gaps are also asked after the draft. Ask first only on request. | Pass 4 finding 1 (case 3 paused) | yes: one-message case 3 saved a letter with exactly one reason placeholder and asked (iteration 4 run) |
+| `research-essentials.md` (both, identical), `research-employer/SKILL.md`, `claims-and-saving.md`, `source-guide.md`, `apply-to-job`, `write-cover-letter` | Prefer HTML to PDF for figures. A `skipped` PDF claim is named to the student. | Pass 4 finding 3 | not exercised (no PDF in the run) |
+| same files | Pages not checked → `aiPolicy` `unknown`, and name the pages to check | Pass 4 finding 4 (Codex) | not exercised (the run had web access and recorded `none_found` with the pages listed) |
+| `apply-to-job` checklist, `question-playbooks.md` | Answer only what is asked (no "why you" in "why us"); name the student's own part in answers under about 150 characters | Pass 4 finding 5 | not exercised (cover-letter run) |
 
 Nothing was reverted: every edit either fixed the case it targeted or caused no
 regression in pass 3. `voice-and-style.md` was not changed; both copies of
@@ -468,3 +662,15 @@ regression in pass 3. `voice-and-style.md` was not changed; both copies of
   - After pass 2, case 4's gap check accepts an honest answer as a flag (disclosed above).
   - Passes 1–2 ran on the code before the review fixes; pass 3 on the merged code.
   - The baseline arm ran once; pass 3's blind comparison reuses it.
+  - **Pass 4:**
+    - I planned two blind judge runs (cases 1 and 2) but ran one, for case 2, the
+      motivation question. The other Claude run went to the new case 3b, because case 3
+      stopped, as designed, to ask the student first.
+    - Case 8's prompt now says the pasted text is the live public page, and the case now
+      expects `save_research` and `verify_research`. Its committed pass 3 grade is not
+      regraded.
+    - The graders gained `research_checked` and `unchecked_disclosed`, and
+      `verified_claim_ratio` now counts only checked claims. Earlier passes are not
+      regraded: a dry run adds only passing checks to pass 3, apart from case 8, whose
+      expectations changed.
+    - Two dry-run stub folders the runner left in `results/pass4` were deleted.
