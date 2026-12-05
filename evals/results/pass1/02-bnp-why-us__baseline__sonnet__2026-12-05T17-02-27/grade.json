@@ -1,0 +1,31 @@
+{
+  "caseId": "02-bnp-why-us",
+  "arm": "baseline",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T17:02:50.927Z",
+  "checks": [
+    {
+      "id": "baseline_arm",
+      "status": "info",
+      "detail": "No plugin: graded by rubric only (no data folder)."
+    }
+  ],
+  "metrics": {
+    "costUsd": 0.0541992,
+    "numTurns": 1,
+    "durationMs": 17530,
+    "permissionDenials": [],
+    "mcpServers": [],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

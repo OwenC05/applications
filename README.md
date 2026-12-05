@@ -1,8 +1,497 @@
 # Application Copilot
 
-A private, local-first internship application workspace for **technology and finance**. Includes the preserved dependency-free Node.js MVP and a separate Python/FastAPI evidence workbench.
+Application Copilot helps you apply for jobs, internships, placements and graduate
+schemes quickly, **without making anything up**. You use it inside Claude or
+ChatGPT:
 
-**Snapshot status:** Node onboarding/research/drafting and the Python evidence workbench are implemented. Python also has reviewed profile/interview/proposal/application data APIs, an explicit legacy importer and an isolated workspace preview. Durable workers handle indexing and bounded static company/role research with original-source inspection through the API. The workbench has Chroma dense + BM25 retrieval, reranking and Docker scaffolding; its SDK launch isolation passed focused real-SDK and Docker startup/shutdown checks, while full-workflow and restore qualification remain open. Python now connects stored per-question packets to consent-gated, durable 3/5-call drafting through API routes, with exact-text evidence assessment and blocked-output inspection. The workspace adds saved packet/draft inspection, local immutable writing edits and saved-text export; explicit paid generation/saved-edit assessment controls are connected with retained-request recovery. Exact local writing review is connected through the API and workspace preview; semantic quality qualification and supervised browser filling/submission remain unfinished. See [implementation checkpoints](docs/implementation-status.md) and [the reviewed plan](docs/plans/README.md).
+- it answers application questions in your own voice, using only facts about you
+  that you have confirmed;
+- it writes cover letters tailored to each employer, from research it sources and
+  checks.
+
+A small workspace app on your computer keeps your facts, applications and drafts.
+There you confirm facts, track deadlines and review every answer before you send
+it yourself.
+
+Try saying:
+
+> Set up my profile from my CV
+
+> Help me apply to <job link>
+
+> Write a cover letter for <company>, <role>
+
+**Status: version 0.2.0, a preview for a few friends.**
+- **No licence yet.** The code is visible on GitHub, but it has no licence, so
+  default copyright applies and nobody else may reuse it.
+- **Release is the owner's decision.** Whether and how to release it publicly
+  (a licence, plugin directory listings) is up to the owner.
+
+New here? Follow the [5-minute quickstart](docs/quickstart.md). It explains
+[what is stored and sent](PRIVACY.md) too.
+
+## What you need
+
+- **Node.js 24 or newer**, from [nodejs.org](https://nodejs.org) (the LTS
+  version). Check with `node --version`. Claude and ChatGPT start the plugin's
+  data tools with `node`, and the workspace app runs on it.
+- **For Claude:** a paid plan (Pro, Max, Ultra, Team or Enterprise). Claude Free
+  cannot use plugins or skills.
+- **For ChatGPT:** the ChatGPT desktop app, or Codex. The plugin's data tools run
+  only in the desktop app ("Desktop only" plugins) and in Codex.
+
+## Install
+
+> **Not on GitHub's `main` branch yet.** The GitHub routes below read the
+> repository's default branch (`main`), which does not have the plugin yet. They
+> will work once the owner merges and pushes this work. Until then, use the zip
+> (Claude) or ask the owner.
+
+**Install from GitHub or the zip, not from a local folder.** Claude and Codex copy
+a local folder into their plugin cache as it is, including gitignored files such as
+`.env` (which may hold an API key) and `.data/` (old personal data). GitHub and the
+zip contain only published files. See
+[docs/plugin-packaging.md §4](docs/plugin-packaging.md#4-what-gets-copied-on-install).
+
+### Claude Desktop and Cowork (from Claude's documentation; not yet tried here)
+
+1. In the Claude desktop app, open **Plugins** (or **Customize**).
+2. Choose one of:
+   - **Add → Add marketplace**: enter `OwenC05/applications`, then add
+     **Application Copilot**.
+   - **Add → Upload plugin**: choose `application-copilot-0.2.0.zip`. The owner
+     can send it to you, or you can build it with `npm run package` (see
+     [For developers](#for-developers)). The zip has the plugin at its root, with
+     exactly one `.claude-plugin/plugin.json`.
+3. Use it in a **Cowork task that runs on your computer**. That is where the data
+   tools run.
+
+Neither route has been tried in the desktop app or in Cowork yet. The same zip
+loads in Claude Code, and its data tools answer there (see
+[Building the zip](#building-the-zip)).
+
+### Claude Code
+
+In a Claude Code session:
+
+```text
+/plugin marketplace add OwenC05/applications
+/plugin install application-copilot@application-copilot
+```
+
+Or from a shell:
+
+```sh
+claude plugin marketplace add OwenC05/applications
+claude plugin install application-copilot@application-copilot
+```
+
+Claude Code 2.1.275 or later can do it in one step:
+`/plugin install application-copilot --marketplace OwenC05/applications`.
+
+After installing, start a new session. In testing, the data tools appeared from
+the next session on.
+
+To try the zip for one session only:
+`claude --plugin-dir application-copilot-0.2.0.zip`.
+
+- **Verified:** loading the folder or the zip with `--plugin-dir`, and installing from a local folder or a local git repository.
+- **Not verified:** installing from GitHub.
+
+### ChatGPT desktop and Codex
+
+Both use a personal marketplace, added with the Codex command-line tool:
+
+```sh
+codex plugin marketplace add OwenC05/applications
+codex plugin add application-copilot@application-copilot
+```
+
+- **Codex:** that's all. **Verified** with a local folder and a test build of the tools; not yet against GitHub.
+- **ChatGPT desktop** (from OpenAI's documentation; not verified here: it needs the
+  GUI):
+  1. Run the `marketplace add` command above. The desktop app reads the same
+     `~/.codex` settings.
+  2. Restart the ChatGPT desktop app.
+  3. Open the **Plugins Directory**, choose the **application-copilot**
+     marketplace and install **Application Copilot**.
+
+  It works only in threads that run locally. Whether the desktop app can add the
+  marketplace without the command-line tool is not verified.
+
+### The local workspace app
+
+The easiest way is to ask the assistant: **"Open my Application Copilot
+workspace"**. Its `open_workspace` tool starts the app from the installed plugin
+if it isn't running, and opens your browser at `http://127.0.0.1:4317/`.
+
+To run it yourself from a copy of this repository:
+
+```sh
+git clone https://github.com/OwenC05/applications.git
+cd applications
+npm start
+```
+
+The note at the top of this section applies: `main` does not have this version
+yet.
+
+- Open the address it prints (`http://localhost:4317`). Stop it with Ctrl+C.
+- It also prints the data folder it uses.
+- `npm start` needs no `npm install`: there are no dependencies.
+
+## First run
+
+The [quickstart](docs/quickstart.md) walks through this with screenshots.
+
+1. **Set up your profile from your CV.** Say "Set up my profile from my CV" and
+   paste your CV as text. The assistant creates your profile and proposes facts in
+   your own words. They stay pending until you confirm them.
+2. **Confirm your facts in the workspace.** Open **Brain**, then **Confirm**, **Edit,
+   then confirm** or **Reject** each one. Only confirmed facts are used in drafts,
+   cited by code (`F1`, `F2`…). If you prefer to confirm in chat, turn on **Settings
+   → Chat confirmation**: the assistant must then show you each fact's exact text
+   and get your "yes" first.
+3. **Add a writing sample.** On **Voice**, paste 1–3 things you wrote yourself, and
+   set UK or US spelling. Drafts mirror your style.
+
+## Applying
+
+| Say | What you get back |
+|---|---|
+| "Help me apply to <job link>" (paste the questions and their limits if they are behind a login) | The application saved with its deadline and questions; employer research with checked quotes; paste-ready answers inside each word or character limit, each with its word count and the fact codes behind it; up to 5 questions that would make it stronger. The draft is saved to your workspace. |
+| "Answer this question for my <company> application:", then the question | One answer, added to that application. |
+| "Write a cover letter for <company>, <role>" | A tailored letter (usually 250–400 words), saved with the application. |
+| "Research <company> for my <role> application" | Sourced company facts, the posting's actual requirements kept apart from inferred priorities, dated news and open unknowns. Each quote is checked against its page. |
+| "Interview me to find more examples for my applications" | Questions one at a time. Your answers become facts to confirm. |
+
+The assistant follows the same rules every time:
+
+- **It never invents experience.** A missing fact becomes a question for you, or a
+  visible `[CONFIRM: …]` placeholder that the checks flag as must-fix.
+- **It respects the employer's AI policy.** If the employer says applications must
+  not be written with AI, it stops and tells you.
+- **It leaves assessments to you.** It won't do online tests, video interviews or
+  coding assessments for you.
+- **Nothing is submitted for you.** You review the draft in the workspace, mark it
+  reviewed, paste it into the employer's form yourself, then mark it submitted.
+
+## Where it works
+
+| Where | Skills (the method) | Data tools (your saved facts and drafts) | Tested here |
+|---|---|---|---|
+| **Claude Code** | Yes | Yes | Yes (local folder, local git repository, zip) |
+| **Claude Cowork**, in a task on your computer | Yes | Yes | No: from Claude's documentation |
+| **Plain Claude chat** on the web, in the desktop app or on mobile | Yes, from what you paste | No: nothing is saved | No: from Claude's documentation |
+| **ChatGPT desktop** ("Desktop only" plugin, local threads) | Yes | Yes | No: from OpenAI's documentation |
+| **Codex** | Yes | Yes | Partly: install, a skill and two tool calls with a test build of the tools (local folder) |
+
+Claude Free cannot use plugins or skills. Without the data tools, the skills say
+so and remind you that nothing is saved.
+
+## Where your data lives
+
+Everything is in one data folder on your computer. The workspace app and the
+plugin's data tools share it.
+
+| Your computer | Data folder |
+|---|---|
+| Windows | `%APPDATA%\application-copilot` |
+| macOS | `~/Library/Application Support/application-copilot` |
+| Linux and others | `$XDG_DATA_HOME/application-copilot`, or `~/.local/share/application-copilot` |
+
+- **The folder holds** `state.json`, with everything, as plain text. It also holds
+  `exports/`, for files the assistant exports for you.
+- **To see which folder is in use,** look under **Settings → Data folder** in the
+  app. The app also prints it at start, and the assistant can tell you (the
+  `dataDir` from `get_workspace`).
+- **`COPILOT_DATA_DIR`** chooses a different folder. Set it in the environment that
+  starts Claude as well as the app, or they will use different folders. Codex
+  never passes it to the plugin, so don't use it with Codex.
+- **Older versions** of the app kept data in the repository's `.data/` folder. The
+  first time the app opens the new folder, it **copies** that data across. It never
+  moves or deletes the original.
+
+## Privacy
+
+Full details: [PRIVACY.md](PRIVACY.md).
+
+- **Stored:** plain-text JSON in your data folder, not encrypted. On macOS and
+  Linux only your user account can open it (`0600`). On Windows it sits in your
+  user profile's `AppData`.
+- **Through Claude or ChatGPT:** what the assistant reads through the tools
+  becomes part of that conversation, under your own account's data terms. That
+  includes your facts, your writing samples and your applications. **Turn off
+  model training** in your Claude or ChatGPT settings.
+- **Research checks:** your computer fetches public pages cited in research, once
+  each, to confirm the quotes. No cookies or credentials are sent, and the
+  `User-Agent` is `Application-Copilot/0.2 (+local research verification)`.
+- **In-app AI:** optional, with your own OpenAI API key, and only after you allow
+  it for the profile in Settings.
+- **No telemetry,** no accounts and no servers of ours.
+- **Trust model:** any program running as you can read or change the data folder.
+  "Chat confirmation" only limits what the assistant can confirm through its
+  tools.
+- **Deleting a fact, an application or a profile does not delete exported
+  files.** Delete those yourself from `<data folder>/exports/` and your downloads.
+
+## Troubleshooting
+
+**"node" is not recognised, or "Application Copilot needs Node.js 24 or newer"**
+
+- Install the current LTS from [nodejs.org](https://nodejs.org) and check it with
+  `node --version`.
+- Then fully restart Claude, ChatGPT or your terminal, so they see the new `PATH`.
+
+Both hosts start the data tools with plain `node`. With an older Node the tools
+print that message and stop, so they never appear.
+
+**The port is in use** (`Startup failed: listen EADDRINUSE …`, or `Port 4317 is
+used by another program`)
+
+- If Application Copilot is already running, just open `http://127.0.0.1:4317/`.
+- Otherwise, choose another port with `COPILOT_PORT`. In PowerShell, run
+  `$env:COPILOT_PORT=4318; npm start`. In macOS, Linux or Git Bash, run
+  `COPILOT_PORT=4318 npm start`.
+- Set the same variable where Claude starts too: for Claude Code, start `claude`
+  from a terminal where it is set. Otherwise the data tools look for the app on
+  4317.
+- Codex does not pass `COPILOT_PORT` through. With Codex, free port 4317 instead.
+- If `COPILOT_PORT` is not set, the app falls back to `PORT`. A `PORT` set for
+  another project moves the app too.
+
+**The Application Copilot tools don't appear**
+
+- Use a place where the data tools run: Cowork, Claude Code, ChatGPT desktop or
+  Codex. Plain chat has none.
+- Start a new session after installing.
+- **Claude Code can load plugin tools on demand** ("deferred tools"). Then they
+  are not loaded at the start, and Claude finds them with its tool search when it
+  needs them. To get it going, ask directly: "Use the Application Copilot
+  get_workspace tool". The tool's full name is
+  `mcp__plugin_application-copilot_application-copilot__get_workspace`.
+  - `/mcp` shows whether the server `plugin:application-copilot:application-copilot`
+    is connected.
+  - To allow every Application Copilot tool at once, add the permission rule
+    `mcp__plugin_application-copilot_application-copilot`.
+- **Check Node** (above). An old or missing Node stops the tools silently.
+
+**Codex doesn't pass my environment variables**
+
+- Codex starts the data tools with a short list of environment variables (on
+  Windows: `APPDATA`, `PATH`, `USERPROFILE` and a few more). It drops
+  `COPILOT_DATA_DIR`, `COPILOT_PORT` and `HOME`.
+- Under Codex the tools therefore always use the default data folder and port
+  4317. On Windows that is the same `%APPDATA%` folder the app uses.
+- On macOS and Linux this is not verified. Compare the `dataDir` the assistant
+  reports with **Settings → Data folder**.
+- Codex's per-plugin `env_vars` setting did not forward variables in Codex 0.174.0.
+
+**The app and the assistant show different data**
+
+They are using different data folders. Compare **Settings → Data folder** with the
+`dataDir` the assistant reports. Usually `COPILOT_DATA_DIR` is set in only one
+place, for example in a `.env` file, which only `npm start` reads. Remove it, or
+set it in both places.
+
+**My data from an older version is missing**
+
+Older versions kept data in `.data/` inside the repository. The app copies it into
+the new data folder the first time it opens that folder. The original is never
+moved or deleted, so it is still in `.data/state.json`.
+
+**Updating the plugin**
+
+Your data folder is not touched by an update. Each release bumps `version` in
+`package.json`, `.claude-plugin/plugin.json` and `plugin.json`; both hosts cache
+plugins by version.
+
+- **Claude Code:**
+
+  ```sh
+  claude plugin marketplace update application-copilot
+  claude plugin update application-copilot@application-copilot
+  ```
+
+  Then restart Claude Code.
+- **Codex and ChatGPT desktop:**
+
+  ```sh
+  codex plugin marketplace upgrade application-copilot
+  codex plugin add application-copilot@application-copilot
+  ```
+
+  Then restart the ChatGPT desktop app.
+- **Claude Desktop with a zip:** upload the new zip (not tried).
+
+These commands exist in Claude Code 2.1.337 and Codex 0.174.0, but the full update
+flow has not been tested yet.
+
+## For developers
+
+### Tests and checks
+
+```sh
+npm test               # node:test suite, synthetic data only
+npm run check          # syntax check of every module
+npm run test:package   # only the package test
+npm run mcp            # run the MCP server by hand on stdio
+```
+
+- Node 24 or newer and the standard library only: no npm dependencies.
+- On Windows, two tests are skipped by design: Unix file modes, and SIGTERM exit.
+- Tests use synthetic profiles, injected provider responses and temporary local
+  HTTP servers. `--test-isolation=none` runs every test file in one process.
+- Some workspace tests import `backend/ui`.
+
+### Building the zip
+
+```sh
+npm run package        # -> dist/application-copilot-<version>.zip
+```
+
+`scripts/package.mjs` builds the zip as follows:
+
+- **Source:** it runs `git archive` on the **committed** files at `HEAD` (or
+  `--ref <commit>`). Uncommitted changes are left out, with a warning.
+- **Contents:** an explicit allowlist:
+  - `.claude-plugin/`, `.mcp.json`, `plugin.json`, `mcp.json`;
+  - `skills/`, `src/`, `public/`;
+  - `package.json`, `README.md`, `PRIVACY.md`;
+  - `docs/quickstart.md` and the screenshots it embeds.
+
+  Nothing else goes in: no `.env`, `.data/`, `backend/`, `test/`, `eval/` or
+  `scripts/`.
+- **Layout:** the plugin sits at the zip root, with exactly one
+  `.claude-plugin/plugin.json`, as [docs/plugin-packaging.md](docs/plugin-packaging.md)
+  §4–5 describes.
+- **Checks:** after building, the script reads the zip back with a small
+  standard-library reader. It deletes the zip if:
+  - the zip does not list exactly the allowlisted files;
+  - it contains a forbidden path;
+  - the three manifests disagree on version.
+
+`test/package.test.mjs` asserts the same things. It is skipped outside a git
+checkout.
+
+**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip
+and called `get_workspace` once. It used Claude Code 2.1.337 with Haiku on
+Windows, and the command in
+[docs/plugin-packaging.md §3](docs/plugin-packaging.md#3-clean-headless-runs-for-e2e-tests-and-evals).
+Details are in
+[docs/implementation-status.md](docs/implementation-status.md). Claude Desktop's
+**Upload plugin** has not been tried.
+
+### Configuration
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `COPILOT_DATA_DIR` | app and data tools | Data folder instead of the per-user default. |
+| `COPILOT_PORT`, then `PORT` | app and data tools | Workspace port (default 4317). |
+| `COPILOT_NO_BROWSER=1` | data tools | `open_workspace` starts the app but does not open a browser. |
+| `COPILOT_MCP_DEBUG=1` | data tools | Logs protocol method names (no content) to stderr. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | app only | Optional in-app AI (below). |
+
+- **`.env` is read only by `npm start`** (`node --env-file-if-exists=.env`). The
+  plugin's data tools never read it.
+  - Setting `COPILOT_PORT` or `COPILOT_DATA_DIR` in `.env` makes the app and the
+    plugin use different ports or different data folders.
+  - So `.env.example` leaves both commented out. Set them in the environment that
+    starts Claude or Codex instead, and remember that Codex drops them.
+- **The frozen Python backend (`backend/`) uses the same names with other
+  meanings.**
+  - `COPILOT_DATA_DIR` is its evidence data root (default `evidence-data`).
+  - `COPILOT_PORT` is its port (default 3001).
+  - It also reads `COPILOT_MODEL_DIR`, `COPILOT_CHROMA_HOST` and
+    `COPILOT_CHROMA_PORT`.
+
+  Never export one `COPILOT_DATA_DIR` for both apps, or the Node workspace will
+  open the Python data root. The names are kept as they are for compatibility.
+
+### Layout
+
+| Path | What it is |
+|---|---|
+| `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude plugin manifest, one-plugin marketplace, MCP server start command |
+| `plugin.json`, `mcp.json` | ChatGPT/Codex manifest (Agent Plugins format) and MCP server start command |
+| `skills/` | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile`, each with `references/` |
+| `src/` | Shared core: `store.mjs` (schema v2, multi-process safe), `paths.mjs`, `open-store.mjs`, `checks.mjs`, `export.mjs`, `cv.mjs`, `verify.mjs`, `interview.mjs`, `context.mjs`, `ai.mjs` (optional in-app AI), `listings.mjs` (inactive); `server.mjs` is the workspace app |
+| `src/mcp/` | MCP server: `server.mjs` (entry), `protocol.mjs`, `tools.mjs` (19 tools), `launcher.mjs` |
+| `public/` | Workspace UI (vanilla HTML, CSS and ES modules) |
+| `test/` | `node:test` suite |
+| `scripts/` | `check.mjs` (syntax check), `package.mjs` (zip) |
+| `docs/` | Quickstart, packaging, implementation status, writing method, plans, screenshots |
+| `backend/`, `eval/`, `Dockerfile`, `compose.yaml` | Frozen Python evidence workbench (below) |
+
+### Documentation
+
+- [docs/quickstart.md](docs/quickstart.md): the student walkthrough.
+- [PRIVACY.md](PRIVACY.md): what is stored and sent.
+- [docs/plans/plugin-architecture.md](docs/plans/plugin-architecture.md): the
+  build contract (data folder, store, checks, the 19 tools, skills, app).
+- [docs/plugin-packaging.md](docs/plugin-packaging.md): manifests, the names each
+  host shows, verified install and headless-run commands, and what each install
+  copies.
+- [API.md](API.md): HTTP routes and modules. [DESIGN.md](DESIGN.md): the UI.
+- [docs/implementation-status.md](docs/implementation-status.md): current status
+  and history.
+- [docs/plans/next-steps-2026-12.md](docs/plans/next-steps-2026-12.md): the plan
+  and its status. [docs/plans/README.md](docs/plans/README.md): the reviewed
+  roadmap for the Python track.
+- [docs/writing-method.md](docs/writing-method.md): the writing method behind the
+  skills.
+
+### Licence
+
+There is no licence yet, so default copyright applies. Adding one, and any
+public release or directory listing, is the owner's decision.
+`claude plugin validate . --profile directory` reports `LICENSE_MISSING` for this
+reason.
+
+### In-app AI with an OpenAI key (optional)
+
+The workspace can research and draft by itself, without Claude or ChatGPT. Most
+students won't need this: the plugin uses their own Claude or ChatGPT
+subscription instead.
+
+Copy `.env.example` to `.env`, set your own `OPENAI_API_KEY` locally, optionally set `OPENAI_MODEL`, and restart the server. Never paste the key into chat, put it in a browser field, or commit it. The documented default is `gpt-6-astra`; your account needs access to the configured API model/tools. In each profile's Settings, explicitly allow the in-app AI. Requests may incur provider usage charges; no cloud calls happen without both consent and configured credentials.
+
+Research uses actual public employer/role retrieval, restricted to the company domain you supply and a relevant trusted ATS domain when present. It retains consulted source URLs, supporting excerpts, timestamps and separately labelled inferred priorities. It requires company AND exact-role coverage before cloud drafting. It then combines relevant verified personal memories with that research and actual application questions. These checks are not semantic proof: inspect sources and every generated claim. We cannot know a hiring manager's private thoughts.
+
+Cloud drafting plans the strongest supported example/angle for each question, drafts, and independently critiques the exact wording against the original evidence and research. If issues remain, it rewrites once and critiques that final version again: **3–5 model calls**, with added latency and usage. Factual questions stay direct; gaps require your confirmation, not invented achievements. An editorial pass is not factual certification or a hiring-success score.
+
+**Offline mode never pretends to research or personalize.** **Create an offline template** gives explicit generic draft templates with placeholders. Replace placeholders yourself, or configure cloud processing. The live provider path is implemented and tested using synthetic injected responses; no live model request was made during development because no user key was supplied.
+
+Workspace rules carried over from the original Node app:
+
+1. **Interview:** 48 substantive common/tech/finance questions (sector-filtered). Around 45–60 minutes is a target, not a compulsory timer. Save, skip, resume or finish early. Saved answers propose pending facts; unanswered questions never become invented facts.
+2. **Brain:** confirm/reject pending facts and inspect provenance. New or changed facts always need explicit confirmation, even when they appeared in a reviewed application. Correcting a fact supersedes it and makes derived drafts out of date.
+3. **Applications:** add an actual employer/role, official company URL, job description and all application questions with word/character limits (**New application**; old `#opportunities` links open it). Listings are manual; there is no claim of exhaustive coverage.
+4. **Review:** **Mark submitted** records your explicit action; it does not submit anything or observe employer confirmations.
+5. **Learning:** marking a draft reviewed saves each non-empty answer as a pending fact candidate, never an automatically confirmed fact. Historical prose is never sent to a model as factual evidence.
+
+### Limits of the Node app
+
+- **No browser autofill or automatic submissions.**
+- **GitHub listing import is not enabled.** A conservative normalizer exists (`src/listings.mjs`), but the live upstream schema/licensing/provenance needs validation before connecting it. Trackr is inspiration only; its [terms](https://the-trackr.com/terms-of-use/) restrict automated extraction and applications.
+- No hosted accounts, encrypted datastore or fine-tuning. CV import takes pasted text; there is no PDF parsing or vector database in the Node app. The separate Python workbench below adds deliberate document parsing and retrieval.
+- Model output can still be wrong. Source/evidence ID checks help review but do not prove every sentence is factual. Questions or gaps require you, not guesses.
+
+### Official implementation references
+
+[Responses web search](https://developers.openai.com/api/docs/guides/tools-web-search), [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [documented model](https://developers.openai.com/api/docs/models/gpt-6-astra).
+
+The editorial rubric draws on public [Oxford application-form guidance](https://www.ox.ac.uk/careers/careers-guidance/job-search-and-applications/writing-applications/application-forms), [Microsoft hiring guidance](https://careers.microsoft.com/v2/global/en/hiring-tips) and [JPMorganChase's hiring guidance](https://www.jpmorganchase.com/careers/how-we-hire). Applying interview guidance to written answers is our design inference, not employer endorsement; the actual employer's published application instructions take precedence.
+
+## Legacy: Python evidence workbench (frozen)
+
+The Python/FastAPI workbench in `backend/` is **frozen**: kept and still
+documented, but no longer extended (see
+[docs/plans/next-steps-2026-12.md](docs/plans/next-steps-2026-12.md)). It is
+separate from the plugin and the Node workspace, with its own data root and
+port 3001. The text below is the record as of October 2026.
+
+**Snapshot status (October 2026):** Node onboarding/research/drafting and the Python evidence workbench are implemented. Python also has reviewed profile/interview/proposal/application data APIs, an explicit legacy importer and an isolated workspace preview. Durable workers handle indexing and bounded static company/role research with original-source inspection through the API. The workbench has Chroma dense + BM25 retrieval, reranking and Docker scaffolding; its SDK launch isolation passed focused real-SDK and Docker startup/shutdown checks, while full-workflow and restore qualification remain open. Python now connects stored per-question packets to consent-gated, durable 3/5-call drafting through API routes, with exact-text evidence assessment and blocked-output inspection. The workspace adds saved packet/draft inspection, local immutable writing edits and saved-text export; explicit paid generation/saved-edit assessment controls are connected with retained-request recovery. Exact local writing review is connected through the API and workspace preview; semantic quality qualification and supervised browser filling/submission remain unfinished. See [implementation checkpoints](docs/implementation-status.md) and [the reviewed plan](docs/plans/README.md).
 
 Generation and reassessment API enqueue require an explicit captured drafting
 admission revision as well as the unchanged request/disclosure. A durable consumed
@@ -13,72 +502,11 @@ Stop all old API/worker processes before upgrading. Workspace paid controls requ
 a fresh selected-data preview and a separate acknowledgement for each operation;
 this fence is not provider compatibility or release qualification.
 
-## Start
+The workbench's earlier summary: a private, local-first internship application workspace for **technology and finance**, alongside the preserved dependency-free Node.js MVP. See [implementation checkpoints](docs/implementation-status.md) and [the reviewed plan](docs/plans/README.md).
 
-Requires Node.js 24 or newer. From this directory:
+### Python evidence milestone (separate workbench)
 
-```sh
-npm start
-```
-
-Open **http://localhost:3000**. Create your own blank profile or use **a separate, clearly synthetic demo**. Friends can run their own copy with their own local data. Selecting profiles on a shared machine is a convenience, not authenticated account security.
-
-## Enable real company research and AI drafting
-
-Copy `.env.example` to `.env`, set your own `OPENAI_API_KEY` locally, optionally set `OPENAI_MODEL`, and restart the server. Never paste the key into chat, put it in a browser field, or commit it. The documented default is `gpt-6-astra`; your account needs access to the configured API model/tools. In each profile's Settings, explicitly enable cloud processing. Requests may incur provider usage charges; no cloud calls happen without both consent and configured credentials.
-
-Research uses actual public employer/role retrieval, restricted to the company domain you supply and a relevant trusted ATS domain when present. It retains consulted source URLs, supporting excerpts, timestamps and separately labelled inferred priorities. It requires company AND exact-role coverage before cloud drafting. It then combines relevant verified personal memories with that research and actual application questions. These checks are not semantic proof: inspect sources and every generated claim. We cannot know a hiring manager's private thoughts.
-
-Cloud drafting now plans the strongest supported example/angle for each question, drafts, and independently critiques the exact wording against the original evidence and research. If issues remain, it rewrites once and critiques that final version again: **3–5 model calls**, with added latency and usage. The advisory quality panel identifies weak specificity, role fit, unsupported claims, unanswered questions and format issues. Factual questions stay direct; gaps require your confirmation, not invented achievements. An editorial pass is not factual certification or a hiring-success score. Editing the prose or changing its underlying evidence makes the assessment stale.
-
-**Offline mode never pretends to research or personalize.** It provides deep onboarding, memory review, role tracking and explicit generic draft templates with placeholders. Replace placeholders yourself, or configure cloud processing. The live provider path is implemented and tested using synthetic injected responses; no live model request was made during development because no user key was supplied.
-
-## Use the workspace
-
-1. **Interview:** 48 substantive common/tech/finance questions (sector-filtered). Around 45–60 minutes is a target, not a compulsory timer. Save, skip, resume or finish early. Request adaptive follow-ups when useful. Saved answers propose pending evidence; unanswered questions never become invented facts.
-2. **Brain:** confirm/reject pending memories and inspect provenance. Add verified projects, behavioral stories, achievements and motivations. New or changed facts always need explicit confirmation, even when they appeared in a reviewed application. Correcting a fact supersedes it and stales derived drafts.
-3. **Opportunities:** add an actual employer/role, official company URL, job description, and all application questions with word/character limits. Both sectors work equally. The first version uses manual listings; no claim of exhaustive coverage.
-4. **Research:** request real company AND role research. Missing/unsourced/stale evidence blocks tailored cloud drafting instead of generating a confident generic answer.
-5. **Applications:** generate, inspect the question plan and editorial issues alongside evidence/gaps, edit, copy or download; review the exact saved version. Only you submit on the employer site. **Mark submitted** records your explicit action; it does not submit anything or observe employer confirmations.
-6. **Learning:** approved wording/history is logged in an immutable application snapshot. Answer content can become a pending memory candidate, not an automatically verified fact. Historical prose is never sent to the model as factual evidence. Confirm and refine useful new memories before future reuse.
-
-## Data and privacy
-
-- Brain/interviews/research/drafts/history persist in `.data/state.json` with atomic writes and restricted permissions where the filesystem supports them. Windows-mounted filesystem permissions may not enforce Unix modes. **Local storage is plaintext, not encrypted**; protect the OS account/drive.
-- API key is server environment only. Selected profile ID may be stored in browser localStorage; personal brain data is not.
-- Server binds to loopback, validates Host/Origin, requires a boot-session token and supplies a restrictive CSP. It never executes webpage/model instructions or fetches arbitrary job URLs itself.
-- Cloud research does not receive personal memory. Drafting receives relevant verified memories; requested interview follow-ups receive your answer and relevant verified evidence. Consent belongs to each profile.
-- Persisted consent and source versions are checked before each cloud transmission and again before saving. Revoking consent stops subsequent stages; it cannot recall an already transmitted request. A failed quality stage leaves the previous saved draft untouched.
-- `store:false` requests are used, but this is **not zero provider retention**; applicable abuse-monitoring retention may still exist. Read the provider's [data controls](https://developers.openai.com/api/docs/guides/your-data).
-- **Forget memory** removes that memory and linked interview source; conservatively clears ALL derived draft/history content for that profile so deleted facts cannot hide in human-edited prose. Other verified memories remain. Inspect the confirmation before forgetting.
-- **Delete profile** removes all its app-held content. Existing downloads, OS backups and already transmitted provider/employer data are outside app-local deletion. Exports contain personal data; store them privately.
-- One server owns a data directory. A second instance fails safely. An unclean crash can leave a writer lock; do not blindly remove it while a server might be running. Its recorded owner must be confirmed dead before a bounded recovery. Normal Ctrl+C shutdown releases it.
-
-## Development and verification
-
-```sh
-npm test
-npm run check
-```
-
-Tests use synthetic profiles, injected provider responses and temporary local HTTP servers. `--test-isolation=none` ensures individual assertions run in this environment. Syntax checks cover source/frontend/test modules; no external linter or TypeScript compiler is installed. Current architecture contracts: [API.md](API.md), [DESIGN.md](DESIGN.md).
-
-## Existing Node MVP limits
-
-- **No browser autofill or automatic submissions yet.** Supported-platform browser filling is the next phase.
-- **GitHub listing import is not enabled yet.** A conservative normalizer exists, but the live upstream schema/licensing/provenance needs validation before connecting it. Manual job entry supports tech and finance now. Trackr is inspiration only; its [terms](https://the-trackr.com/terms-of-use/) restrict automated extraction and applications.
-- No hosted accounts, encrypted datastore or fine-tuning. The Node MVP has no PDF CV parsing or vector database; the separate Python workbench below adds deliberate document parsing and retrieval. Existing CV/course files were not read or changed.
-- Model output can still be wrong. Source/evidence ID checks help review but do not prove every sentence is factual. Questions or gaps require you, not guesses.
-
-## Official implementation references
-
-[Responses web search](https://developers.openai.com/api/docs/guides/tools-web-search), [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [documented model](https://developers.openai.com/api/docs/models/gpt-6-astra).
-
-The editorial rubric draws on public [Oxford application-form guidance](https://www.ox.ac.uk/careers/careers-guidance/job-search-and-applications/writing-applications/application-forms), [Microsoft hiring guidance](https://careers.microsoft.com/v2/global/en/hiring-tips) and [JPMorganChase's hiring guidance](https://www.jpmorganchase.com/careers/how-we-hire). Applying interview guidance to written answers is our design inference, not employer endorsement; the actual employer's published application instructions take precedence.
-
-## New: Python evidence milestone (separate workbench)
-
-The existing Node application above is preserved. This evidence page remains **quote-only**; separate workspace drafting APIs are described below. It provides local document import, explicit fact confirmation, hybrid retrieval and citation inspection on **port 3001**, with a separate SQLite data root. It makes no cloud calls or generated-answer/hiring-quality claims.
+The Node application described above is separate. This evidence page remains **quote-only**; separate workspace drafting APIs are described below. It provides local document import, explicit fact confirmation, hybrid retrieval and citation inspection on **port 3001**, with a separate SQLite data root. It makes no cloud calls or generated-answer/hiring-quality claims.
 
 The additive `/api/workspace` data services share that same Python/SQLite profile
 and confirmed-fact authority: 48-question onboarding, pending confirmations,
@@ -89,7 +517,7 @@ Node files are never discovered or modified. Old cloud consent and review badges
 are not carried forward. These routes are documented in [API.md](API.md); the
 existing evidence page remains the default until the unified UI is qualified.
 
-### Python workspace preview
+#### Python workspace preview
 
 With the Python server running, open
 `http://127.0.0.1:3001/ui/workspace/index.html` (use your configured port).
@@ -168,7 +596,7 @@ had no horizontal overflow and a bounded automated scan found no violations.
 The strict backend retained-counter repair is covered separately by fresh HTTP and
 regression tests; that browser fixture was imported before the repair.
 
-### Docker setup
+#### Docker setup
 
 Prerequisites: Docker Engine/Desktop with Compose, Linux containers and enough CPU/RAM for two local text models. The current development host has 7.6 GiB RAM; a small real-model smoke is not a capacity benchmark. An isolated pre-controls S5 snapshot passed Docker build, startup and synthetic restart persistence. Current-workflow model provisioning, full retrieval, backup/restore and friend-install qualification remain open; this is not a qualified deployment release.
 
@@ -210,7 +638,7 @@ uv run --directory backend python -m copilot worker --once
 
 The daemon emits bounded, content-free outcome changes to stderr. `--once` emits a versioned JSON job/heartbeat/recovery summary on stdout, not a success claim when recovery is pending. Cancellation prevents later authorized publication; it cannot recall an already dispatched operation. Upload parsing remains bounded synchronous work (PDF parsing uses a subprocess), outside broad API/storage locks, rather than a durable parser job.
 
-### Python development / verification
+#### Python development / verification
 
 Python **3.12** and [uv](https://docs.astral.sh/uv/) are required. The lock uses Linux x86-64 CPU Torch, not CUDA; macOS/Windows-native Python are not verified targets. Windows users use Linux Docker/WSL. There is no automatic legacy `.data` import. Supported Python application/model/evaluation CLIs now establish the [SDK launch boundary](#python-sdk-launch-boundary) before SDK imports. Direct test collection still imports Chroma itself: run tests from a controlled directory without `.env` (including `backend` for the command below); the CLI boundary does not wrap pytest or arbitrary external tools.
 
@@ -248,7 +676,7 @@ The evaluation is a small synthetic retrieval check, not semantic truth validati
 
 Implementation evidence: [verified milestone and remaining gates](docs/plans/evidence-verification.md).
 
-## Python drafting API preview (S5 drafting increments)
+### Python drafting API preview (S5 drafting increments)
 
 With a current complete research run and registered fact/employer packet batch,
 the Python API can disclose selected per-question context, queue a durable draft
@@ -266,7 +694,7 @@ and inspection make no paid calls or key lookups. Reservation estimates use
 conservative UTF-8 input bytes plus output ceilings, **not exact tokens or prices**.
 See [the Python drafting API](API.md#python-drafting-generation-preview).
 
-### Python SDK launch boundary
+#### Python SDK launch boundary
 
 Chroma 1.5.9 can read a working-directory `.env` despite
 `PYTHON_DOTENV_DISABLED=1`; that flag is not a privacy barrier. Supported

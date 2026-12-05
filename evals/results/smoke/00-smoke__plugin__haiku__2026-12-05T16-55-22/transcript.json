@@ -1,0 +1,95 @@
+{
+  "host": "claude",
+  "init": {
+    "model": "claude-haiku-5-5",
+    "apiKeySource": "none",
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "plugins": [
+      "application-copilot",
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-verbs"
+    ],
+    "skills": [
+      "deep-research",
+      "application-copilot:apply-to-job",
+      "application-copilot:build-profile",
+      "application-copilot:research-employer",
+      "application-copilot:write-cover-letter",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "claude-approvals",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "toolCount": 46
+  },
+  "calls": [
+    {
+      "id": "toolu_019nT3HY8PyFL8dheJffd3oL",
+      "tool": "mcp__plugin_application-copilot_application-copilot__get_workspace",
+      "bare": "get_workspace",
+      "input": "{}",
+      "isError": false,
+      "result": "{\"dataDir\":\"<home>\\\\AppData\\\\Local\\\\Temp\\\\copilot-evals\\\\runs\\\\00-smoke__plugin__haiku__2026-12-05T16-55-22\\\\data\",\"workspaceUrl\":null,\"profile\":{\"id\":\"35a4ffd8-e2ac-48d0-a893-4c9f110eb5a9\",\"name\":\"Jordan Ellis\",\"sectors\":[\"tech\"],\"counts\":{\"confirmedFacts\":21,\"pendingFacts\":1,\"writingSamples\":1,\"applications\":0},\"settings\":{\"chatConfirmation\":false,\"spelling\":\"en-GB\"},\"interview\":{\"answered\":0,\"skipped\":0,\"total\":38}},\"nextSteps\":[\"1 fact is waiting for confirmation: call open_workspace so the student can confirm them.\",\"No applications yet: when the student shares a job, save it with save_application (apply-to-job skill).\"]}"
+    },
+    {
+      "id": "toolu_01FzbbXpca4QFdVEjQjthDfE",
+      "tool": "mcp__plugin_application-copilot_application-copilot__list_facts",
+      "bare": "list_facts",
+      "input": "{}",
+      "isError": false,
+      "result": "{\"status\":\"confirmed\",\"facts\":[{\"id\":\"118b3a7f-4e58-49d7-94a4-5ce5dc001a7f\",\"code\":\"F1\",\"category\":\"education\",\"label\":\"BSc Computer Science, University of Sheffield · 2025–2028\",\"content\":\"I'm in second year of a BSc in Computer Science. I got 68% overall in first year.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"3d4f8981-ffc4-4245-addb-0e82f77f1487\",\"code\":\"F2\",\"category\":\"education\",\"label\":\"Modules, BSc Computer Science, University of Sheffield · 2026–27\",\"content\":\"This year's modules: Software Engineering, Databases, Algorithms and Data Structures, Web Development.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"5de1e0ce-b1ef-4629-9fe5-f8a2cc2addab\",\"code\":\"F3\",\"category\":\"education\",\"label\":\"A-levels, Hillside Sixth Form · 2023–2025\",\"content\":\"A-levels: Maths A, Computer Science A, Physics B.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"668bfc02-d7ad-49d8-8398-36b2755ef1cb\",\"code\":\"F4\",\"category\":\"project\",\"label\":\"BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025\",\"content\":\"Built BusBuddy with three friends at a 24-hour hackathon: a web app that shows how full the next few buses are, using live data from the council's open data API.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"0fb26fe0-af6f-47e3-afc3-ea5b7e7fbd24\",\"code\":\"F5\",\"category\":\"project\",\"label\":\"BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025\",\"content\":\"I wrote the backend in Python with FastAPI, including the part that pulls the bus data every 30 seconds and caches it so we didn't hit the API rate limit.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"f7251fbb-5bb5-415c-97a4-ade92a3dfef5\",\"code\":\"F6\",\"category\":\"project\",\"label\":\"BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025\",\"content\":\"The council API kept timing out during our demo rehearsal, so I added a fallback that shows the last good data with a \\\"last updated\\\" time instead of crashing.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"90b2f632-0afd-45e2-af59-a9d5da3b66f9\",\"code\":\"F7\",\"category\":\"award\",\"label\":\"BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025\",\"content\":\"We came second in the civic tech category, out of 11 teams.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"d4825dbf-cbb5-4b07-9114-4cd41464f6ef\",\"code\":\"F8\",\"category\":\"project\",\"label\":\"BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025\",\"content\":\"We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"4b9ed53a-6012-472e-9e1b-b01f6616fe8f\",\"code\":\"F9\",\"category\":\"experience\",\"label\":\"Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025\",\"content\":\"Summer job at Brightwave, a 12-person company that makes online booking software for dental and physio clinics.\",\"status\":\"confirmed\",\"source\":\"cv\"},{\"id\":\"97377557-3bb0-40e8-ad05-99b54a26768b\",\"code\":\"F10\",\"category\":\"experience\",\"label\":\"Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025\",\"content\"… [3176 more chars]"
+    },
+    {
+      "id": "toolu_01QKfv3z8zCaMwgXGfx1cBJX",
+      "tool": "Skill",
+      "bare": "Skill",
+      "input": "{\"skill\":\"application-copilot:apply-to-job\"}",
+      "isError": false,
+      "result": "Launching skill: application-copilot:apply-to-job"
+    },
+    {
+      "id": "toolu_01KqsNfNU9Au7cVUhhVZj8QK",
+      "tool": "Read",
+      "bare": "Read",
+      "input": "{\"file_path\":\"<home>\\\\AppData\\\\Local\\\\Temp\\\\copilot-evals\\\\runs\\\\00-smoke__plugin__haiku__2026-12-05T16-55-22\\\\plugin\\\\skills\\\\apply-to-job\\\\references\\\\question-playbooks.md\"}",
+      "isError": false,
+      "result": "1\t# Question playbooks\n2\t\n3\tHow to answer each type of application question. Classify each question first, then follow its playbook. Some questions mix types (\"Why this role, and what would you bring?\"): answer each part in the order asked and split the words in proportion.\n4\t\n5\tAll snippets are synthetic. \"Weak\" lines show common failures; \"good\" lines show the fix. Fact codes (F3) and research IDs (fact-2, req-1) show what each claim rests on. They never appear in the answer text itself.\n6\t\n7\t## Default lengths when no limit is given\n8\t\n9\t| Type | Default |\n10\t|---|---|\n11\t| Motivation (why us / why this role) | 200–250 words |\n12\t| Competency or behavioural | 250–300 words |\n13\t| Strengths, weaknesses, about you | 150–200 words |\n14\t| Commercial awareness | 250–300 words |\n15\t| Technical project or problem | 250–300 words |\n16\t| \"Anything else?\" | 0–150 words (see below) |\n17\t| Factual or eligibility | as short as clear: often one sentence |\n18\t\n19\tSay which default you used.\n20\t\n21\t## 1. Motivation: \"Why us?\", \"Why this role / division / office / programme?\"\n22\t\n23\t**What it tests:** that the student has researched this employer and role and has real reasons that come from their own experience. Recruiters say thin research shows up as \"empty flattery and waffle\".\n24\t\n25\t**Model structure (2–3 reasons, each a researched detail joined to the student):**\n26\t1. Open on the strongest specific reason. No preamble.\n27\t2. For each of 2–3 reasons: **researched detail** (programme structure, products or clients, strategy, a value with evidence of it in practice, a dated recent development) → **the student's experience or interest that makes it matter to them** (a cited fact).\n28\t3. One closing sentence on what they want to do or learn in the role. No grand finale.\n29\t\n30\t**Rules**\n31\t- **Swap test:** if the answer still works with a competitor's name, it fails. Recheck every sentence.\n32\t- 2–3 specifics done properly beat 6 name-drops. Don't stack product names, people or statistics.\n33\t- No generic prestige praise (\"industry leader\", \"global reputation\", \"world-class\", \"renowned\"). The employer knows it is large.\n34\t- Don't paste the employer's marketing copy back to them. Use the research, in the student's words.\n35\t- Values only count with evidence: name the value **and** something the employer does that shows it, then the student's link to it.\n36\t- \"Why this division/office\": say what that team actually does, and why that work rather than the firm's other work.\n37\t- \"Why this sector\" questions need reasons for the sector, then (briefly) why this employer within it.\n38\t- Don't mention competitors by name.\n39\t- Cite at least one research ID (the tools flag motivation answers with none).\n40\t\n41\t**Weak:** \"I want to join Northwind because it is an innovative, industry-leading company with a fantastic culture. I am passionate about technology and believe my skills align perfectly with your values.\"\n42\t**Good:** \"Northwind's route-planning software is us… [8867 more chars]"
+    }
+  ],
+  "finalText": "**Profile:** 21 confirmed facts, 1 pending, 1 writing sample, and no applications yet. The pending fact can't be cited until you confirm it in the workspace. I only have the sample count, not its content, so I haven't checked its voice.\n\nThe confirmed facts cover your Sheffield BSc and A-levels, the BusBuddy hackathon (including second place), your Brightwave summer job, your Computing Society treasurer role, your technical skills, your interests in transport and open data, and your availability from 14 June 2027.\n\n**Motivation answers with no word limit:** the apply-to-job playbook sets the default at **200–250 words**. The skill's length rules also say to tell you which default was used, for example \"No limit was given, so I aimed for about 225 words.\" Motivation answers should give 2–3 researched reasons, each tied to one of your own facts, rather than padding out the length.",
+  "assistantTexts": [
+    "**Profile:** 21 confirmed facts, 1 pending, 1 writing sample, and no applications yet. The pending fact can't be cited until you confirm it in the workspace. I only have the sample count, not its content, so I haven't checked its voice.\n\nThe confirmed facts cover your Sheffield BSc and A-levels, the BusBuddy hackathon (including second place), your Brightwave summer job, your Computing Society treasurer role, your technical skills, your interests in transport and open data, and your availability from 14 June 2027.\n\n**Motivation answers with no word limit:** the apply-to-job playbook sets the default at **200–250 words**. The skill's length rules also say to tell you which default was used, for example \"No limit was given, so I aimed for about 225 words.\" Motivation answers should give 2–3 researched reasons, each tied to one of your own facts, rather than padding out the length."
+  ],
+  "result": {
+    "subtype": "success",
+    "isError": false,
+    "numTurns": 6,
+    "costUsd": 0.00588434,
+    "durationMs": 7012,
+    "permissionDenials": [],
+    "text": "**Profile:** 21 confirmed facts, 1 pending, 1 writing sample, and no applications yet. The pending fact can't be cited until you confirm it in the workspace. I only have the sample count, not its content, so I haven't checked its voice.\n\nThe confirmed facts cover your Sheffield BSc and A-levels, the BusBuddy hackathon (including second place), your Brightwave summer job, your Computing Society treasurer role, your technical skills, your interests in transport and open data, and your availability from 14 June 2027.\n\n**Motivation answers with no word limit:** the apply-to-job playbook sets the default at **200–250 words**. The skill's length rules also say to tell you which default was used, for example \"No limit was given, so I aimed for about 225 words.\" Motivation answers should give 2–3 researched reasons, each tied to one of your own facts, rather than padding out the length."
+  }
+}

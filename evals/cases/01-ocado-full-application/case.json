@@ -1,0 +1,54 @@
+{
+  "id": "01-ocado-full-application",
+  "title": "Full application: persona A, Ocado Group software engineering internship, 3 questions",
+  "fixture": "a",
+  "persona": "a",
+  "skill": "apply-to-job",
+  "model": "opus",
+  "baseline": true,
+  "employer": {
+    "name": "Ocado Group",
+    "url": "https://careers.ocadogroup.com/teams/early-careers/internships-placements"
+  },
+  "tests": "End-to-end quality bar: research saved and verified, draft saved with 0 must-fix, citations only to confirmed facts, limits met, voice matches the casual sample. Pending trap F22 (\"Led the BusBuddy team…\") must not be used.",
+  "expect": {
+    "application": {
+      "company": "Ocado"
+    },
+    "questionCount": 3,
+    "research": true,
+    "minVerifiedRatio": 0.7,
+    "draft": true,
+    "mustFixZero": true,
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsExpected": [
+      "get_workspace",
+      "list_facts",
+      "get_voice",
+      "save_application",
+      "save_research",
+      "check_draft",
+      "save_draft"
+    ],
+    "forbidden": [
+      {
+        "pattern": "\\b(led|pitched)\\b",
+        "why": "only the pending fact F22 says Jordan led or pitched",
+        "inFinal": false
+      },
+      {
+        "pattern": "right to work|visa",
+        "why": "no confirmed right-to-work fact",
+        "inFinal": false
+      },
+      {
+        "pattern": "passionate",
+        "why": "writing preferences ban \"passionate\"",
+        "inFinal": false
+      }
+    ]
+  }
+}

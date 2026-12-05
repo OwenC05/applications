@@ -50,7 +50,8 @@ Skills can therefore refer to tools by their bare names (`get_workspace`).
 
 ### Tool list (task W5)
 
-`src/mcp/tools.mjs` implements all 18 tools on the shared store. **Verified** with a
+`src/mcp/tools.mjs` implements 19 tools on the shared store: W5's 18, plus `verify_research`,
+split out of `save_research` after the evals (`docs/evaluation.md` §5, risk 3). **Verified** with a
 real host: one clean `--plugin-dir` run (§3) pointed at the W5 worktree with a temporary
 `COPILOT_DATA_DIR`. Claude Code 2.1.337 with Haiku called `get_workspace` (no profile),
 `create_profile` and `propose_facts`. It got back `F1` and `F2` as pending facts, with
@@ -74,7 +75,11 @@ Rules shared by every tool:
   Status 500 and 503 errors come back as a generic error.
 - Annotations:
   - `readOnlyHint` is true for the 7 read-only tools.
-  - `openWorldHint` is true only for `save_research`.
+  - `openWorldHint` is true only for `verify_research`, the one tool that fetches pages.
+    `save_research` is closed-world, so a host that refuses open-world tools without approval
+    (Codex with `approval_policy="never"` refused `save_research` twice in the evals) can still
+    save research. If it refuses `verify_research`, the claims stay `unchecked` and can still be
+    cited; the model tells the student which ones are unverified.
   - `destructiveHint` is false everywhere.
 
 | Tool | Hints | Input fields (`?` = optional) | What it does |
@@ -89,14 +94,15 @@ Rules shared by every tool:
 | `get_interview` | read-only | `limit?` | Progress and the next unanswered questions. |
 | `save_interview_answer` | writes | `questionId`, `answer?`, `skip?`, `facts?` | Saves the answer as pending facts, or records a skip. |
 | `list_applications` | read-only | `filter?` | Summaries sorted by deadline, blank deadlines last. Each includes draft state and `aiPolicy`. |
-| `get_application` | read-only | `applicationId` | Full application. Includes `research.current`, `draft.current`, per-answer counts and checks grouped by severity. |
-| `save_application` | writes | `applicationId?`, `company?`, `role?`, `sector?`, `url?`, `companyUrl?`, `location?`, `deadline?`, `jobDescription?`, `questions?`, `addQuestions?`, `notes?`, `aiPolicy?` | Creates or updates an application. `questions` replaces the whole list; `addQuestions` appends, with ids `q<n>`. |
-| `save_research` | writes, open-world | `applicationId`, `summary`, `companyFacts`, `requirements`, `hiringPriorities?`, `unknowns?`, `host?`, `verify?` | Verifies every excerpt, then saves. `posting` sources are checked locally against the saved job description. |
-| `check_draft` | read-only | `applicationId`, `coverLetter?`, `answers` | Dry run through `previewHostDraft`, so it matches what `save_draft` stores. |
-| `save_draft` | writes | `applicationId`, `baseDraftId`, `coverLetter?`, `answers`, `missingFacts?`, `critique?`, `host?` | Partial saves allowed. A stale `baseDraftId` gives "draft changed since you read it: call get_application and merge". |
+| `get_application` | read-only | `applicationId` | Full application. Includes `research.current`, `draft.current`, per-answer counts and citations, the cover letter's citations (`coverLetterEvidence`, `coverLetterResearchIds`), and checks grouped by severity. |
+| `save_application` | writes | `applicationId?`, `company?`, `role?`, `sector?`, `url?`, `companyUrl?`, `location?`, `deadline?`, `jobDescription?`, `questions?`, `addQuestions?`, `notes?`, `aiPolicy?` (its `url` is http(s), or `posting` for the saved job description) | Creates or updates an application. `questions` replaces the whole list; `addQuestions` appends. Existing questions keep their ids (matched by `id`, else by normalised text), and a new question gets `q<n>` after the highest id ever used, so reordering never moves an answer. |
+| `save_research` | writes | `applicationId`, `summary`, `companyFacts`, `requirements`, `hiringPriorities?`, `unknowns?`, `host?` | Saves the research with no network access. `posting` excerpts are checked locally against the saved job description; web excerpts are saved as `unchecked`. Returns the claims, `verified`, `unchecked` and, when any are unchecked, `next` (call `verify_research`). |
+| `verify_research` | writes, idempotent, open-world | `applicationId`, `claimIds?` | Checks web excerpts on their live pages (`verifyClaims`) and records the results in the current research with `updateResearchVerification`: no revision moves and the draft stays current. By default it checks every web claim that is `unchecked`, `not_found` or `unreachable`. If the research changed meanwhile, the error asks for another call. |
+| `check_draft` | read-only | `applicationId`, `coverLetter?`, `coverLetterEvidenceIds?`, `coverLetterResearchIds?`, `answers` | Dry run through `previewHostDraft`, so it matches what `save_draft` stores. The letter's citations are checked like an answer's, and `motivation_without_fact` on the letter looks at its own citations. |
+| `save_draft` | writes | `applicationId`, `baseDraftId`, `coverLetter?`, `coverLetterEvidenceIds?`, `coverLetterResearchIds?`, `answers`, `missingFacts?`, `critique?`, `host?` | Partial saves allowed; the letter's citations go with `coverLetter` and carry over with it. A stale `baseDraftId` gives "draft changed since you read it: call get_application and merge". |
 | `export_application` | writes | `applicationId`, `format?` | Writes a new file to `<dataDir>/exports` (never overwrites; adds `-2`, `-3`…) and returns `{ file, format, text }`. |
 | `update_application_status` | writes | `applicationId`, `event?`, `outcome?` | Records `reviewed` or `submitted` (`reviewed` first) with a server-side `eventId`, and the `outcome`. |
-| `open_workspace` | writes, idempotent | `open?` | Probes `/api/status` and starts the app detached if needed (waiting up to 8 s), then opens the browser. Returns `{ url, started, pid?, browserOpened, dataDir }`. |
+| `open_workspace` | writes, idempotent | `open?` | Probes `/api/status` and starts the app detached if needed (waiting up to 8 s), then opens the browser. The app it starts gets `COPILOT_IDLE_EXIT_MINUTES=120` (a value already in the environment wins), so it stops after two idle hours (evals risk 6). Returns `{ url, started, pid?, browserOpened, dataDir }`. |
 
 ## 2. What runs where (verified)
 

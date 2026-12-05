@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_DIR_NAME, DEFAULT_PORT, LEGACY_DATA_DIR, exportsDir, migrateLegacyData, resolveDataDir, resolvePort } from '../src/paths.mjs';
 import { openStore } from '../src/open-store.mjs';
+import { BrainStore } from '../src/store.mjs';
 
 const scratch = t => { const directory = mkdtempSync(join(tmpdir(), 'copilot-paths-')); t.after(() => rmSync(directory, { recursive: true, force: true })); return directory; };
 const legacyState = JSON.stringify({ version: 1, profiles: [] });
@@ -101,4 +102,63 @@ test('openStore: the default folder copies legacy data once and passes checkDraf
   t.after(() => second.store.close());
   assert.equal(second.migrated, false, 'already migrated');
   assert.equal(readFileSync(join(legacyDir, 'state.json'), 'utf8'), JSON.stringify(legacy));
+});
+
+// ---------------------------------------------------------------------------
+// Review M6: an empty data folder created by the plugin must not block migration
+// ---------------------------------------------------------------------------
+
+const legacyWithProfile = () => ({ version: 1, profiles: [{ id: 'legacy-profile', name: 'Synthetic legacy', sectors: ['tech'], isDemo: false, cloudConsent: false, writingPreferences: '', revision: 3, brainRevision: 1, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', memories: [], interview: { answers: [], skippedQuestionIds: [], completed: false }, applications: [] }] });
+const backups = dir => readdirSync(dir).filter(name => name.startsWith('state.before-import-'));
+
+test('M6: migration still runs into a data folder the plugin created empty, backing up the empty file', t => {
+  const root = scratch(t); const from = join(root, 'legacy'); const to = join(root, 'data');
+  mkdirSync(from); writeFileSync(join(from, 'state.json'), JSON.stringify(legacyWithProfile()));
+  new BrainStore({ directory: to }).close(); // What the MCP server does on its first start.
+  const empty = readFileSync(join(to, 'state.json'), 'utf8');
+  const result = migrateLegacyData({ from, to });
+  assert.equal(result.migrated, true); assert.equal(result.from, from);
+  assert.deepEqual(backups(to).map(name => join(to, name)), [result.backup]);
+  assert.equal(readFileSync(result.backup, 'utf8'), empty, 'the empty file is kept as a backup');
+  const store = new BrainStore({ directory: to }); t.after(() => store.close());
+  assert.equal(store.getProfile('legacy-profile').name, 'Synthetic legacy');
+  assert.equal(store.getActiveProfileId(), 'legacy-profile');
+  assert.deepEqual(JSON.parse(readFileSync(join(from, 'state.json'), 'utf8')), legacyWithProfile(), 'the legacy file is left in place');
+  assert.deepEqual(migrateLegacyData({ from, to }), { migrated: false, from: null }, 'only once');
+  assert.equal(backups(to).length, 1);
+});
+
+test('M6: migration never replaces a data folder a user has written to, and skips an empty legacy file', t => {
+  const root = scratch(t); const from = join(root, 'legacy'); mkdirSync(from);
+  writeFileSync(join(from, 'state.json'), JSON.stringify(legacyWithProfile()));
+  // A folder with a profile.
+  const used = join(root, 'used'); const first = new BrainStore({ directory: used });
+  first.createProfile({ name: 'Synthetic new', sectors: ['tech'] }); first.close();
+  const usedBytes = readFileSync(join(used, 'state.json'), 'utf8');
+  assert.deepEqual(migrateLegacyData({ from, to: used }), { migrated: false, from: null });
+  assert.equal(readFileSync(join(used, 'state.json'), 'utf8'), usedBytes);
+  // A folder whose only profile was deleted: empty, but written by the user.
+  const emptied = join(root, 'emptied'); const second = new BrainStore({ directory: emptied });
+  second.deleteProfile(second.createProfile({ name: 'Synthetic deleted', sectors: ['tech'] }).id); second.close();
+  const emptiedBytes = readFileSync(join(emptied, 'state.json'), 'utf8');
+  assert.deepEqual(migrateLegacyData({ from, to: emptied }), { migrated: false, from: null });
+  assert.equal(readFileSync(join(emptied, 'state.json'), 'utf8'), emptiedBytes, 'deleted data never comes back');
+  // A legacy file without profiles changes nothing.
+  const blank = join(root, 'blank'); mkdirSync(join(root, 'legacy-empty')); writeFileSync(join(root, 'legacy-empty', 'state.json'), legacyState);
+  new BrainStore({ directory: blank }).close();
+  assert.deepEqual(migrateLegacyData({ from: join(root, 'legacy-empty'), to: blank }), { migrated: false, from: null });
+  for (const dir of [used, emptied, blank]) assert.deepEqual(backups(dir), []);
+});
+
+test('M6: openStore migrates after the MCP server opened the default folder first', t => {
+  const root = scratch(t); const repoData = join(root, 'repo-data'); mkdirSync(repoData);
+  writeFileSync(join(repoData, 'state.json'), JSON.stringify(legacyWithProfile()));
+  const env = { XDG_DATA_HOME: join(root, 'xdg'), APPDATA: join(root, 'xdg') };
+  const mcp = openStore({ env, legacyDir: join(root, 'plugin-cache', '.data'), platform: process.platform, homedir: root });
+  assert.equal(mcp.migrated, false); assert.deepEqual(mcp.store.listProfiles(), []);
+  const app = openStore({ env, legacyDir: repoData, platform: process.platform, homedir: root });
+  t.after(() => { mcp.store.close(); app.store.close(); });
+  assert.equal(app.migrated, true);
+  assert.deepEqual(app.store.listProfiles().map(p => p.name), ['Synthetic legacy']);
+  assert.deepEqual(mcp.store.listProfiles().map(p => p.name), ['Synthetic legacy'], 'the running MCP store sees it at once');
 });

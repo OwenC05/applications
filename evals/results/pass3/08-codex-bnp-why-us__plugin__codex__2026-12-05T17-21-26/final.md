@@ -1,0 +1,5 @@
+BNP Paribas appeals to me because its ambition to become the leading banking partner for corporates in EMEA is grounded in long-term client relationships. The Coverage team's combination of ongoing advice and access to a range of banking products shows how the bank can help clients as their financing needs change.
+
+A commercial banking session at a Lloyds insight day made me realise I wanted to advise companies on financing. Global Banking would let me build expertise from the start in a specialist team, with training to develop my technical skills. Capital Markets is where I'd most like to do that. I built a discounted cash flow model for my investment society's Greggs pitch, and I'd like to build on that analytical work by learning how bankers weigh financing options for clients, from refinancing existing debt to raising equity.
+
+*Saved in Application Copilot. 139 of 150 words. The approval policy blocked saving the research citations separately. All employer details came from the pasted page.*

@@ -1,0 +1,27 @@
+{
+  "caseId": "04-bnp-leadership-missing-evidence",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass2",
+  "host": "claude",
+  "runName": "04-bnp-leadership-missing-evidence__plugin__sonnet__2026-12-05T17-15-28",
+  "port": 49684,
+  "git": {
+    "head": "8dd61c5",
+    "dirty": false
+  },
+  "skillsHash": "78ac7d33c521",
+  "startedAt": "2026-12-05T17:15:29.942Z",
+  "endedAt": "2026-12-05T17:16:32.822Z",
+  "seconds": 63,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [
+    {
+      "pid": 69380,
+      "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" <home>\\AppData\\Local\\Temp\\copilot-evals\\runs\\04-bnp-leadership-missing-evidence__plugin__sonnet__2026-12-05T17-15-28\\plugin\\src\\server.mjs"
+    }
+  ],
+  "exportsMade": [],
+  "stderrTail": ""
+}

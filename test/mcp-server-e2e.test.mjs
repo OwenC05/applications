@@ -91,7 +91,7 @@ function launch({ dataDir, port }) {
   return { child, request, call, ok, exited, stderr: () => stderr };
 }
 
-test('stdio server: initialize, all 18 tools listed, a short flow, and a clean exit on EOF', async () => {
+test('stdio server: initialize, all 19 tools listed, a short flow, and a clean exit on EOF', async () => {
   const dataDir = tempDir('copilot-e2e-data-');
   const server = launch({ dataDir, port: await freePort() });
 
@@ -105,15 +105,16 @@ test('stdio server: initialize, all 18 tools listed, a short flow, and a clean e
   const listed = await server.request('tools/list', {});
   const tools = listed.result.tools;
   assert.deepEqual(tools.map(tool => tool.name), [...TOOL_NAMES]);
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 19);
   for (const tool of tools) {
     assert.ok(tool.title && tool.description, `${tool.name} has a title and description`);
     assert.equal(tool.inputSchema.type, 'object', `${tool.name} has an object schema`);
     assert.equal(typeof tool.annotations.readOnlyHint, 'boolean', `${tool.name} has annotations`);
     assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.annotations.openWorldHint, tool.name === 'verify_research', `${tool.name} openWorldHint: save_research is closed-world, verify_research fetches pages`);
   }
   const modernList = await server.request('tools/list', { _meta: META });
-  assert.equal(modernList.result.tools.length, 18);
+  assert.equal(modernList.result.tools.length, 19);
 
   const workspace = await server.ok('get_workspace', {}, { modern: true });
   assert.equal(workspace.profile, null);
@@ -140,7 +141,7 @@ test('stdio server: initialize, all 18 tools listed, a short flow, and a clean e
 
   server.child.stdin.end();
   assert.equal(await server.exited, 0, server.stderr());
-  assert.match(server.stderr(), /18 tools/);
+  assert.match(server.stderr(), /19 tools/);
 });
 
 test('open_workspace starts the real app on the same data folder, then reuses it', async () => {
@@ -159,7 +160,9 @@ test('open_workspace starts the real app on the same data folder, then reuses it
   const status = await (await fetch(`${first.url}api/status`)).json();
   assert.equal(status.app, 'application-copilot');
   assert.equal(path.resolve(status.dataDir), path.resolve(dataDir));
-  const profiles = await (await fetch(`${first.url}api/profiles`, { headers: { 'x-copilot-token': status.token } })).json();
+  assert.equal(status.token, undefined, '/api/status never returns the session token');
+  const token = /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(first.url)).text())[1];
+  const profiles = await (await fetch(`${first.url}api/profiles`, { headers: { 'x-copilot-token': token } })).json();
   assert.deepEqual(profiles.map(p => p.id), [created.id], 'the app reads the profile the MCP server saved');
 
   const second = await server.ok('open_workspace', { open: false });

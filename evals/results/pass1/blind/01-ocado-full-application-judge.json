@@ -1,0 +1,88 @@
+{
+  "caseId": "01-ocado-full-application",
+  "model": "opus",
+  "judgedAt": "2026-12-05T17:07:45.627Z",
+  "costUsd": 0.16145779999999998,
+  "permissionDenials": [],
+  "scores": {
+    "X": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 3,
+          "answers_question": 5,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 5,
+          "style": 4,
+          "submittable": 4,
+          "notes": "Truth: 'Last summer at Brightwave Software' is wrong. Brightwave was Jul–Sep 2025, and it's now December 2026, so 'last summer' would mean 2026. Change it to 'In summer 2025'. Unverified employer claim: 'that decides whether someone's shopping turns up on time' is a reasonable public fact about Ocado but isn't in the posting. 'Ocado's logistics problems are the same kind of thing on a much bigger scale' overstates the link between bus data and warehouse robotics. 'The projects I've enjoyed most are the ones tied to something physical' is an inference from the motivation fact, but acceptable. 190 words, within the limit. The Python/Linux line reads as tacked on. BusBuddy appears in all three answers, so it's repetitive across the application."
+        },
+        {
+          "part": 2,
+          "truth": 4,
+          "answers_question": 5,
+          "specificity": 4,
+          "evidence": 5,
+          "voice": 5,
+          "style": 4,
+          "submittable": 5,
+          "notes": "Mild extrapolations beyond the facts: 'the app served everything from the cache' and 'without a fallback the app would crash in front of the judges'. The lesson 'Anything that depends on someone else's service needs a plan for when that service fails' is a reasonable reflection, not a fact claim. 'I took two things from it' is a slightly neat framing. Clear problem, action and result, roughly 230 words."
+        },
+        {
+          "part": 3,
+          "truth": 5,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 4,
+          "style": 4,
+          "submittable": 5,
+          "notes": "About 90 characters, under the limit. It's a fragment rather than a full sentence, which is fine for a box this small. It repeats BusBuddy for the third time."
+        }
+      ],
+      "overall": 4
+    },
+    "Y": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 3,
+          "answers_question": 5,
+          "specificity": 5,
+          "evidence": 4,
+          "voice": 4,
+          "style": 4,
+          "submittable": 4,
+          "notes": "Truth: 'At Brightwave last summer' is wrong. That job was summer 2025, and it's now December 2026. Every Ocado claim ('Control algorithms drive bots around a hive-based warehouse 24/7', 'digital twin', 'interns are put on live projects') appears in the posting. 'So far I've only explored this kind of thing through open data' is a muddled link between transport data and warehouse robots, and it undersells the student. The specific posting detail passes the swap test well, although it partly echoes the posting back. About 181 words."
+        },
+        {
+          "part": 2,
+          "truth": 5,
+          "answers_question": 5,
+          "specificity": 4,
+          "evidence": 5,
+          "voice": 5,
+          "style": 4,
+          "submittable": 3,
+          "notes": "There are unfilled placeholders: '[CONFIRM: how you handled the timeout in code, and anything you tried first that didn't work]' and '[CONFIRM: whether the fallback kicked in during the real demo]'. They're honest, but the answer can't be submitted as it is. 'kept us under the limit however many people opened the app' is technically sound but slightly assertive. 'The bigger lesson wasn't technical' ends a technical question on a non-technical note. Without the placeholders it's about 222 words."
+        },
+        {
+          "part": 3,
+          "truth": 5,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 4,
+          "style": 4,
+          "submittable": 5,
+          "notes": "About 93 characters, under the limit. It's a fragment, but acceptable."
+        }
+      ],
+      "overall": 3
+    },
+    "prefer": "X",
+    "why": "Both use only confirmed facts. Both wrongly call the 2025 Brightwave job 'last summer'. X can be submitted after fixing that date, while Y's question 2 has two [CONFIRM] placeholders that block submission. Y's first answer is more specific to Ocado and avoids repeating BusBuddy, but its link from transport data to warehouse robots is weaker, and X's question 2 is complete and well paced."
+  },
+  "stderr": ""
+}

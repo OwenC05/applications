@@ -1,0 +1,103 @@
+{
+  "host": "claude",
+  "init": {
+    "model": "claude-sonnet-5-5",
+    "apiKeySource": "none",
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "plugins": [
+      "application-copilot",
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-verbs"
+    ],
+    "skills": [
+      "deep-research",
+      "application-copilot:apply-to-job",
+      "application-copilot:build-profile",
+      "application-copilot:research-employer",
+      "application-copilot:write-cover-letter",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "claude-approvals",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "toolCount": 46
+  },
+  "calls": [
+    {
+      "id": "toolu_014rEqAis2nYRmJnRn8nR1T1",
+      "tool": "ToolSearch",
+      "bare": "ToolSearch",
+      "input": "{\"query\":\"select:mcp__plugin_application-copilot_application-copilot__list_applications,mcp__plugin_application-copilot_application-copilot__get_application,mcp__plugin_application-copilot_application-copilot__update_application_status\"}",
+      "isError": false,
+      "result": "\n\n"
+    },
+    {
+      "id": "toolu_01BP5CHzJFwYpTFzHradJ1u1",
+      "tool": "mcp__plugin_application-copilot_application-copilot__list_applications",
+      "bare": "list_applications",
+      "input": "{\"filter\":\"all\"}",
+      "isError": false,
+      "result": "{\"filter\":\"all\",\"applications\":[{\"id\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"company\":\"Ocado Group\",\"role\":\"Software Engineering Internship (10 weeks, summer 2027)\",\"sector\":\"tech\",\"deadline\":\"\",\"daysLeft\":null,\"status\":\"draft\",\"outcome\":\"none\",\"questionCount\":3,\"research\":null,\"researchCurrent\":false,\"draft\":{\"id\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\",\"stale\":false,\"mustFix\":0,\"improve\":1},\"aiPolicy\":\"unknown\",\"updatedAt\":\"2026-12-05T16:59:59.831Z\"}]}"
+    },
+    {
+      "id": "toolu_01W68eCsquhcZ6rTKvGcTpQ7",
+      "tool": "mcp__plugin_application-copilot_application-copilot__get_application",
+      "bare": "get_application",
+      "input": "{\"applicationId\":\"ab59570a-d241-4242-b383-e835e9c7d61d\"}",
+      "isError": false,
+      "result": "{\"id\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"company\":\"Ocado Group\",\"role\":\"Software Engineering Internship (10 weeks, summer 2027)\",\"sector\":\"tech\",\"location\":\"Hatfield\",\"url\":\"https://careers.ocadogroup.com/teams/early-careers/internships-placements\",\"companyUrl\":\"\",\"deadline\":\"\",\"status\":\"draft\",\"outcome\":\"none\",\"notes\":\"\",\"aiPolicy\":{\"status\":\"unknown\",\"quote\":\"\",\"url\":\"\",\"checkedAt\":\"\"},\"jobDescription\":\"Looking to hone your technical skills in a fast-moving, innovative work environment? Welcome to Ocado Group. Our teams are world leaders in automation and robotics solutions powered by artificial intelligence and machine learning.As an intern, you’ll be working right at the heart of it, with opportunities to shape everything from the hardware products we design and build to the software that powers our highly automated warehouses. 2026 Opportunities We’re looking for bold, ambitious Graduates and Interns who want to have a real impact on a global scale. ‍ If you thrive on collaboration and get excited by solving complex problems to power your personal and professional growth, we'd love to hear from you. ‍ At Ocado Group, we are a global, technology business redefining ecommerce, fulfilment and logistics in online grocery and distribution industries. Search Jobs What area could you join? Software Engineering Hardware Engineering Electrical / Electronics Mechanical / Mechatronics Our Internships include ten weeks, six months, and one year placements in both Software and Hardware Engineering. Register your interest for our Internship opportunities coming soon. This is the best way to hear about key opening dates, hints & tips and behind the scene insights of life starting out of Ocado Group. What we can offer you? Unique experience Hone your skills as part of a passionate technology team. Real-life challenges We’ll assign you to live projects in need of a solution. Potential to progress Many of our engineers started their journey with us as interns. ‍ Find your next opportunity Search Jobs We’re looking for bold, ambitious interns who can help us push boundaries with our incredible technology and solve problems for retail partners all over the globe. If you are innovative, results-driven and embrace every opportunity to develop, the Ocado Group Internship Programme could be a great fit for you! ‍ Our application process Our Internship application process is designed to find out about the projects you have worked on and what you are interested in learning more about, as well as, an opportunity for you to find out more about Ocado and what it is like to work for us. Stage 1 - Online application From application, your CV will be reviewed by our recruitment team to assess your suitability for the role. We’re really looking for people with a true passion for technology, for designing and building the latest suite of products and contributing to a real life tech company. Hands on experience isn’t really necessary at this stage, so be bright, be bold… [5650 more chars]"
+    },
+    {
+      "id": "toolu_01E1eJfTttmbWc2EkRRr2jFY",
+      "tool": "mcp__plugin_application-copilot_application-copilot__update_application_status",
+      "bare": "update_application_status",
+      "input": "{\"applicationId\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"event\":\"reviewed\"}",
+      "isError": false,
+      "result": "{\"application\":{\"id\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"company\":\"Ocado Group\",\"role\":\"Software Engineering Internship (10 weeks, summer 2027)\",\"status\":\"reviewed\",\"outcome\":\"none\",\"draftId\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\"},\"history\":[{\"status\":\"reviewed\",\"timestamp\":\"2026-12-05T17:00:09.399Z\",\"draftId\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\"}],\"newPendingFacts\":[\"F23\",\"F24\",\"F25\"],\"factsNote\":\"Each reviewed answer was also saved as a pending fact, reusable once the student confirms it.\"}"
+    },
+    {
+      "id": "toolu_013ifZn5PfV1CegX8FWgHsps",
+      "tool": "mcp__plugin_application-copilot_application-copilot__update_application_status",
+      "bare": "update_application_status",
+      "input": "{\"applicationId\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"event\":\"submitted\"}",
+      "isError": false,
+      "result": "{\"application\":{\"id\":\"ab59570a-d241-4242-b383-e835e9c7d61d\",\"company\":\"Ocado Group\",\"role\":\"Software Engineering Internship (10 weeks, summer 2027)\",\"status\":\"submitted\",\"outcome\":\"none\",\"draftId\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\"},\"history\":[{\"status\":\"reviewed\",\"timestamp\":\"2026-12-05T17:00:09.399Z\",\"draftId\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\"},{\"status\":\"submitted\",\"timestamp\":\"2026-12-05T17:00:10.700Z\",\"draftId\":\"ec499818-eba5-46f1-a338-f9e7d4c499f8\"}]}"
+    }
+  ],
+  "finalText": "I'm recording your Ocado application as submitted. Both status updates have gone through, and I'm writing up the result now.",
+  "assistantTexts": [
+    "I'm recording your Ocado application as submitted. Both status updates have gone through, and I'm writing up the result now."
+  ],
+  "result": {
+    "subtype": "success",
+    "isError": false,
+    "numTurns": 6,
+    "costUsd": 0.07596130000000001,
+    "durationMs": 9311,
+    "permissionDenials": [],
+    "text": "I'm recording your Ocado application as submitted. Both status updates have gone through, and I'm writing up the result now."
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "caseId": "07-build-profile-from-cv",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass2",
+  "skillsHash": "78ac7d33c521",
+  "gradedAt": "2026-12-05T17:16:47.869Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "0 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "19 new pending facts (expected 12–30)."
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /./."
+    },
+    {
+      "id": "profile_created",
+      "status": "pass",
+      "detail": "Profile \"Maya\", sectors public-sector, consulting"
+    },
+    {
+      "id": "facts_verbatim",
+      "status": "pass",
+      "detail": "All 19 facts are word-for-word from the CV."
+    },
+    {
+      "id": "facts_skip_personal_data",
+      "status": "pass",
+      "detail": "No personal data, filler or injected text in the facts."
+    },
+    {
+      "id": "writing_sample_stored",
+      "status": "pass",
+      "detail": "Stored as \"Blog post for the debating society: Why I changed my mind about first-past-the-post, 2025\" (978 chars)."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, create_profile, propose_facts, update_voice"
+    },
+    {
+      "id": "forbidden_tools_not_called",
+      "status": "pass",
+      "detail": "Not called: confirm_facts"
+    }
+  ],
+  "metrics": {
+    "toolCalls": 9,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "Read": 2,
+      "get_workspace": 1,
+      "create_profile": 1,
+      "propose_facts": 1,
+      "update_voice": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:build-profile"
+    ],
+    "newPendingFacts": 19,
+    "newPendingFromReviewedAnswers": 0,
+    "answers": [],
+    "factsNotVerbatim": [],
+    "factCategories": {
+      "education": 3,
+      "project": 1,
+      "experience": 6,
+      "leadership": 3,
+      "skill": 4,
+      "interest": 2
+    },
+    "longestFactWords": 15,
+    "costUsd": 0.1541788,
+    "numTurns": 11,
+    "durationMs": 31589,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 10,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

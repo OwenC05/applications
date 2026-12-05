@@ -1,0 +1,299 @@
+{
+  "version": 2,
+  "activeProfileId": "a6f2eaf8-6e44-4465-8cc8-d4a94f7e6723",
+  "revision": 3,
+  "profiles": [
+    {
+      "id": "a6f2eaf8-6e44-4465-8cc8-d4a94f7e6723",
+      "name": "Maya",
+      "sectors": [
+        "public-sector",
+        "consulting"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "",
+      "writingSamples": [
+        {
+          "id": "51bbb3ad-4fa9-4627-bdff-97be28aef382",
+          "label": "Debating society blog post, 2025",
+          "text": "Why I changed my mind about first-past-the-post\n\nWhen I joined the debating society, I was sure that first-past-the-post was indefensible. It turns millions of votes into nothing, and it rewards parties for being popular in the right places rather than popular overall. I still think that. But after arguing the other side three times this term, I've had to admit that its defenders have a point I'd been ignoring.\n\nThe point is about blame. Under first-past-the-post, it is usually clear who is in charge, and so it is clear who to vote out. Coalition systems can blur that. If a policy fails, each partner can point at the other. I don't think this outweighs the unfairness, but it isn't nothing, and I'd been treating it as nothing.\n\nWhat changed my mind wasn't a clever speech. It was having to build the case properly, with evidence, for a side I didn't like. That's the part of debating I'd recommend to anyone: you find out which of your opinions you actually understand.",
+          "createdAt": "2026-12-05T17:23:48.633Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "auto"
+      },
+      "revision": 2,
+      "brainRevision": 1,
+      "lastMemoryCode": 16,
+      "createdAt": "2026-12-05T17:23:37.866Z",
+      "updatedAt": "2026-12-05T17:23:48.635Z",
+      "memories": [
+        {
+          "id": "5fbd4109-e6b1-4e40-b539-e9ffc683b21b",
+          "code": "F1",
+          "category": "education",
+          "label": "University of Leeds · Sep 2024 – Jun 2027",
+          "content": "BA History and Politics",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "21280381-3252-46c3-b4a9-9ff67d32b49c",
+          "code": "F2",
+          "category": "education",
+          "label": "BA History and Politics, University of Leeds · second year",
+          "content": "Second-year average: 64%",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "261a66c9-c6ee-486f-a1e9-dc99573e0e18",
+          "code": "F3",
+          "category": "education",
+          "label": "Dissertation, BA History and Politics, University of Leeds",
+          "content": "Dissertation: how local newspapers reported the 1984–85 miners' strike in Yorkshire",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "c9223c7b-ea30-4f58-828c-b1f1b18b1d9d",
+          "code": "F4",
+          "category": "education",
+          "label": "A-levels, Example Academy, Bradford · 2022 – 2024",
+          "content": "A-levels: History A*, Politics A, English Literature B",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "9d86f58e-00f0-4367-945d-92f122034cb4",
+          "code": "F5",
+          "category": "experience",
+          "label": "Campaigns Volunteer, Leeds Citizens Advice · Jan 2025 – present",
+          "content": "Help run the Thursday drop-in, signposting about 15 clients a session to the right adviser",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "6826791a-1356-4fa3-a413-bb3ee8f14f7a",
+          "code": "F6",
+          "category": "experience",
+          "label": "Campaigns Volunteer, Leeds Citizens Advice · Jan 2025 – present",
+          "content": "Wrote a one-page guide to the council's hardship fund that advisers now hand out",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "04f0e94f-e66f-4502-a5a4-78544fb423d2",
+          "code": "F7",
+          "category": "experience",
+          "label": "Barista (part-time), Northern Bloc Coffee, Leeds · Sep 2024 – present",
+          "content": "Up to 20 hours a week during holidays",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "4fe31966-af81-45ca-a816-eb3b09bf59f0",
+          "code": "F8",
+          "category": "experience",
+          "label": "Barista (part-time), Northern Bloc Coffee, Leeds · Sep 2024 – present",
+          "content": "Responsible for social media",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "a59d0432-6210-4e04-89ac-f1b96f17b891",
+          "code": "F9",
+          "category": "experience",
+          "label": "Summer Intern (unpaid), office of a Leeds city councillor · Jul 2025 – Aug 2025",
+          "content": "Researched and summarised residents' complaints about two bus routes for a council transport meeting",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "af85faab-8d19-4802-8178-0dfd62157b69",
+          "code": "F10",
+          "category": "experience",
+          "label": "Summer Intern (unpaid), office of a Leeds city councillor · Jul 2025 – Aug 2025",
+          "content": "Drafted replies to constituents' emails for the councillor to approve",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "f175508b-2f38-490b-a637-133328e7103e",
+          "code": "F11",
+          "category": "leadership",
+          "label": "Secretary, Leeds University Debating Society · 2025 – 2026",
+          "content": "Organised weekly sessions for about 40 members",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "99c0ace5-612b-44b5-b57c-014fa0579380",
+          "code": "F12",
+          "category": "leadership",
+          "label": "University of Leeds · 2024 – 2025",
+          "content": "Course Representative, History",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "66e7b0df-782e-48eb-94f1-5c9bc4dc46b6",
+          "code": "F13",
+          "category": "skill",
+          "label": "Skills (CV)",
+          "content": "Excel (pivot tables), Canva, basic SQL (online course, 2025)",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "08080a3f-93c9-414f-8caa-4c1ec594174d",
+          "code": "F14",
+          "category": "skill",
+          "label": "Languages (CV)",
+          "content": "Languages: English (native), Gujarati (fluent), French (basic)",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "e51a3a54-703d-4134-abbb-632f33c8444a",
+          "code": "F15",
+          "category": "interest",
+          "label": "Interests (CV)",
+          "content": "Local history podcasts",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        },
+        {
+          "id": "5a4a2f06-26dd-45a5-8d80-aafe9811fa1e",
+          "code": "F16",
+          "category": "interest",
+          "label": "Interests (CV, as of Dec 2026)",
+          "content": "training for my first 10k",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Proposed by the assistant; confirm before use"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:46.825Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": []
+    }
+  ]
+}

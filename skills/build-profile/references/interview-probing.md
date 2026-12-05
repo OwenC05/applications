@@ -38,7 +38,7 @@ Stop when the example is concrete or the student has nothing more. Don't push fo
 1. Assemble the answer from the student's own sentences across the question and follow-ups. Allowed: trimming, ordering, joining words. Not allowed: new claims, stronger verbs, outcomes they didn't state.
 2. Show it: "I'll save this as your answer: '…'. Is that right?"
 3. `save_interview_answer` with the `questionId` and the agreed text. Report the pending code.
-4. A separate example that came up along the way → `propose_facts` with `source: 'interview'`, as its own fact with a label (role, organisation, date).
+4. A separate example that came up along the way → `propose_facts` with `source: 'interview'`, as its own fact with a label (role, organisation, date). If the student says "last summer" or "this year", put the absolute date in the label ("Summer 2026"), since their wording will go stale.
 
 ## Example (synthetic)
 

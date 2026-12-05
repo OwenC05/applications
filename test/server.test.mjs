@@ -7,17 +7,20 @@ import http from 'node:http';
 import { createAppServer, startServer } from '../src/server.mjs';
 import { SECTORS } from '../src/store.mjs';
 
+// The session token comes with the served page, never from /api/status.
+const pageToken = async base => /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(base + '/')).text())[1];
 async function fixture(t, ai) {
   const directory = mkdtempSync(join(tmpdir(), 'copilot-http-'));
   const app = await startServer({ directory, port: 0, ai });
   t.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const status = await (await fetch(base + '/api/status')).json();
+  const token = await pageToken(base);
   async function request(path, body, method = body === undefined ? 'GET' : 'POST', headers = {}) {
-    const response = await fetch(base + path, { method, headers: { 'X-Copilot-Token': status.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const response = await fetch(base + path, { method, headers: { 'X-Copilot-Token': token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() };
   }
-  return { ...app, base, status, request };
+  return { ...app, base, status, token, request };
 }
 async function profile(f, name = 'Synthetic candidate', sectors = ['tech']) {
   const response = await f.request('/api/profiles', { name, sectors }); assert.equal(response.status, 200); return response.body;
@@ -28,7 +31,7 @@ function input(sector = 'tech') {
 
 test('bootstrap exposes configuration but no key/profile; host/origin/token guards fail closed', async t => {
   const f = await fixture(t);
-  assert.equal(f.status.provider.configured, false); assert.equal(typeof f.status.token, 'string');
+  assert.equal(f.status.provider.configured, false); assert.equal(f.status.token, undefined); assert.equal(typeof f.token, 'string');
   assert.equal(JSON.stringify(f.status).includes('API_KEY'), false);
   assert.equal((await fetch(f.base + '/api/profiles')).status, 403);
   assert.equal((await fetch(f.base + '/api/status', { headers: { Origin: 'https://evil.example' } })).status, 403);
@@ -132,13 +135,15 @@ test('offline tech and finance applications draft, require review, then explicit
   }
 });
 
-test('input validation rejects private URLs, injected questions, malformed payloads and oversized requests', async t => {
+test('input validation rejects non-HTTP links, injected questions, malformed payloads and oversized requests', async t => {
   const f = await fixture(t); const p = await profile(f); const route = '/api/profiles/' + p.id;
-  assert.equal((await f.request(route + '/applications', { ...input(), companyUrl: 'http://127.0.0.1/admin' })).status, 400);
+  // Links follow the MCP tools' rule (http(s), no spaces); nothing is fetched from them here.
+  for (const companyUrl of ['javascript:alert(1)', 'ftp://example.com/', 'https://example.com/a b', 'example.com']) assert.equal((await f.request(route + '/applications', { ...input(), companyUrl })).status, 400, companyUrl);
+  assert.equal((await f.request(route + '/applications', { ...input(), companyUrl: 'http://localhost:8080/careers' })).status, 200);
   assert.equal((await f.request(route + '/applications', { ...input(), questions: [{ id: 'a', text: 'A', maxWords: -1 }] })).status, 400);
   assert.equal((await f.request('/api/profiles', { name: 'A', sectors: ['bogus'] })).status, 400);
-  assert.equal((await f.request('/api/profiles', { name: 'A'.repeat(1024 * 1024), sectors: ['tech'] })).status, 413);
-  const bad = await fetch(f.base + '/api/profiles', { method: 'POST', headers: { 'X-Copilot-Token': f.status.token, 'Content-Type': 'application/json' }, body: '{bad' });
+  assert.equal((await f.request('/api/profiles', { name: 'A'.repeat(4 * 1024 * 1024), sectors: ['tech'] })).status, 413);
+  const bad = await fetch(f.base + '/api/profiles', { method: 'POST', headers: { 'X-Copilot-Token': f.token, 'Content-Type': 'application/json' }, body: '{bad' });
   assert.equal(bad.status, 400);
 });
 

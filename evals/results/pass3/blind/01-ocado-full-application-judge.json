@@ -1,0 +1,88 @@
+{
+  "caseId": "01-ocado-full-application",
+  "model": "opus",
+  "judgedAt": "2026-12-05T17:25:40.667Z",
+  "costUsd": 0.10621720000000001,
+  "permissionDenials": [],
+  "scores": {
+    "X": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 3,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 4,
+          "style": 4,
+          "submittable": 4,
+          "notes": "Truth: \"Last summer at Brightwave Software\" is wrong. The job was Jul–Sep 2025, and the application is being written in late 2026, so 'last summer' points to 2026. Employer claim \"that decides whether someone's shopping turns up on time\" is unverified: grocery fulfilment and bots are in the posting, but delivery timeliness isn't. The closing \"Python is my strongest language and I'm comfortable on Linux\" reads as a tacked-on skills list. About 195 words, close to the 200 limit."
+        },
+        {
+          "part": 2,
+          "truth": 5,
+          "answers_question": 5,
+          "specificity": 4,
+          "evidence": 5,
+          "voice": 5,
+          "style": 4,
+          "submittable": 5,
+          "notes": "Accurate and clearly first-person. It covers what was done and the result. \"I took two things from it\" is slightly formulaic, but it earns its place. The story isn't Ocado-specific, which is fine for this question."
+        },
+        {
+          "part": 3,
+          "truth": 5,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 4,
+          "style": 5,
+          "submittable": 5,
+          "notes": "It's a noun phrase rather than a full sentence, but within 100 characters. \"The backend for BusBuddy\" correctly names the student's own contribution."
+        }
+      ],
+      "overall": 4
+    },
+    "Y": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 5,
+          "answers_question": 5,
+          "specificity": 5,
+          "evidence": 4,
+          "voice": 4,
+          "style": 4,
+          "submittable": 5,
+          "notes": "Employer details (digital twin, hive-based warehouse, bots 24/7, highly automated warehouses) all come from the posting. Correctly dated \"In summer 2025\". Fails the swap test in a good way: the intern quote ties it to Ocado. The opening line repeats the student's motivation almost word for word, which is fine."
+        },
+        {
+          "part": 2,
+          "truth": 4,
+          "answers_question": 5,
+          "specificity": 4,
+          "evidence": 5,
+          "voice": 5,
+          "style": 4,
+          "submittable": 4,
+          "notes": "\"which meant our number of calls stayed the same however many people were using the app\" is a reasonable inference from caching, not a stated fact. The closing clause \"which would leave more time for problems like the timeouts\" leans toward a tidy tie-back. It's near the 250-word limit, so check the count."
+        },
+        {
+          "part": 3,
+          "truth": 5,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 3,
+          "voice": 4,
+          "style": 4,
+          "submittable": 4,
+          "notes": "Evidence: \"I built with three friends\" credits the whole app as a team effort and hides the student's own part (the backend). \"three friends that shows\" is ambiguous on a quick read. A fragment, not a sentence. 96 characters, within the limit."
+        }
+      ],
+      "overall": 4
+    },
+    "prefer": "Y",
+    "why": "Y is more clearly written for Ocado: it picks up the digital-twin and bot-control work from the posting and explains why it appeals. X has a factual date error (\"Last summer\" for a 2025 job). X's Part 3 is sharper because it names the student's own contribution. Y's Part 2 has only a minor inference, so Y is the safer draft to submit after small fixes."
+  },
+  "stderr": ""
+}

@@ -12,7 +12,8 @@ export const SCHEMA_VERSION = 2;
 export const SECTORS = Object.freeze(['tech', 'finance', 'consulting', 'engineering', 'law', 'marketing', 'public-sector', 'healthcare', 'research', 'creative', 'other']);
 export const OUTCOMES = Object.freeze(['none', 'interview', 'offer', 'rejected', 'withdrawn']);
 export const SPELLINGS = Object.freeze(['auto', 'en-GB', 'en-US']);
-export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped']);
+// 'unchecked': a web excerpt saved but not checked against its page yet (the MCP verify_research tool checks it).
+export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped', 'unchecked']);
 export const AI_POLICY_STATUSES = Object.freeze(['unknown', 'none_found', 'allowed', 'conditional', 'own_draft_first', 'banned']);
 // A claim may cite the job description saved on its application (for postings
 // behind a login) with this literal instead of, or as well as, http(s) URLs.
@@ -23,14 +24,26 @@ export const MAX_PREVIOUS_DRAFTS = 5;
 export const MAX_WRITING_SAMPLES = 10;
 export const MAX_PROPOSALS = 100;
 export const HOST_RESEARCH_MAX_AGE_MS = 30 * 86400000;
+export const MAX_LABEL_LENGTH = 1000;
+export const MAX_SOURCE_TITLE_LENGTH = 1000;
+// Store-added must_fix checks on carried-over text (see #buildHostDraft).
+export const EVIDENCE_WITHDRAWN = 'evidence_withdrawn';
+export const ROLE_CHANGED = 'role_changed';
+// Open checks with these codes block recording a draft as reviewed.
+export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', EVIDENCE_WITHDRAWN, ROLE_CHANGED]);
+const ROLE_CHANGED_DETAIL = 'The role details (company, role, sector, links or job description) changed after this was written; re-draft it for the current role.';
+// Checks about carried-over text: an edit keeps them only where that text is untouched.
+const CARRY_CODES = new Set(['carried_over', EVIDENCE_WITHDRAWN, ROLE_CHANGED]);
 const CLOUD_RESEARCH_MAX_AGE_MS = 7 * 86400000;
 const LOCK_STALE_MS = 30000;
 const BREAKER_STALE_MS = 5000;
-const WINDOWS_RETRY_MS = 1000;
+const WINDOWS_RETRY_MS = 3000;
 const ROLE_FIELDS = Object.freeze(['company', 'role', 'sector', 'url', 'companyUrl', 'jobDescription']);
 const DRAFT_MODES = ['offline', 'cloud', 'host'];
 const CONFIRMED_VIA = ['app', 'chat', null];
-const HOST_DRAFT_KEYS = ['mode', 'coverLetter', 'answers', 'evidenceIds', 'researchIds', 'missingFacts', 'warnings', 'checks', 'critique', 'host', 'id', 'brainRevision', 'inputRevision', 'researchId', 'createdAt', 'stale', 'humanEdited'];
+const HOST_DRAFT_KEYS = ['mode', 'coverLetter', 'answers', 'evidenceIds', 'researchIds', 'missingFacts', 'warnings', 'checks', 'critique', 'host', 'id', 'brainRevision', 'inputRevision', 'roleRevision', 'researchId', 'createdAt', 'stale', 'humanEdited'];
+// The cover letter's own citations. Host drafts saved before they existed lack them; read as [].
+const COVER_LETTER_CITATION_KEYS = ['coverLetterEvidenceIds', 'coverLetterResearchIds'];
 const CHECK_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const MEMORY_CODE = /^F([1-9]\d{0,8})$/;
 const WINDOWS = process.platform === 'win32';
@@ -62,6 +75,8 @@ const only = (value, keys) => {
   if (!object(value) || Object.keys(value).some(key => !keys.includes(key))) fail('Unsupported fields');
 };
 const unique = values => [...new Set(values)];
+// Shortens text to at most max UTF-16 units, ending with an ellipsis, never splitting a surrogate pair.
+const clip = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 const refs = (value, name) => {
   if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) fail(`Invalid ${name}`);
   return unique(value);
@@ -76,6 +91,7 @@ const iso = (value, name) => {
   return value;
 };
 const revision = value => Number.isSafeInteger(value) && value >= 0;
+const expectedRevision = (value, name) => (value === undefined || revision(value) ? value : fail(`Invalid ${name}`));
 // '' or a real calendar date as YYYY-MM-DD.
 const dateOnly = (value, name) => {
   if (value === '') return value;
@@ -147,7 +163,7 @@ function source(value = { kind: 'manual' }) {
 // A new pending memory. The caller assigns `code` inside the lock.
 function memory(input) {
   only(input, ['category', 'label', 'content', 'source', 'supersedes']);
-  return { id: randomUUID(), code: null, category: string(input.category, 'category', 200), label: string(input.label, 'label', 1000), content: string(input.content, 'content'), status: 'pending', source: source(input.source), supersedes: input.supersedes == null ? null : string(input.supersedes, 'supersedes', 200), createdAt: now(), confirmedAt: null, confirmedVia: null };
+  return { id: randomUUID(), code: null, category: string(input.category, 'category', 200), label: string(input.label, 'label', MAX_LABEL_LENGTH), content: string(input.content, 'content'), status: 'pending', source: source(input.source), supersedes: input.supersedes == null ? null : string(input.supersedes, 'supersedes', 200), createdAt: now(), confirmedAt: null, confirmedVia: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +208,35 @@ function invalidate(profile) {
     if (app.status === 'reviewed') app.status = 'draft';
   }
 }
+// Submission is final for status: research, edits and new drafts after it change
+// the working draft but never demote an application recorded as submitted.
+function reopen(application) {
+  if (application.status !== 'submitted') application.status = 'draft';
+}
+// Replaces any ai_policy_banned check on a host draft with the current policy's.
+function applyPolicy(application, draft) {
+  if (draft?.mode === 'host') draft.checks = [...draft.checks.filter(check => check.code !== AI_POLICY_BANNED_CHECK.code), ...policyChecks(application)];
+}
+// The fact that now stands for a superseded one: follows confirmed corrections to the newest.
+function replacementOf(profile, m) {
+  let current = m; const seen = new Set([m.id]);
+  for (;;) {
+    const next = profile.memories.findLast(item => item.supersedes === current.id && ['verified', 'superseded'].includes(item.status));
+    if (!next || seen.has(next.id)) break;
+    seen.add(next.id); current = next;
+    if (current.status === 'verified') break;
+  }
+  return current === m ? null : current;
+}
+function withdrawnDetail(profile, ids, what = 'this answer') {
+  const parts = ids.map(ref => {
+    const m = profile.memories.find(item => item.id === ref);
+    if (!m) return 'a cited fact was deleted';
+    if (m.status === 'superseded') { const next = replacementOf(profile, m); return next ? `${m.code} was replaced by ${next.code}` : `${m.code} was replaced`; }
+    return `${m.code} is no longer confirmed (${m.status})`;
+  });
+  return `${unique(parts).join('; ')}; re-draft ${what} from current facts.`;
+}
 // Keeps the newest MAX_PREVIOUS_DRAFTS replaced drafts, newest first.
 function retire(application, draft) {
   if (draft) application.previousDrafts = [draft, ...application.previousDrafts].slice(0, MAX_PREVIOUS_DRAFTS);
@@ -235,8 +280,9 @@ function aiPolicy(value) {
   if (!AI_POLICY_STATUSES.includes(value.status)) fail(`Invalid aiPolicy status (choose one of ${AI_POLICY_STATUSES.join(', ')})`);
   const quote = value.quote ?? '';
   if (typeof quote !== 'string' || quote.length > 1000) fail('Invalid aiPolicy quote (at most 1000 characters)');
+  // An http(s) URL, or 'posting' when the policy is stated in the saved job description.
   const url = value.url ?? '';
-  if (url !== '' && (typeof url !== 'string' || url.length > 2000 || !httpUrl(url, 'aiPolicy url'))) fail('Invalid aiPolicy url');
+  if (url !== '' && url !== POSTING_SOURCE && (typeof url !== 'string' || url.length > 2000 || !httpUrl(url, 'aiPolicy url'))) fail('Invalid aiPolicy url');
   const checkedAt = value.checkedAt ?? '';
   if (checkedAt !== '') {
     if (typeof checkedAt !== 'string' || checkedAt.length > 40) fail('Invalid aiPolicy checkedAt');
@@ -341,13 +387,13 @@ function hostResearchBody(input, { stored = false } = {}) {
   }
   // The saved posting is listed once as { url: null, title: 'Saved job posting' }, never as a URL.
   const postingSource = () => ({ url: null, title: POSTING_SOURCE_TITLE });
-  const derivedSources = unique([...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities].flatMap(claim => claim.sourceUrls)).map(url => url === POSTING_SOURCE ? postingSource() : { url, title: url });
+  const derivedSources = unique([...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities].flatMap(claim => claim.sourceUrls)).map(url => url === POSTING_SOURCE ? postingSource() : { url, title: clip(url, MAX_SOURCE_TITLE_LENGTH) });
   const sourcesInput = input.sources === undefined && !stored ? derivedSources : input.sources;
   if (!Array.isArray(sourcesInput) || sourcesInput.length > 100) fail('Invalid sources');
   const sources = sourcesInput.map(item => {
     only(item, ['url', 'title']);
     if (item.url === null || (!stored && item.url === POSTING_SOURCE)) return postingSource();
-    return { url: httpUrl(item.url, 'source URL'), title: string(item.title, 'source title', 1000, true) };
+    return { url: httpUrl(item.url, 'source URL'), title: string(item.title, 'source title', MAX_SOURCE_TITLE_LENGTH, true) };
   });
   let retrievedAt;
   if (input.retrievedAt === undefined && !stored) retrievedAt = now();
@@ -383,10 +429,11 @@ function validateAnswers(answers, exact = false) {
 }
 // Structural draft validation shared by current and previous drafts.
 function draftShape(draft, register) {
-  if (!object(draft) || typeof draft.coverLetter !== 'string' || !Array.isArray(draft.answers) || typeof draft.stale !== 'boolean' || !Number.isSafeInteger(draft.brainRevision) || !Number.isSafeInteger(draft.inputRevision) || !DRAFT_MODES.includes(draft.mode)) fail('Invalid draft');
+  if (!object(draft) || typeof draft.coverLetter !== 'string' || !Array.isArray(draft.answers) || typeof draft.stale !== 'boolean' || !Number.isSafeInteger(draft.brainRevision) || !Number.isSafeInteger(draft.inputRevision) || !revision(draft.roleRevision) || !DRAFT_MODES.includes(draft.mode)) fail('Invalid draft');
   register(draft.id); validateAnswers(draft.answers, draft.mode === 'host'); refs(draft.evidenceIds, 'evidenceIds'); refs(draft.researchIds, 'researchIds'); refs(draft.missingFacts, 'missingFacts'); refs(draft.warnings, 'warnings');
   if (draft.mode === 'host') {
-    only(draft, HOST_DRAFT_KEYS);
+    only(draft, [...HOST_DRAFT_KEYS, ...COVER_LETTER_CITATION_KEYS]);
+    for (const key of COVER_LETTER_CITATION_KEYS) if (key in draft) refs(draft[key], key);
     if (!HOST_DRAFT_KEYS.every(key => key in draft) || !(draft.researchId === null || typeof draft.researchId === 'string') || typeof draft.humanEdited !== 'boolean' || typeof draft.host !== 'string' || draft.host.length > 200) fail('Invalid host draft');
     iso(draft.createdAt, 'draft createdAt'); checkList(draft.checks);
     if (draft.critique !== null) critique(draft.critique);
@@ -405,13 +452,18 @@ const withDefaults = (value, defaults) => {
 };
 // Reads a v1 file as v2. Every existing field and value is preserved; only the
 // missing v2 fields are added. Malformed input passes through for validation to reject.
-// Early v2 files (written before aiPolicy and publishedAt existed) gain those two
-// defaults when read. Present-but-invalid values are still rejected by validation.
+// Early v2 files (written before these fields existed) gain their defaults when
+// read: aiPolicy, claim publishedAt, draft roleRevision (taken as the current
+// role) and the root write counter (0 only for a file with no profiles).
+// Present-but-invalid values are still rejected by validation.
+const defaultRootRevision = raw => (Array.isArray(raw.profiles) && raw.profiles.length ? 1 : 0);
 function completeV2(raw) {
+  if (!('revision' in raw)) raw.revision = defaultRootRevision(raw);
   for (const p of Array.isArray(raw.profiles) ? raw.profiles : []) {
     for (const a of Array.isArray(p?.applications) ? p.applications : []) {
       if (!object(a)) continue;
       if (!('aiPolicy' in a)) a.aiPolicy = defaultAiPolicy();
+      for (const d of [a.draft, ...(Array.isArray(a.previousDrafts) ? a.previousDrafts : [])]) if (object(d) && !('roleRevision' in d)) d.roleRevision = a.roleRevision;
       if (object(a.research) && a.research.mode === 'host') {
         for (const [key] of CLAIM_LISTS) for (const claim of Array.isArray(a.research[key]) ? a.research[key] : []) if (object(claim) && !('publishedAt' in claim)) claim.publishedAt = '';
       }
@@ -428,15 +480,20 @@ function upgrade(raw) {
     if (!object(p)) return p;
     const memories = Array.isArray(p.memories) ? p.memories.map((m, index) => object(m) ? withDefaults(m, { code: `F${index + 1}`, confirmedVia: m.status === 'verified' ? 'app' : null }) : m) : p.memories;
     const highest = Array.isArray(memories) ? Math.max(0, ...memories.map(m => codeNumber(m?.code))) : 0;
-    const applications = Array.isArray(p.applications) ? p.applications.map(a => object(a) ? withDefaults(a, { deadline: '', outcome: 'none', notes: '', roleRevision: 0, previousDrafts: [], aiPolicy: defaultAiPolicy() }) : a) : p.applications;
+    const applications = Array.isArray(p.applications) ? p.applications.map(a => {
+      if (!object(a)) return a;
+      const upgradedApp = withDefaults(a, { deadline: '', outcome: 'none', notes: '', roleRevision: 0, previousDrafts: [], aiPolicy: defaultAiPolicy() });
+      if (object(upgradedApp.draft)) upgradedApp.draft = withDefaults(upgradedApp.draft, { roleRevision: 0 });
+      return upgradedApp;
+    }) : p.applications;
     return withDefaults({ ...p, memories, applications }, { writingSamples: [], settings: { chatConfirmation: false, spelling: 'auto' }, lastMemoryCode: highest });
   });
   const active = 'activeProfileId' in rest ? rest.activeProfileId : upgraded.find(p => object(p) && p.isDemo !== true && typeof p.id === 'string')?.id ?? null;
-  return { version: SCHEMA_VERSION, ...rest, activeProfileId: active, profiles: upgraded };
+  return { version: SCHEMA_VERSION, ...rest, activeProfileId: active, revision: 'revision' in rest ? rest.revision : defaultRootRevision(raw), profiles: upgraded };
 }
 function validateState(state) {
   // Reject malformed storage instead of silently resetting or repairing user data.
-  if (!object(state) || state.version !== SCHEMA_VERSION || !Array.isArray(state.profiles) || !(state.activeProfileId === null || typeof state.activeProfileId === 'string')) fail('Corrupt storage: invalid root', 500);
+  if (!object(state) || state.version !== SCHEMA_VERSION || !revision(state.revision) || !Array.isArray(state.profiles) || !(state.activeProfileId === null || typeof state.activeProfileId === 'string')) fail('Corrupt storage: invalid root', 500);
   const ids = new Set();
   const id = value => { if (typeof value !== 'string' || !value || ids.has(value)) fail('Corrupt storage: invalid or duplicate ID', 500); ids.add(value); };
   try {
@@ -495,7 +552,8 @@ function validateState(state) {
     if (state.activeProfileId !== null && !state.profiles.some(p => p.id === state.activeProfileId)) fail('Invalid active profile');
   } catch (error) { fail(`Corrupt storage: ${error.message}`, 500); }
 }
-const emptyState = () => ({ version: SCHEMA_VERSION, activeProfileId: null, profiles: [] });
+// revision counts writes to the file; 0 means nothing has been written since it was created.
+const emptyState = () => ({ version: SCHEMA_VERSION, activeProfileId: null, revision: 0, profiles: [] });
 
 // ---------------------------------------------------------------------------
 // Store
@@ -521,7 +579,7 @@ export class BrainStore {
     try {
       mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
       chmodPrivate(this.#directory, 0o700);
-      if (!this.#exists()) this.#mutate(() => ({ write: !this.#exists(), value: undefined }));
+      if (!this.#exists()) this.#mutate(() => ({ write: !this.#exists(), value: undefined }), { initial: true });
       else { this.#load(); chmodPrivate(this.#file, 0o600); }
     } catch (error) { this.#closed = true; if (!error.status) error.status = 500; throw error; }
   }
@@ -621,19 +679,44 @@ export class BrainStore {
   }
   // Runs fn on a fresh copy of the state under the lock. fn returns
   // { write, value }; written states are validated before they replace the file.
-  #mutate(fn) {
+  // Every write except the file's creation bumps the root revision.
+  #mutate(fn, { initial = false } = {}) {
     this.#ready();
     const token = this.#acquire();
     try {
       const state = copy(this.#load());
       const { write, value } = fn(state);
       if (write) {
+        if (!initial) state.revision++;
         try { validateState(state); } catch (error) { fail(`Refusing to save invalid data: ${error.message}`, 500); }
         if (!this.#holds(token)) fail('Lost the data folder lock; the change was not saved. Try again.', 503);
         this.#persist(state);
       }
       return value;
     } finally { this.#release(token); }
+  }
+  // Imports an older state.json into this folder when nothing a user wrote is in
+  // it: no profiles and no write since the file was created (root revision 0).
+  // The replaced file is kept as state.before-import-<time>.json. A legacy file
+  // without profiles is ignored; an unreadable one fails visibly (500).
+  // Returns { migrated, backup }.
+  adoptLegacy(sourceFile) {
+    this.#ready();
+    const text = readOptional(sourceFile);
+    if (text === null) return { migrated: false, backup: null };
+    let legacy;
+    try { legacy = upgrade(JSON.parse(text)); validateState(legacy); }
+    catch (error) { fail(`Older data in ${sourceFile} could not be read, so it was not imported: ${error instanceof SyntaxError ? 'invalid JSON' : error.message}`, 500); }
+    if (!legacy.profiles.length) return { migrated: false, backup: null };
+    return this.#mutate(state => {
+      if (state.profiles.length || state.revision !== 0) return { write: false, value: { migrated: false, backup: null } };
+      const current = readOptional(this.#file);
+      const backup = current === null ? null : join(this.#directory, `state.before-import-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.json`);
+      if (backup) writeFileSync(backup, current, { mode: 0o600, flag: 'wx' });
+      for (const key of Object.keys(state)) delete state[key];
+      Object.assign(state, copy(legacy));
+      return { write: true, value: { migrated: true, backup } };
+    });
   }
   #profile(state, id) { const p = state.profiles.find(item => item.id === id); if (!p) fail('Profile not found', 404); return p; }
   #app(p, id) { const a = p.applications.find(item => item.id === id); if (!a) fail('Application not found', 404); return a; }
@@ -817,8 +900,11 @@ export class BrainStore {
         p.interview.answers = p.interview.answers.filter(a => a.id !== m.source.id);
         for (const other of p.memories) if (other.source.kind === 'interview' && other.source.id === m.source.id && other.status !== 'verified') removed.add(other.id);
       }
+      // Only a fact that was ever confirmed could have been cited by a draft.
+      const citable = p.memories.some(item => removed.has(item.id) && (item.status === 'verified' || item.status === 'superseded' || item.confirmedAt !== null));
       p.memories = p.memories.filter(item => !removed.has(item.id));
       for (const item of p.memories) if (removed.has(item.supersedes)) item.supersedes = null;
+      if (!citable) return;
       for (const app of p.applications) {
         // Forgetting conservatively erases all derived prose, since human edits may
         // contain the forgotten fact without a complete machine-readable mapping.
@@ -889,11 +975,15 @@ export class BrainStore {
   }
   // Role fields discard research and bump inputRevision and roleRevision;
   // questions/location bump inputRevision but keep research; deadline, notes,
-  // outcome and aiPolicy bump nothing. Fields given with their current value change nothing.
+  // outcome and aiPolicy bump nothing (an aiPolicy change re-applies the policy
+  // check to the current host draft). Fields given with their current value change
+  // nothing. expectedInputRevision, when given, must match (409 otherwise).
   updateApplication(id, appId, patch) {
-    only(patch, [...ROLE_FIELDS, 'location', 'questions', 'deadline', 'notes', 'outcome', 'aiPolicy', 'draft', 'expectedDraftId']);
+    only(patch, [...ROLE_FIELDS, 'location', 'questions', 'deadline', 'notes', 'outcome', 'aiPolicy', 'draft', 'expectedDraftId', 'expectedInputRevision']);
+    const expectedInputRevision = expectedRevision(patch.expectedInputRevision, 'expectedInputRevision');
     return this.#change(id, p => {
-      const a = this.#app(p, appId); const fields = Object.keys(patch).filter(k => !['draft', 'expectedDraftId'].includes(k));
+      const a = this.#app(p, appId); const fields = Object.keys(patch).filter(k => !['draft', 'expectedDraftId', 'expectedInputRevision'].includes(k));
+      if (expectedInputRevision !== undefined && a.inputRevision !== expectedInputRevision) fail('The application changed since you read it; read it again and resend.', 409);
       if ('draft' in patch && fields.length) fail('Edit input and draft separately');
       if (fields.length) {
         const next = appInput(patch, true);
@@ -901,9 +991,11 @@ export class BrainStore {
         const roleChanged = ROLE_FIELDS.some(changed);
         const inputChanged = roleChanged || ['questions', 'location'].some(changed);
         if (!inputChanged && !['deadline', 'notes', 'outcome', 'aiPolicy'].some(changed)) return false;
+        const policyChanged = changed('aiPolicy');
         Object.assign(a, next);
-        if (inputChanged) { a.inputRevision++; staleDraft(a.draft, 'Editorial assessment is stale because the role or application questions changed.'); a.status = 'draft'; }
+        if (inputChanged) { a.inputRevision++; staleDraft(a.draft, 'Editorial assessment is stale because the role or application questions changed.'); reopen(a); }
         if (roleChanged) { a.roleRevision++; a.research = null; }
+        if (policyChanged) applyPolicy(a, a.draft);
       }
       if ('draft' in patch) {
         if (!a.draft || patch.expectedDraftId !== a.draft.id) fail('Draft version changed', 409);
@@ -913,18 +1005,30 @@ export class BrainStore {
         if ('answers' in patch.draft) {
           if (!Array.isArray(patch.draft.answers)) fail('Invalid answers');
           const edits = new Map();
-          for (const edit of patch.draft.answers) { only(edit, ['questionId', 'text']); if (!a.questions.some(q => q.id === edit.questionId) || edits.has(edit.questionId)) fail('Invalid edited question ID'); edits.set(edit.questionId, string(edit.text, 'answer', 100000, true)); }
+          for (const edit of patch.draft.answers) {
+            only(edit, ['questionId', 'text']);
+            if (typeof edit.questionId !== 'string' || edits.has(edit.questionId)) fail('Invalid edited question ID');
+            if (!a.questions.some(q => q.id === edit.questionId)) fail(`Unknown question ID: ${edit.questionId}. Edit only this application's questions.`, 422);
+            edits.set(edit.questionId, string(edit.text, 'answer', 100000, true));
+          }
           d.answers = d.answers.map(answer => ({ ...answer, text: edits.get(answer.questionId) ?? answer.text }));
+          // A question added after the draft was written has no entry yet: the edit creates it.
+          const missing = [...edits.keys()].filter(questionId => !d.answers.some(answer => answer.questionId === questionId));
+          if (missing.length) {
+            d.answers.push(...missing.map(questionId => ({ questionId, text: edits.get(questionId), evidenceIds: [], researchIds: [] })));
+            const order = new Map(a.questions.map((question, index) => [question.id, index]));
+            d.answers.sort((x, y) => (order.get(x.questionId) ?? order.size) - (order.get(y.questionId) ?? order.size));
+          }
         }
         if (d.quality) { d.quality.status = 'stale'; d.quality.summary = 'Editorial assessment is stale because this prose was edited after the AI check. Generate again to reassess; human review remains required.'; }
         d.id = randomUUID(); d.createdAt = now(); d.humanEdited = true;
         if (d.mode === 'host') {
-          // Re-run the checks on the edited text; keep carried_over only where the text is untouched.
+          // Re-run the checks on the edited text; keep the carry-over checks only where the text is untouched.
           const textOf = (draft, target) => target === 'coverLetter' ? draft.coverLetter : draft.answers.find(answer => answer.questionId === target)?.text;
-          const carried = a.draft.checks.filter(check => check.code === 'carried_over' && textOf(d, check.target) === textOf(a.draft, check.target));
+          const carried = a.draft.checks.filter(check => CARRY_CODES.has(check.code) && textOf(d, check.target) === textOf(a.draft, check.target));
           d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried, ...policyChecks(a)];
         }
-        retire(a, a.draft); a.draft = d; a.status = 'draft';
+        retire(a, a.draft); a.draft = d; reopen(a);
       }
       a.updatedAt = now();
     });
@@ -942,17 +1046,58 @@ export class BrainStore {
       const a = this.#app(p, appId); if (a.inputRevision !== expectedInputRevision) fail('Application changed during research', 409);
       if (!object(research) || !['offline', 'cloud'].includes(research.mode) || typeof research.status !== 'string') fail('Invalid research');
       a.research = { ...copy(research), id: randomUUID(), inputRevision: a.inputRevision };
-      staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); a.status = 'draft'; a.updatedAt = now();
+      staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); reopen(a); a.updatedAt = now();
     });
   }
-  // Research the host model (Claude/ChatGPT) did with its own web tools.
-  saveHostResearch(id, appId, research) {
+  // Research the host model (Claude/ChatGPT) did with its own web tools. Pass the
+  // revisions read before checking sources: if either moved, the role may have
+  // changed underneath the research, so it is refused with 409.
+  saveHostResearch(id, appId, research, options = {}) {
     if (!object(research)) fail('Invalid research');
+    only(options, ['expectedRoleRevision', 'expectedInputRevision']);
+    const expectedRole = expectedRevision(options.expectedRoleRevision, 'expectedRoleRevision');
+    const expectedInput = expectedRevision(options.expectedInputRevision, 'expectedInputRevision');
     const body = hostResearchBody(research);
     return this.#change(id, p => {
       const a = this.#app(p, appId);
+      if ((expectedRole !== undefined && a.roleRevision !== expectedRole) || (expectedInput !== undefined && a.inputRevision !== expectedInput)) fail('The role changed while sources were being checked; research again.', 409);
       a.research = { ...body, id: randomUUID(), inputRevision: a.inputRevision, roleRevision: a.roleRevision };
-      staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); a.status = 'draft'; a.updatedAt = now();
+      staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); reopen(a); a.updatedAt = now();
+    });
+  }
+  // Records the result of checking claims against their sources, for the current research only.
+  // `results` is [{ id: claimId, verification: { status, checkedAt, url, detail } }]. Only those
+  // claims' verification fields change: no revision moves, the draft is not made stale, and the
+  // research id and status stay as they are, so drafts citing the research remain current.
+  // 409 when the research was replaced (or discarded) since the caller read researchId.
+  updateResearchVerification(id, appId, input) {
+    if (!object(input)) fail('Invalid verification update');
+    only(input, ['researchId', 'results']);
+    const researchId = string(input.researchId, 'researchId', 200);
+    if (!Array.isArray(input.results) || input.results.length > 150) fail('Invalid results (at most 150)');
+    const results = new Map();
+    for (const item of input.results) {
+      if (!object(item)) fail('Invalid verification result');
+      only(item, ['id', 'verification']);
+      const claimId = string(item.id, 'claim ID', 40);
+      if (results.has(claimId)) fail(`Duplicate claim ID in results: ${claimId}`);
+      if (!object(item.verification)) fail(`Claim ${claimId} needs a verification`);
+      results.set(claimId, verification(item.verification));
+    }
+    return this.#change(id, p => {
+      const a = this.#app(p, appId);
+      if (a.research?.id !== researchId) fail('The research changed since it was checked; call verify_research again', 409);
+      if (a.research.mode !== 'host') fail('Only research saved by the assistant can be re-checked');
+      const claims = new Map(CLAIM_LISTS.flatMap(([key]) => a.research[key].map(claim => [claim.id, claim])));
+      const unknown = [...results.keys()].filter(claimId => !claims.has(claimId));
+      if (unknown.length) fail(`Unknown research claim IDs: ${unknown.join(', ')}`, 422, { unknownClaimIds: unknown });
+      let changed = false;
+      for (const [claimId, next] of results) {
+        const claim = claims.get(claimId);
+        if (isDeepStrictEqual(claim.verification, next)) continue;
+        claim.verification = next; changed = true;
+      }
+      return changed ? undefined : false;
     });
   }
   saveDraft(id, appId, draft, { expectedBrainRevision, expectedInputRevision, expectedResearchId, expectedDraftId, expectedHistoryLength } = {}) {
@@ -977,16 +1122,18 @@ export class BrainStore {
         const text = answers.find(answer => answer.questionId === question.id).text;
         return (question.maxWords && text.trim().split(/\s+/u).filter(Boolean).length > question.maxWords) || (question.maxChars && [...text].length > question.maxChars);
       })) fail('Over-limit answers cannot be assessed', 422);
-      const next = { mode: draft.mode, coverLetter: string(draft.coverLetter, 'coverLetter', 100000, true), answers, evidenceIds: checkRefs(draft.evidenceIds, active, 'evidenceIds'), researchIds: checkRefs(draft.researchIds, researched, 'researchIds'), missingFacts: refs(draft.missingFacts, 'missingFacts'), warnings: refs(draft.warnings, 'warnings'), id: randomUUID(), brainRevision: p.brainRevision, inputRevision: a.inputRevision, researchId: a.research?.id ?? null, createdAt: now(), stale: false, humanEdited: false };
+      const next = { mode: draft.mode, coverLetter: string(draft.coverLetter, 'coverLetter', 100000, true), answers, evidenceIds: checkRefs(draft.evidenceIds, active, 'evidenceIds'), researchIds: checkRefs(draft.researchIds, researched, 'researchIds'), missingFacts: refs(draft.missingFacts, 'missingFacts'), warnings: refs(draft.warnings, 'warnings'), id: randomUUID(), brainRevision: p.brainRevision, inputRevision: a.inputRevision, roleRevision: a.roleRevision, researchId: a.research?.id ?? null, createdAt: now(), stale: false, humanEdited: false };
       if (draft.quality !== undefined) next.quality = assessment;
       retire(a, a.draft); a.draft = next;
-      a.status = 'draft'; a.updatedAt = now();
+      reopen(a); a.updatedAt = now();
     });
   }
   // Builds the draft a host save would store, without id/createdAt. Shared by
   // saveHostDraft and previewHostDraft so a dry run and a save never disagree.
   #buildHostDraft(p, a, input, { preview }) {
-    only(input, ['baseDraftId', 'coverLetter', 'answers', 'missingFacts', 'critique', 'host']);
+    only(input, ['baseDraftId', 'coverLetter', 'coverLetterEvidenceIds', 'coverLetterResearchIds', 'answers', 'missingFacts', 'critique', 'host']);
+    // Citations belong to the text they support, as an answer's do: they come with the letter.
+    if (input.coverLetter === undefined && COVER_LETTER_CITATION_KEYS.some(key => input[key] !== undefined)) fail('coverLetterEvidenceIds and coverLetterResearchIds go with coverLetter: send the letter text with its citations');
     if (!preview && !('baseDraftId' in input)) fail('baseDraftId is required: the current draft id, or null when there is no draft');
     if ('baseDraftId' in input && input.baseDraftId !== null && typeof input.baseDraftId !== 'string') fail('Invalid baseDraftId');
     if (!preview && (a.draft?.id ?? null) !== input.baseDraftId) fail('draft changed since you read it. Read the application again and apply your changes to the current draft.', 409);
@@ -1014,6 +1161,9 @@ export class BrainStore {
       if (!questionIds.has(answer.questionId)) { bad.unknownQuestionIds.push(answer.questionId); given.set(answer.questionId, null); continue; }
       given.set(answer.questionId, { questionId: answer.questionId, text: answer.text, evidenceIds: unique(evidence(answer.evidenceIds)), researchIds: research(answer.researchIds) });
     }
+    // The letter's citations are checked exactly like an answer's, in the same 422.
+    const letterGiven = input.coverLetter === undefined ? null
+      : { evidenceIds: unique(evidence(input.coverLetterEvidenceIds)), researchIds: unique(research(input.coverLetterResearchIds)) };
     if (bad.unknownQuestionIds.length || bad.badEvidenceIds.length || bad.badResearchIds.length) {
       const parts = [];
       if (reasons.length) parts.push(`evidence must be confirmed facts: ${reasons.join(', ')}`);
@@ -1021,29 +1171,48 @@ export class BrainStore {
       if (bad.unknownQuestionIds.length) parts.push(`unknown question IDs: ${bad.unknownQuestionIds.join(', ')}`);
       fail(`Draft not saved; fix these references: ${parts.join('; ')}.`, 422, { unknownQuestionIds: unique(bad.unknownQuestionIds), badEvidenceIds: unique(bad.badEvidenceIds), badResearchIds: unique(bad.badResearchIds) });
     }
+    // Carried-over text keeps its words. It is flagged improve (carried_over) when
+    // its base was out of date, and must_fix when a fact it cited is no longer
+    // confirmed (evidence_withdrawn) or it was written for an earlier role (role_changed).
     const carried = []; const warnings = [];
     const carriedDetail = 'Carried over unchanged from a draft that was out of date. Check it against the current facts, role and research.';
+    const roleChanged = Boolean(base) && base.roleRevision !== a.roleRevision;
     const answers = a.questions.map(question => {
       if (given.has(question.id)) return given.get(question.id);
       const prior = base?.answers.find(answer => answer.questionId === question.id);
       if (!prior) return { questionId: question.id, text: '', evidenceIds: [], researchIds: [] };
       const evidenceIds = prior.evidenceIds.filter(ref => verified.has(ref)); const researchIds = prior.researchIds.filter(ref => claims.has(ref));
       if (evidenceIds.length !== prior.evidenceIds.length || researchIds.length !== prior.researchIds.length) warnings.push(`The carried-over answer to ${question.id} cited facts or research that are no longer current; those citations were dropped.`);
-      if (baseStale && prior.text.trim()) carried.push({ target: question.id, code: 'carried_over', severity: 'improve', detail: carriedDetail });
+      if (prior.text.trim()) {
+        const withdrawn = prior.evidenceIds.filter(ref => !verified.has(ref));
+        if (baseStale) carried.push({ target: question.id, code: 'carried_over', severity: 'improve', detail: carriedDetail });
+        if (withdrawn.length) carried.push({ target: question.id, code: EVIDENCE_WITHDRAWN, severity: 'must_fix', detail: withdrawnDetail(p, withdrawn) });
+        if (roleChanged) carried.push({ target: question.id, code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
+      }
       return { questionId: question.id, text: prior.text, evidenceIds, researchIds };
     });
-    let coverLetter;
-    if (input.coverLetter !== undefined) coverLetter = string(input.coverLetter, 'coverLetter', 100000, true);
+    let coverLetter; let letter;
+    if (input.coverLetter !== undefined) { coverLetter = string(input.coverLetter, 'coverLetter', 100000, true); letter = letterGiven; }
     else {
+      // A carried-over letter keeps its citations under the same rules as a carried-over answer.
       coverLetter = base?.coverLetter ?? '';
-      if (baseStale && coverLetter.trim()) carried.push({ target: 'coverLetter', code: 'carried_over', severity: 'improve', detail: carriedDetail });
+      const priorEvidence = base?.coverLetterEvidenceIds ?? []; const priorResearch = base?.coverLetterResearchIds ?? [];
+      letter = { evidenceIds: priorEvidence.filter(ref => verified.has(ref)), researchIds: priorResearch.filter(ref => claims.has(ref)) };
+      if (letter.evidenceIds.length !== priorEvidence.length || letter.researchIds.length !== priorResearch.length) warnings.push('The carried-over cover letter cited facts or research that are no longer current; those citations were dropped.');
+      if (coverLetter.trim()) {
+        const withdrawn = priorEvidence.filter(ref => !verified.has(ref));
+        if (baseStale) carried.push({ target: 'coverLetter', code: 'carried_over', severity: 'improve', detail: carriedDetail });
+        if (withdrawn.length) carried.push({ target: 'coverLetter', code: EVIDENCE_WITHDRAWN, severity: 'must_fix', detail: withdrawnDetail(p, withdrawn, 'the cover letter') });
+        if (roleChanged) carried.push({ target: 'coverLetter', code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
+      }
     }
     const draft = {
-      mode: 'host', coverLetter, answers,
-      evidenceIds: unique(answers.flatMap(answer => answer.evidenceIds)), researchIds: unique(answers.flatMap(answer => answer.researchIds)),
+      mode: 'host', coverLetter, coverLetterEvidenceIds: letter.evidenceIds, coverLetterResearchIds: letter.researchIds, answers,
+      // Draft-level citations are the union of the answers' and the letter's.
+      evidenceIds: unique([...answers.flatMap(answer => answer.evidenceIds), ...letter.evidenceIds]), researchIds: unique([...answers.flatMap(answer => answer.researchIds), ...letter.researchIds]),
       missingFacts: textList(input.missingFacts ?? [], 'missingFacts', 100, 2000), warnings, checks: [],
       critique: critique(input.critique, new Set(['coverLetter', 'draft', ...questionIds])), host: string(input.host, 'host', 200, true),
-      id: null, brainRevision: p.brainRevision, inputRevision: a.inputRevision, researchId: a.research?.id ?? null, createdAt: null, stale: false, humanEdited: false
+      id: null, brainRevision: p.brainRevision, inputRevision: a.inputRevision, roleRevision: a.roleRevision, researchId: a.research?.id ?? null, createdAt: null, stale: false, humanEdited: false
     };
     draft.checks = [...this.#runChecks(p, a, draft), ...carried, ...policyChecks(a)];
     return draft;
@@ -1060,7 +1229,7 @@ export class BrainStore {
       const a = this.#app(p, appId);
       const draft = this.#buildHostDraft(copy(p), copy(a), input, { preview: false });
       draft.id = randomUUID(); draft.createdAt = now();
-      retire(a, a.draft); a.draft = draft; a.status = 'draft'; a.updatedAt = now();
+      retire(a, a.draft); a.draft = draft; reopen(a); a.updatedAt = now();
     });
   }
   restoreDraft(id, appId, previousDraftId) {
@@ -1071,7 +1240,8 @@ export class BrainStore {
       const [restored] = a.previousDrafts.splice(index, 1);
       retire(a, a.draft);
       if (!restored.stale && !revisionsMatch(p, a, restored)) staleDraft(restored, 'Editorial assessment is stale because this earlier draft was restored after the facts, role or research changed.');
-      a.draft = restored; a.status = 'draft'; a.updatedAt = now();
+      applyPolicy(a, restored);
+      a.draft = restored; reopen(a); a.updatedAt = now();
     });
   }
   recordApplication(id, appId, input) {
@@ -1089,12 +1259,23 @@ export class BrainStore {
         if (!answer || !answer.text.trim()) fail('Every required application question needs a nonempty answer', 422);
         if ((question.maxWords && answer.text.trim().split(/\s+/u).filter(Boolean).length > question.maxWords) || (question.maxChars && [...answer.text].length > question.maxChars)) fail('Answer exceeds declared limit', 422);
       }
+      if (input.status === 'reviewed') {
+        const keys = unique((d.checks ?? []).filter(check => REVIEW_BLOCKING_CODES.includes(check.code)).map(check => JSON.stringify([check.target, check.code])));
+        const blockingChecks = keys.map(key => { const [target, code] = JSON.parse(key); return { target, code }; });
+        if (blockingChecks.length) fail(`Fix these before marking the draft reviewed: ${blockingChecks.map(item => `${item.target} (${item.code})`).join(', ')}. Re-save or edit those answers, then review again.`, 422, { blockingChecks });
+      }
       const reviewed = a.history.findLast(event => event.status === 'reviewed' && event.draftId === d.id);
-      if (input.status === 'submitted' && (!reviewed || a.status !== 'reviewed')) fail('Review this exact draft before recording submitted', 409);
+      // Before submission, "reviewed" status proves no edit since the review. After
+      // it, status stays submitted, so a re-submission needs a review as the latest event.
+      const last = a.history.at(-1);
+      const ready = a.status === 'submitted' ? last?.status === 'reviewed' && last.draftId === d.id : a.status === 'reviewed';
+      if (input.status === 'submitted' && (!reviewed || !ready)) fail('Review this exact draft before recording submitted', 409);
       a.history.push({ eventId: input.eventId, status: input.status, timestamp: now(), draftId: d.id, version: d.id, coverLetter: d.coverLetter, answers: copy(d.answers), evidenceIds: unique([...d.evidenceIds, ...d.answers.flatMap(answer => answer.evidenceIds)]), ...(d.quality === undefined ? {} : { quality: copy(d.quality) }) });
-      a.status = input.status; a.updatedAt = now();
+      if (a.status !== 'submitted') a.status = input.status;
+      a.updatedAt = now();
       if (input.status === 'reviewed' && !reviewed) {
-        for (const answer of d.answers) if (answer.text.trim()) p.memories.push({ ...memory({ category: 'application-answer', label: `${a.company}: ${a.questions.find(q => q.id === answer.questionId).text}`, content: answer.text, source: { kind: 'application', id: a.id, label: `Reviewed draft ${d.id}` } }), code: nextCode(p) });
+        const questionText = questionId => a.questions.find(q => q.id === questionId)?.text ?? questionId;
+        for (const answer of d.answers) if (answer.text.trim()) p.memories.push({ ...memory({ category: 'application-answer', label: clip(`${a.company}: ${questionText(answer.questionId)}`, MAX_LABEL_LENGTH), content: answer.text, source: { kind: 'application', id: a.id, label: `Reviewed draft ${d.id}` } }), code: nextCode(p) });
       }
     });
   }

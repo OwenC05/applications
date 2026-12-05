@@ -16,7 +16,7 @@ import { ToolError } from './protocol.mjs';
 import { AI_POLICY_STATUSES, OUTCOMES, POSTING_SOURCE, SECTORS, SPELLINGS, findMemory, isDraftCurrent, researchIsCurrent } from '../store.mjs';
 import { AI_PHRASES, checkDraft, classifyQuestion, countChars, countWords, phrasesInSamples } from '../checks.mjs';
 import { exportApplication, exportFileName } from '../export.mjs';
-import { excerptMatches, verifyClaims } from '../verify.mjs';
+import { excerptMatches, excerptProblem, verifyClaims } from '../verify.mjs';
 import { getInterviewProgress, getInterviewQuestions } from '../interview.mjs';
 import { exportsDir, resolvePort } from '../paths.mjs';
 import { PLUGIN_ROOT, PROBE_TIMEOUT_MS, appUrl, dataDirWarning, openWorkspace, probeApp } from './launcher.mjs';
@@ -24,7 +24,7 @@ import { PLUGIN_ROOT, PROBE_TIMEOUT_MS, appUrl, dataDirWarning, openWorkspace, p
 export const TOOL_NAMES = Object.freeze([
   'get_workspace', 'create_profile', 'list_facts', 'propose_facts', 'confirm_facts', 'get_voice', 'update_voice',
   'get_interview', 'save_interview_answer', 'list_applications', 'get_application', 'save_application',
-  'save_research', 'check_draft', 'save_draft', 'export_application', 'update_application_status', 'open_workspace',
+  'save_research', 'verify_research', 'check_draft', 'save_draft', 'export_application', 'update_application_status', 'open_workspace',
 ]);
 export const HOSTS = Object.freeze(['claude', 'chatgpt', 'codex', 'other']);
 
@@ -56,7 +56,7 @@ const LIMIT = label => ({ type: ['integer', 'null'], minimum: 1, maximum: 100000
 const QUESTION = {
   type: 'object',
   properties: {
-    id: str('Your stable question id (q1, q2…). Omit to have one generated.', 200),
+    id: str('The question id (q1, q2…). When you resend or edit an existing question, keep its id from get_application. Omit it for a new question to have one generated; a question sent without an id keeps the id of the existing question with the same text.', 200),
     text: str('The question, word for word as the form asks it.', 10000),
     maxWords: LIMIT('Word'),
     maxChars: LIMIT('Character (including spaces)'),
@@ -75,6 +75,9 @@ const ANSWER = {
   required: ['questionId', 'text'],
   additionalProperties: false,
 };
+// The cover letter's own citations, checked like an answer's. They go with coverLetter.
+const LETTER_EVIDENCE = { type: 'array', maxItems: 50, items: str('A confirmed fact code (F12) or fact id.', 200), description: 'The confirmed facts the cover letter relies on, as codes (F12) or ids. Send them with coverLetter; cite a motivation or interest fact for why the student wants this job.' };
+const LETTER_RESEARCH = { type: 'array', maxItems: 50, items: str('A research claim id, e.g. fact-1.', 40), description: 'The research claim ids the cover letter relies on. Send them with coverLetter.' };
 const claimSchema = ({ priority = false } = {}) => ({
   type: 'object',
   properties: {
@@ -166,6 +169,8 @@ function answerCounts(app, draft, sent = null) {
   });
 }
 const coverLetterCounts = text => (nonEmpty(text) ? { words: countWords(text), chars: countChars(text) } : null);
+// The cover-letter fields of a draft input, leaving out those not sent.
+const letterInput = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 
 function claimOut(claim) {
   return {
@@ -176,6 +181,43 @@ function claimOut(claim) {
   };
 }
 const claimLists = research => ['companyFacts', 'requirements', 'hiringPriorities'].flatMap(key => (Array.isArray(research?.[key]) ? research[key] : []));
+const hasWebSource = claim => (claim.sourceUrls ?? []).some(url => url !== POSTING_SOURCE);
+
+// Research verification happens in two steps. save_research never touches the network: it checks
+// "posting" excerpts against the saved job description and saves web excerpts as unchecked.
+// verify_research (the only open-world tool) then checks web excerpts against their live pages.
+const UNCHECKED_DETAIL = 'Not checked yet: call verify_research.';
+const RECHECK = new Set(['unchecked', 'not_found', 'unreachable']);
+
+/** A "posting" excerpt checked against the job description saved with the application. */
+function postingVerdict(jobDescription, excerpt, checkedAt) {
+  const text = excerpt.trim();
+  const weak = excerptProblem(text);
+  if (weak) return { status: 'skipped', url: POSTING_SOURCE, checkedAt, detail: weak };
+  if (excerptMatches(jobDescription, text)) return { status: 'verified', url: POSTING_SOURCE, checkedAt, detail: 'Excerpt found in the job posting saved with this application.' };
+  return { status: 'not_found', url: POSTING_SOURCE, checkedAt, detail: 'The excerpt is not in the job posting saved with this application.' };
+}
+
+/** The verdict save_research stores: a posting match is final; a web source waits for verify_research. */
+function localVerdict(jobDescription, claim, checkedAt) {
+  const posting = claim.sourceUrls.includes(POSTING_SOURCE) ? postingVerdict(jobDescription, claim.excerpt, checkedAt) : null;
+  const web = hasWebSource(claim);
+  if (posting && (posting.status === 'verified' || !web)) return posting;
+  if (web) return { status: 'unchecked', url: null, checkedAt, detail: UNCHECKED_DETAIL };
+  return { status: 'skipped', url: null, checkedAt, detail: 'No source to check.' };
+}
+
+/** Claims as the research tools return them, with what to do about each problem. */
+function researchResult(research, { retry }) {
+  const claims = claimLists(research).map(claim => ({ id: claim.id, verification: { status: claim.verification.status, url: claim.verification.url, detail: claim.verification.detail } }));
+  const byStatus = status => claims.filter(claim => claim.verification.status === status).map(claim => claim.id);
+  const hints = [];
+  if (byStatus('not_found').length) hints.push(`Not found on the source: ${byStatus('not_found').join(', ')}. For each, re-copy the excerpt verbatim or use a different source; ${retry}`);
+  const unreachable = [...byStatus('unreachable'), ...byStatus('blocked')];
+  if (unreachable.length) hints.push(`Could not be checked (page unreachable or not public): ${unreachable.join(', ')}. Prefer another public page for the same fact; otherwise tell the student these were not checked automatically.`);
+  if (research.status === 'incomplete') hints.push('Research is incomplete: it needs at least one company fact and one requirement.');
+  return { claims, verified: byStatus('verified').length, unchecked: byStatus('unchecked').length, hint: hints.join(' ') };
+}
 
 function applicationListItem(profile, app, today) {
   const draft = app.draft;
@@ -193,6 +235,69 @@ function applicationListItem(profile, app, today) {
 }
 const questionsOut = app => app.questions.map(q => ({ id: q.id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null }));
 
+// Draft answers are keyed by question id, so a question must keep its id for as long as it exists,
+// and an id that any answer was saved under must never be handed to another question.
+const questionKey = text => text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
+const GENERATED_ID = /^q(\d{1,9})$/u;
+
+/**
+ * Every question id the application still records: its questions, and the answers in its draft,
+ * earlier drafts and review history. An id that was removed before any answer used it leaves no
+ * trace and may be generated again; no answer can move, because none was ever stored under it.
+ */
+function usedQuestionIds(app) {
+  if (!app) return [];
+  const answers = [app.draft, ...(app.previousDrafts ?? []), ...(app.history ?? [])].flatMap(item => item?.answers ?? []);
+  return [...app.questions.map(q => q.id), ...answers.map(answer => answer.questionId)];
+}
+
+/**
+ * The question list save_application stores. `replace` (the questions field) replaces the list and
+ * `add` (addQuestions) appends, skipping texts already listed. A question keeps an existing id:
+ * an explicit id first, otherwise the id of the unclaimed existing question with the same
+ * normalised text. Every other question gets q<n> after the highest n the application records
+ * (usedQuestionIds), so inserting, reordering or removing questions never moves an answer.
+ */
+function buildQuestions({ replace, add, app }) {
+  const current = app?.questions ?? [];
+  const list = replace ?? current;
+  const claimed = new Set(list.map(q => q.id).filter(Boolean));
+  const byText = new Map();
+  for (const q of current) {
+    const key = questionKey(q.text);
+    if (!claimed.has(q.id) && !byText.has(key)) byText.set(key, q.id);
+  }
+  const matched = list.map(q => {
+    if (q.id) return q;
+    const key = questionKey(q.text);
+    const id = byText.get(key);
+    if (!id) return q;
+    byText.delete(key);
+    return { ...q, id };
+  });
+  const known = new Set(matched.map(q => questionKey(q.text)));
+  const skipped = [];
+  const additions = (add ?? []).filter(q => {
+    const key = questionKey(q.text);
+    if (known.has(key)) { skipped.push(q.text); return false; }
+    known.add(key);
+    return true;
+  });
+  const all = [...matched, ...additions];
+  const taken = new Set([...usedQuestionIds(app), ...all.map(q => q.id).filter(Boolean)]);
+  let n = 0;
+  for (const id of taken) n = Math.max(n, Number(GENERATED_ID.exec(id)?.[1] ?? 0));
+  const questions = all.map(q => {
+    let id = q.id;
+    if (!id) {
+      do { n += 1; id = `q${n}`; } while (taken.has(id));
+      taken.add(id);
+    }
+    return { id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
+  });
+  return { questions, skipped };
+}
+
 function queryTerms(query) {
   return [...new Set((query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(term => !STOPWORDS.has(term)))];
 }
@@ -200,7 +305,7 @@ function queryTerms(query) {
 // ---------------------------------------------------------------------------
 
 /**
- * Builds the 18 tools over one store. Everything is injectable for tests:
+ * Builds the 19 tools over one store. Everything is injectable for tests:
  * - `store`: a BrainStore, or a function returning one (opened lazily; may throw ToolError);
  * - `dataDir`: the folder the store uses (exports go to `<dataDir>/exports`);
  * - `env`: for COPILOT_PORT/PORT and COPILOT_NO_BROWSER;
@@ -280,8 +385,8 @@ export function createTools({
     return steps;
   }
 
-  // Research verification: "posting" sources are checked against the saved job description
-  // locally; real URLs go to verifyClaims. With several sources the most informative wins.
+  // verify_research: "posting" sources are checked against the saved job description locally;
+  // real URLs go to verifyClaims. With several sources the most informative wins.
   async function verifyAll(app, claims) {
     const stamp = now().toISOString();
     const web = claims.map(c => ({ id: c.id, sourceUrls: c.sourceUrls.filter(url => url !== POSTING_SOURCE), supportExcerpt: c.excerpt })).filter(c => c.sourceUrls.length);
@@ -290,12 +395,7 @@ export function createTools({
     return new Map(claims.map(claim => {
       const candidates = [];
       if (byId.has(claim.id)) candidates.push(byId.get(claim.id));
-      if (claim.sourceUrls.includes(POSTING_SOURCE)) {
-        const excerpt = claim.excerpt.trim();
-        if (excerpt.length < 10) candidates.push({ status: 'skipped', url: POSTING_SOURCE, checkedAt: stamp, detail: 'Excerpt is too short to verify (under 10 characters).' });
-        else if (excerptMatches(app.jobDescription, excerpt)) candidates.push({ status: 'verified', url: POSTING_SOURCE, checkedAt: stamp, detail: 'Excerpt found in the job posting saved with this application.' });
-        else candidates.push({ status: 'not_found', url: POSTING_SOURCE, checkedAt: stamp, detail: 'The excerpt is not in the job posting saved with this application.' });
-      }
+      if (claim.sourceUrls.includes(POSTING_SOURCE)) candidates.push(postingVerdict(app.jobDescription, claim.excerpt, stamp));
       if (!candidates.length) candidates.push({ status: 'skipped', url: null, checkedAt: stamp, detail: 'No source to check.' });
       const best = candidates.reduce((a, b) => (RANK[b.status] > RANK[a.status] ? b : a));
       return [claim.id, { status: best.status, checkedAt: best.checkedAt ?? stamp, url: best.url ?? null, detail: String(best.detail ?? '').slice(0, 4000) }];
@@ -637,6 +737,7 @@ export function createTools({
             id: draft.id, current: isDraftCurrent(profile, app), stale: draft.stale === true, humanEdited: draft.humanEdited === true,
             mode: draft.mode, host: draft.host ?? '', createdAt: draft.createdAt ?? null,
             coverLetter: draft.coverLetter ?? '', coverLetterCounts: coverLetterCounts(draft.coverLetter),
+            coverLetterEvidence: (draft.coverLetterEvidenceIds ?? []).map(id => factRef(profile, id)), coverLetterResearchIds: draft.coverLetterResearchIds ?? [],
             answers: draft.answers.map(answer => ({
               questionId: answer.questionId, text: answer.text,
               ...(counts.get(answer.questionId) ?? { words: countWords(answer.text), chars: countChars(answer.text), maxWords: null, maxChars: null }),
@@ -682,13 +783,13 @@ export function createTools({
         location: { type: 'string', maxLength: 4000, description: 'Office or location, e.g. "London (hybrid)".' },
         deadline: { type: 'string', maxLength: 10, pattern: '^(\\d{4}-\\d{2}-\\d{2})?$', description: 'Application deadline as YYYY-MM-DD, or "" when there is none.' },
         jobDescription: str('The posting text, with requirements kept verbatim. Needed to create an application.', 100000),
-        questions: { type: 'array', maxItems: 100, items: QUESTION, description: 'REPLACES the whole question list (answers to questions you leave out are dropped from future drafts). Send every question, in form order. To add one question, use addQuestions instead.' },
+        questions: { type: 'array', maxItems: 100, items: QUESTION, description: 'REPLACES the whole question list (answers to questions you leave out are dropped from future drafts). Send every question, in form order, with its id from get_application. Questions keep their ids however you reorder them, so saved answers stay with their questions; a new question gets an id never used before. To add one question, use addQuestions instead.' },
         addQuestions: { type: 'array', minItems: 1, maxItems: 20, items: QUESTION, description: 'Questions to append to the existing list; ids are generated as q<n> when missing. A question whose text is already in the list is skipped.' },
         notes: { type: 'string', maxLength: 10000, description: 'Free notes, e.g. the AI policy wording and where it was found. Replaces the current notes.' },
         aiPolicy: objectSchema({
           status: { type: 'string', enum: [...AI_POLICY_STATUSES], description: 'unknown (not checked), none_found, allowed, conditional, own_draft_first (the student writes first; AI may refine), or banned.' },
           quote: { type: 'string', maxLength: 1000, description: 'The employer\'s exact words about AI use.' },
-          url: { type: 'string', maxLength: 2000, pattern: `^(${URL_PATTERN.slice(1, -1)})?$`, description: 'Where the policy was found (http or https).' },
+          url: { type: 'string', maxLength: 2000, pattern: `^(posting|${URL_PATTERN.slice(1, -1)})?$`, description: 'Where the policy was found: an http(s) URL, or "posting" when the saved job description states it.' },
         }, ['status'], 'The employer\'s stated policy on AI-written applications (from the posting, form or careers site). The check date is set for you.'),
       }),
       annotations: writes(),
@@ -698,25 +799,9 @@ export function createTools({
         for (const key of ['company', 'role', 'sector', 'url', 'companyUrl', 'location', 'deadline', 'jobDescription', 'notes']) if (fields[key] !== undefined) patch[key] = fields[key];
         if (aiPolicy !== undefined) patch.aiPolicy = { status: aiPolicy.status, quote: aiPolicy.quote ?? '', url: aiPolicy.url ?? '', checkedAt: now().toISOString() };
         const existing = applicationId === undefined ? null : findApp(profile, applicationId);
-        const base = fields.questions ?? existing?.questions ?? [];
-        const skippedQuestions = [];
+        let skippedQuestions = [];
         if (fields.questions !== undefined || addQuestions !== undefined) {
-          const known = new Set(base.map(q => q.text.trim().toLowerCase()));
-          const additions = (addQuestions ?? []).filter(q => {
-            const key = q.text.trim().toLowerCase();
-            if (known.has(key)) { skippedQuestions.push(q.text); return false; }
-            known.add(key); return true;
-          });
-          const list = [...base, ...additions];
-          const taken = new Set(list.map(q => q.id).filter(Boolean));
-          let n = 0;
-          patch.questions = list.map(q => {
-            if (q.id) return { id: q.id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
-            let id;
-            do { n += 1; id = `q${n}`; } while (taken.has(id));
-            taken.add(id);
-            return { id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null };
-          });
+          ({ questions: patch.questions, skipped: skippedQuestions } = buildQuestions({ replace: fields.questions, add: addQuestions, app: existing }));
         }
         let updated;
         let app;
@@ -734,7 +819,9 @@ export function createTools({
           };
         }
         if (!Object.keys(patch).length) throw new ToolError('Nothing to update: send the fields that change (for example deadline, questions, addQuestions, notes or aiPolicy).');
-        updated = run(() => s.updateApplication(profile.id, existing.id, patch));
+        // The question list was built from the snapshot read above: if the application changed since
+        // (for example in the app), the store refuses with 409 instead of overwriting that edit.
+        updated = run(() => s.updateApplication(profile.id, existing.id, { ...patch, expectedInputRevision: existing.inputRevision }));
         app = updated.applications.find(item => item.id === existing.id);
         const researchKept = Boolean(existing.research) && Boolean(app.research);
         const draftStale = Boolean(app.draft) && !isDraftCurrent(updated, app);
@@ -751,8 +838,8 @@ export function createTools({
     },
     {
       name: 'save_research',
-      title: 'Save verified employer research',
-      description: 'Save employer research you did with your own web tools, so drafts can cite it. Each company fact and requirement needs sourceUrls and an excerpt copied verbatim from the page (or "posting" for the saved job description); hiring priorities are your inferences and must cite supportingClaimIds. Every excerpt is checked against its source unless verify is false: fix not_found claims (re-copy the excerpt verbatim or use another source) and save again. Saving replaces the application\'s previous research, so keep claim ids stable.',
+      title: 'Save employer research',
+      description: 'Save employer research you did with your own web tools, so drafts can cite it. Each company fact and requirement needs sourceUrls and an excerpt copied verbatim from the page (or "posting" for the saved job description); hiring priorities are your inferences and must cite supportingClaimIds. Posting excerpts are checked here against the saved job description; web excerpts are saved as "unchecked" without any network access, so call verify_research next to check them on their pages. Saving replaces the application\'s previous research, so keep claim ids stable.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
@@ -762,10 +849,11 @@ export function createTools({
         hiringPriorities: { type: 'array', maxItems: 50, items: claimSchema({ priority: true }), description: 'Your inferences about what will matter most, each citing supportingClaimIds.' },
         unknowns: { type: 'array', maxItems: 50, items: str('Something you looked for and could not find.', 2000), description: 'What you looked for and did not find, e.g. "No AI policy found on the careers site".' },
         host: HOST_FIELD,
-        verify: { type: 'boolean', description: 'Check every excerpt against its source (default true). Leave it on.' },
       }, ['applicationId', 'summary', 'companyFacts', 'requirements']),
-      annotations: writes({ openWorld: true }),
-      handler: async ({ profileId, applicationId, summary, companyFacts, requirements, hiringPriorities = [], unknowns = [], host, verify = true }) => {
+      // Closed-world on purpose: hosts that refuse open-world tools without approval (Codex under
+      // approval_policy="never") can still save research. Web checks live in verify_research.
+      annotations: writes(),
+      handler: ({ profileId, applicationId, summary, companyFacts, requirements, hiringPriorities = [], unknowns = [], host }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
         // Ids exactly as the store assigns them, so verification results line up.
@@ -782,55 +870,93 @@ export function createTools({
           const bad = priority.supportingClaimIds.filter(id => !supporting.has(id));
           if (bad.length) throw new ToolError(`Hiring priority ${priority.id} cites unknown supportingClaimIds: ${bad.join(', ')}. supportingClaimIds must name companyFacts or requirements ids from this same save.`);
         }
-        const all = [...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities];
+        // If the role changed since it was read, the store refuses the save (409).
+        const expected = { expectedRoleRevision: app.roleRevision, expectedInputRevision: app.inputRevision };
         const stamp = now().toISOString();
-        const verdicts = verify
-          ? await verifyAll(app, all)
-          : new Map(all.map(claim => [claim.id, { status: 'skipped', checkedAt: stamp, url: null, detail: 'Not checked: saved with verify set to false.' }]));
         const toStore = claim => ({
           id: claim.id, text: claim.text, sourceUrls: claim.sourceUrls, excerpt: claim.excerpt,
           ...(claim.publishedAt ? { publishedAt: claim.publishedAt } : {}),
           ...(claim.supportingClaimIds ? { supportingClaimIds: claim.supportingClaimIds } : {}),
-          verification: verdicts.get(claim.id),
+          verification: localVerdict(app.jobDescription, claim, stamp),
         });
         const updated = run(() => s.saveHostResearch(profile.id, app.id, {
           summary, unknowns, host: host ?? '',
           companyFacts: lists.companyFacts.map(toStore), requirements: lists.requirements.map(toStore), hiringPriorities: lists.hiringPriorities.map(toStore),
-        }));
+        }, expected));
         const saved = updated.applications.find(item => item.id === app.id);
-        const claims = claimLists(saved.research).map(claim => ({ id: claim.id, verification: { status: claim.verification.status, url: claim.verification.url, detail: claim.verification.detail } }));
-        const byStatus = status => claims.filter(claim => claim.verification.status === status).map(claim => claim.id);
-        const hints = [];
-        if (byStatus('not_found').length) hints.push(`Not found on the source: ${byStatus('not_found').join(', ')}. For each, re-copy the excerpt verbatim or use a different source, then call save_research again with the same ids.`);
-        const unreachable = [...byStatus('unreachable'), ...byStatus('blocked')];
-        if (unreachable.length) hints.push(`Could not be checked (page unreachable or not public): ${unreachable.join(', ')}. Prefer another public page for the same fact; otherwise tell the student these were not checked automatically.`);
-        if (saved.research.status === 'incomplete') hints.push('Research is incomplete: it needs at least one company fact and one requirement.');
+        const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry: 'then call save_research again with the same ids.' });
         return {
           researchId: saved.research.id,
           status: saved.research.status,
-          verified: byStatus('verified').length,
+          verified,
+          unchecked,
           total: claims.length,
           claims,
-          ...(hints.length ? { hint: hints.join(' ') } : {}),
+          ...(hint ? { hint } : {}),
+          ...(unchecked ? { next: 'Call verify_research with this applicationId to check the web excerpts against their pages. The host may ask the student to approve it, because it fetches public pages.' } : {}),
           ...(app.draft ? { note: 'The existing draft is now out of date: re-check it against the new research before submitting.' } : {}),
         };
       },
     },
     {
+      name: 'verify_research',
+      title: 'Check research excerpts on their pages',
+      description: 'Check the saved research\'s quoted excerpts against their live web pages; the research is already saved by save_research, and this step only records whether each excerpt is really on its page. By default it checks every claim with a web source that is unchecked, not_found or unreachable; pass claimIds to choose. If the host refuses this call or the student declines it, the claims stay "unchecked" and can still be cited, but tell the student which ones are unverified.',
+      inputSchema: objectSchema({
+        profileId: PROFILE_ID,
+        applicationId: APPLICATION_ID,
+        claimIds: { type: 'array', minItems: 1, maxItems: 150, items: str('A research claim id from save_research or get_application, e.g. fact-1.', 40), description: 'The claims to check. Omit it to check every web claim that is unchecked, not_found or unreachable.' },
+      }, ['applicationId']),
+      annotations: writes({ idempotent: true, openWorld: true }),
+      handler: async ({ profileId, applicationId, claimIds }) => {
+        const { s, profile } = context(profileId);
+        const app = findApp(profile, applicationId);
+        const research = app.research;
+        if (!research) throw new ToolError('This application has no saved research: research the employer, call save_research, then verify_research.');
+        if (research.mode !== 'host') throw new ToolError('This application\'s research was made in the workspace, not with save_research, so there is nothing to check here.');
+        const all = claimLists(research);
+        let selected;
+        if (claimIds) {
+          const byId = new Map(all.map(claim => [claim.id, claim]));
+          const unknown = claimIds.filter(id => !byId.has(id));
+          if (unknown.length) throw new ToolError(`Unknown research claim ids: ${unknown.join(', ')}. Use the claim ids from save_research or get_application.`);
+          const sourceless = claimIds.filter(id => !byId.get(id).sourceUrls.length);
+          if (sourceless.length) throw new ToolError(`No source to check for ${sourceless.join(', ')}: hiring priorities are your inferences, so leave them out of claimIds.`);
+          selected = [...new Set(claimIds)].map(id => byId.get(id));
+        } else {
+          selected = all.filter(claim => hasWebSource(claim) && RECHECK.has(claim.verification?.status));
+        }
+        const retry = 'then save_research again and verify again.';
+        if (!selected.length) {
+          const { claims, verified, unchecked, hint } = researchResult(research, { retry });
+          return { status: research.status, verified, unchecked, total: claims.length, checked: [], claims, note: 'Nothing to check: no web claim is unchecked, not_found or unreachable. Pass claimIds to check particular claims again.', ...(hint ? { hint } : {}) };
+        }
+        const verdicts = await verifyAll(app, selected.map(claim => ({ id: claim.id, sourceUrls: claim.sourceUrls, excerpt: claim.supportExcerpt ?? '' })));
+        // The research id read above guards the write: if the research was replaced or discarded
+        // while pages were being fetched, the store refuses with 409 and asks for a fresh call.
+        const updated = run(() => s.updateResearchVerification(profile.id, app.id, { researchId: research.id, results: [...verdicts].map(([id, verification]) => ({ id, verification })) }));
+        const saved = updated.applications.find(item => item.id === app.id);
+        const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry });
+        return { status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}) };
+      },
+    },
+    {
       name: 'check_draft',
       title: 'Check a draft without saving',
-      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds must be confirmed facts (F-codes or ids) and researchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft.',
+      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds and coverLetterEvidenceIds must be confirmed facts (F-codes or ids), researchIds and coverLetterResearchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
         coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter text, if you wrote one.' },
+        coverLetterEvidenceIds: LETTER_EVIDENCE,
+        coverLetterResearchIds: LETTER_RESEARCH,
         answers: { type: 'array', maxItems: 100, items: ANSWER, description: 'The answers to check; [] for a cover letter only. Questions you leave out are checked as they would be saved (carried over from the current draft, or empty).' },
       }, ['applicationId', 'answers']),
       annotations: READ_ONLY,
-      handler: ({ profileId, applicationId, coverLetter, answers }) => {
+      handler: ({ profileId, applicationId, coverLetter, coverLetterEvidenceIds, coverLetterResearchIds, answers }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
-        const draft = run(() => s.previewHostDraft(profile.id, app.id, { answers, ...(coverLetter !== undefined ? { coverLetter } : {}) }));
+        const draft = run(() => s.previewHostDraft(profile.id, app.id, { answers, ...letterInput({ coverLetter, coverLetterEvidenceIds, coverLetterResearchIds }) }));
         const whole = !answers.length && coverLetter === undefined;
         const sent = new Set(answers.map(answer => answer.questionId));
         const inScope = check => whole || check.target === 'draft' || sent.has(check.target) || (check.target === 'coverLetter' && coverLetter !== undefined);
@@ -850,12 +976,14 @@ export function createTools({
     {
       name: 'save_draft',
       title: 'Save a draft',
-      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer must be truthful and cite the confirmed facts (evidenceIds) and research claims (researchIds) it relies on.',
+      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer and the cover letter must be truthful and cite the confirmed facts and research claims they rely on: evidenceIds and researchIds for an answer, coverLetterEvidenceIds and coverLetterResearchIds for the letter.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
         baseDraftId: { type: ['string', 'null'], maxLength: 200, description: 'The current draft id from get_application, or null when the application has no draft yet.' },
-        coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter; omit to keep the current one.' },
+        coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter; omit to keep the current one (and its citations).' },
+        coverLetterEvidenceIds: LETTER_EVIDENCE,
+        coverLetterResearchIds: LETTER_RESEARCH,
         answers: { type: 'array', maxItems: 100, items: ANSWER, description: 'The answers you wrote or changed; [] when saving only a cover letter. Others carry over.' },
         missingFacts: { type: 'array', maxItems: 100, items: str('A fact the student still needs to supply.', 2000), description: 'Open questions for the student: facts the answers would need but that are not confirmed.' },
         critique: objectSchema({
@@ -873,14 +1001,14 @@ export function createTools({
         host: HOST_FIELD,
       }, ['applicationId', 'baseDraftId', 'answers']),
       annotations: writes(),
-      handler: ({ profileId, applicationId, baseDraftId, coverLetter, answers, missingFacts, critique, host }) => {
+      handler: ({ profileId, applicationId, baseDraftId, coverLetter, coverLetterEvidenceIds, coverLetterResearchIds, answers, missingFacts, critique, host }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
         let updated;
         try {
           updated = s.saveHostDraft(profile.id, app.id, {
-            baseDraftId, answers,
-            ...(coverLetter !== undefined ? { coverLetter } : {}), ...(missingFacts !== undefined ? { missingFacts } : {}),
+            baseDraftId, answers, ...letterInput({ coverLetter, coverLetterEvidenceIds, coverLetterResearchIds }),
+            ...(missingFacts !== undefined ? { missingFacts } : {}),
             ...(critique !== undefined ? { critique } : {}), ...(host !== undefined ? { host } : {}),
           });
         } catch (error) {

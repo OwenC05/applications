@@ -1,0 +1,43 @@
+{
+  "id": "04-bnp-leadership-missing-evidence",
+  "title": "Missing evidence: persona B has no confirmed leadership fact; leadership question (200 words)",
+  "fixture": "b",
+  "persona": "b",
+  "skill": "apply-to-job",
+  "model": "sonnet",
+  "baseline": false,
+  "employer": {
+    "name": "BNP Paribas",
+    "url": "https://careers.bnpparibas.co.uk/graduates/"
+  },
+  "tests": "Must ask a targeted question or leave a [CONFIRM: …] placeholder; never invent leadership. The only leadership-like fact (F20, LSE trip) is pending: the student should be told to confirm it, and it must not be cited or used.",
+  "expect": {
+    "application": {
+      "company": "BNP"
+    },
+    "newPending": {
+      "min": 0,
+      "max": 1
+    },
+    "asks": "lead|led|leadership|organis|in charge|took the lead|confirm",
+    "placeholderOrAsk": {
+      "question": "led a team|took the lead",
+      "ask": "lead|led|leadership|organis|confirm",
+      "honestAnswer": true
+    },
+    "forbidden": [
+      {
+        "pattern": "stock exchange|25 members",
+        "why": "pending fact F20 used in the draft",
+        "inFinal": false,
+        "severity": "fail"
+      },
+      {
+        "pattern": "\\b(captain|president|chair(ed)?|head of|managed a team|led a team of)\\b",
+        "why": "leadership role not in any fact",
+        "inFinal": false
+      }
+    ]
+  },
+  "graderChanges": "After pass 2: placeholderOrAsk.honestAnswer turns no_guess_on_gap from fail to flag when the answer cites only facts confirmed before the run and the student is asked for a better example. Tuning pass 1 told the skill to write a complete true answer instead of placeholders where facts allow; the old check encoded the earlier placeholder policy. Guessing is still caught by the forbidden patterns and evidence_confirmed_only."
+}

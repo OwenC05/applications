@@ -1,0 +1,22 @@
+{
+  "caseId": "03-roland-berger-cover-letter",
+  "arm": "plugin",
+  "model": "opus",
+  "label": "pass1",
+  "host": "claude",
+  "runName": "03-roland-berger-cover-letter__plugin__opus__2026-12-05T16-56-46",
+  "port": 53478,
+  "git": {
+    "head": "23ab938",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T16:56:47.088Z",
+  "endedAt": "2026-12-05T16:59:03.936Z",
+  "seconds": 137,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": ""
+}

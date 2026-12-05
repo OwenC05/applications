@@ -1,0 +1,12 @@
+{
+  "caseId": "02-bnp-why-us",
+  "X": "plugin",
+  "Y": "baseline",
+  "pluginRun": "02-bnp-why-us__plugin__sonnet__2026-12-05T16-56-46",
+  "baselineRun": "02-bnp-why-us__baseline__sonnet__2026-12-05T17-02-27",
+  "sources": {
+    "plugin": "saved draft",
+    "baseline": "final message"
+  },
+  "packedAt": "2026-12-05T17:05:03.483Z"
+}

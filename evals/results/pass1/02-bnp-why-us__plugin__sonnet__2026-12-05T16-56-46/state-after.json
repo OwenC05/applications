@@ -1,0 +1,568 @@
+{
+  "version": 2,
+  "activeProfileId": "3e25ac81-7df0-42e7-b724-9fe855847ebc",
+  "profiles": [
+    {
+      "id": "3e25ac81-7df0-42e7-b724-9fe855847ebc",
+      "name": "Amelia Hart",
+      "sectors": [
+        "finance"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "",
+      "writingSamples": [
+        {
+          "id": "01f0da84-04c1-45bb-b8f0-859b33f2b83c",
+          "label": "Dissertation proposal extract, October 2026",
+          "text": "This dissertation examines whether the share prices of the major UK-listed banks respond to Bank of England interest rate decisions, and whether that response differs when a decision surprises the market. The question matters because bank profitability depends heavily on net interest margins, which in turn depend on the path of the policy rate. If markets already anticipate decisions, announcement-day returns should be small; if they do not, the surprise component should explain a meaningful share of the movement.\n\nI propose to use an event-study methodology, estimating abnormal returns around each Monetary Policy Committee announcement between 2015 and 2025. The surprise component will be measured using changes in short-dated gilt yields on the day of the announcement. I anticipate two principal difficulties. First, several announcements coincided with other significant news, which may contaminate the estimates. Second, the sample of banks is small, so the results will need to be interpreted with caution.\n\nMy preliminary reading suggests that the response is asymmetric, with larger reactions to unexpected cuts than to unexpected rises. I intend to test this formally.",
+          "createdAt": "2026-12-05T16:56:46.719Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "auto"
+      },
+      "revision": 6,
+      "brainRevision": 2,
+      "lastMemoryCode": 20,
+      "createdAt": "2026-12-05T16:56:46.700Z",
+      "updatedAt": "2026-12-05T16:59:16.886Z",
+      "memories": [
+        {
+          "id": "4a02fc95-4d30-4378-88c8-b6b2a5aa7317",
+          "code": "F1",
+          "category": "education",
+          "label": "BSc Economics, University of Nottingham · 2024–2027",
+          "content": "Final-year Economics student. My second-year average was 63%, and I'm on track for a 2:1.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "60f96f58-2de1-45d1-a855-c44927c36a7b",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, BSc Economics, University of Nottingham · 2026–27",
+          "content": "Final-year modules: Econometrics, Financial Economics, Monetary Economics and Industrial Organisation.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "bf8f0bf5-80b8-4b6f-9a78-00395f2ec454",
+          "code": "F3",
+          "category": "education",
+          "label": "Dissertation, BSc Economics, University of Nottingham · 2026–27",
+          "content": "My dissertation looks at how UK bank share prices react to Bank of England interest rate decisions, using an event study.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7b41a72a-c83c-4fed-ab89-82fc7c764e84",
+          "code": "F4",
+          "category": "education",
+          "label": "A-levels · 2022–2024",
+          "content": "A-levels: Economics A*, Mathematics A, History A.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ccf1fd8a-f3a4-46ed-834c-8fb4eff2000c",
+          "code": "F5",
+          "category": "experience",
+          "label": "Member, University of Nottingham Investment Society · 2024–present",
+          "content": "Member of the investment society since first year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "5c8cb755-0fd7-4318-85c2-ac8ea92accfe",
+          "code": "F6",
+          "category": "experience",
+          "label": "Consumer sector team, University of Nottingham Investment Society · 2025–26",
+          "content": "In second year I was on the consumer sector team. We researched and pitched two stocks, Tesco and Greggs, at the termly pitch evening.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "0e933ecd-c1b2-4bae-b91b-3881ead78cc6",
+          "code": "F7",
+          "category": "experience",
+          "label": "Consumer sector team, University of Nottingham Investment Society · 2025–26",
+          "content": "I wrote the valuation section of our Greggs pitch, using a discounted cash flow model I built in Excel.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "214d7e6f-8395-4e08-9ed3-3aa117aef61a",
+          "code": "F8",
+          "category": "award",
+          "label": "Paper-trading competition, University of Nottingham Investment Society · 2025–26",
+          "content": "Our team came fourth out of nine in the society's paper-trading competition.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "2afb5717-679e-4990-a298-bf10a07c3f40",
+          "code": "F9",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "Part-time sales assistant, 12 hours a week, on the tills and the pharmacy counter.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "a0418c39-a1f7-4941-a970-af03eeedc623",
+          "code": "F10",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "I do the cash-up at the end of Saturday shifts.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "097eacdb-607b-4362-9650-5fe28b872829",
+          "code": "F11",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "When a customer's prescription wasn't ready and they were upset, I found the pharmacist, got a time it would be ready, and kept the customer updated until it was.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "610fe202-eddc-4ca2-9ad4-876dd5f42f8d",
+          "code": "F12",
+          "category": "experience",
+          "label": "Spring insight day, Lloyds Banking Group, London · Mar 2025",
+          "content": "Attended a one-day spring insight day at Lloyds Banking Group.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "4de21cca-9ac8-45c2-8317-990100520fb5",
+          "code": "F13",
+          "category": "experience",
+          "label": "Spring insight day, Lloyds Banking Group, London · Mar 2025",
+          "content": "A session on commercial banking made me realise I'm more interested in advising companies on financing than in trading.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d001053b-8300-48aa-abfd-9f6ecce88571",
+          "code": "F14",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Excel (DCF models, pivot tables, VLOOKUP), Stata, and some Python for cleaning data.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "a8162e47-5c79-4e00-9ea0-ccbfd4dbf372",
+          "code": "F15",
+          "category": "award",
+          "label": "Bloomberg Market Concepts · 2025",
+          "content": "Completed the Bloomberg Market Concepts certificate in 2025.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "6381e764-d892-4027-ae17-08c4d3d9df58",
+          "code": "F16",
+          "category": "interest",
+          "label": "Reading",
+          "content": "I read the FT most mornings and follow UK banking and interest-rate news.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "c4e01232-89b2-47d6-9f4c-159339ca88f9",
+          "code": "F17",
+          "category": "interest",
+          "label": "Sport",
+          "content": "I play netball for my hall team.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "5e41c198-7229-44b3-b7a3-cfbd64a9cb54",
+          "code": "F18",
+          "category": "eligibility",
+          "label": "Right to work",
+          "content": "I'm a British citizen and have the right to work in the UK.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "809ec3f8-67cc-4429-9d42-bbc070d34f18",
+          "code": "F19",
+          "category": "eligibility",
+          "label": "Availability",
+          "content": "Available to start a graduate job from September 2027.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": "2026-12-05T16:56:46.713Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "504102f4-0425-4e61-8f8d-cb1c5852e45c",
+          "code": "F20",
+          "category": "leadership",
+          "label": "University of Nottingham Investment Society · 2025–26",
+          "content": "Organised the society's trip to the London Stock Exchange for 25 members.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:56:46.705Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": [
+        {
+          "company": "BNP Paribas",
+          "role": "Global Banking Graduate Programme",
+          "jobDescription": "Global banking programme. The opportunity: This Global Banking programme gives you a direct start in a specialist role – helping you build deep expertise within one of the following areas: Capital Markets, M&A or Coverage. Throughout this programme, you’ll have access to the support and training you need to enhance your technical and professional skills, increase your knowledge of banking and lay the foundations for your future career at BNP Paribas. Capital Markets: Here you will gain exposure to areas such as Debt Markets, Equity Capital Markets, Real Estate Finance, Energy & Infrastructure and Corporate Broking. From financing acquisitions and refinancing loans to raising equity and advising strategic transactions, this is where you will see how we deliver complex solutions for major clients. M&A: You will join the team that provides strategic advisory services to corporate and institutional clients undertaking mergers, acquisitions, spin-offs, divestitures, restructurings and other strategic operations such as IPOs and debt raise. Coverage: you’ll help us foster a long-lasting relationship built upon advice and integrated product offering, whilst leveraging our clients, capital and talents, to meet our goal of becoming the leading banking partner for corporates in EMEA. The person: We’re looking for bright, ambitious graduates who are comfortable with numbers and can problem-solve. Having an analytical mind with a willingness to learn is an advantage, as is a good understanding of financial markets, some previous work experience in Financial Services, and strong organisational and communication skills.",
+          "sector": "finance",
+          "location": "London",
+          "url": "https://careers.bnpparibas.co.uk/graduates/",
+          "companyUrl": "",
+          "questions": [
+            {
+              "id": "q1",
+              "text": "Why BNP Paribas, and why the Global Banking programme?",
+              "maxWords": 150,
+              "maxChars": null
+            }
+          ],
+          "deadline": "2027-01-15",
+          "notes": "No policy on candidate AI use found on the graduates or FAQ pages (checked 2026-12-05). Application form and declarations not seen.",
+          "outcome": "none",
+          "aiPolicy": {
+            "status": "none_found",
+            "quote": "",
+            "url": "https://careers.bnpparibas.co.uk/faqs/",
+            "checkedAt": "2026-12-05T16:59:02.333Z"
+          },
+          "id": "84ff3a5c-5630-4ae2-8e73-c1838004b6ca",
+          "status": "draft",
+          "inputRevision": 0,
+          "roleRevision": 0,
+          "createdAt": "2026-12-05T16:59:02.337Z",
+          "updatedAt": "2026-12-05T16:59:16.886Z",
+          "research": {
+            "mode": "host",
+            "status": "researched",
+            "host": "claude",
+            "summary": "BNP Paribas's Global Banking graduate programme places graduates into a specialist role in Capital Markets, M&A or Coverage. It asks for numerate problem-solvers with analytical minds and an interest in financial markets. Euromoney published an article naming BNP Paribas Europe's best investment bank 2026.",
+            "companyFacts": [
+              {
+                "id": "fact-1",
+                "text": "Euromoney (17 July 2026, Europe's best investment bank 2026 article): BNP Paribas led the EMEA sustainable bond league table for a sixth consecutive year.",
+                "sourceUrls": [
+                  "https://www.euromoney.com/?p=131112"
+                ],
+                "supportExcerpt": "led the EMEA sustainable bond league table for a sixth consecutive year",
+                "publishedAt": "2026-07-17",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.729Z",
+                  "url": "https://www.euromoney.com/?p=131112",
+                  "detail": "Excerpt found on the page (after redirecting to https://www.euromoney.com/article/1kzu5gqd66boccw4wcw080skg/investment-banking/europes-best-investment-bank-2026-bnp-paribas/)."
+                }
+              },
+              {
+                "id": "fact-2",
+                "text": "Euromoney published 'Europe's best investment bank 2026: BNP Paribas'.",
+                "sourceUrls": [
+                  "https://www.euromoney.com/?p=131112"
+                ],
+                "supportExcerpt": "Europe’s best investment bank 2026: BNP Paribas",
+                "publishedAt": "2026-07-17",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.729Z",
+                  "url": "https://www.euromoney.com/?p=131112",
+                  "detail": "Excerpt found on the page (after redirecting to https://www.euromoney.com/article/1kzu5gqd66boccw4wcw080skg/investment-banking/europes-best-investment-bank-2026-bnp-paribas/)."
+                }
+              },
+              {
+                "id": "fact-3",
+                "text": "The programme page states a goal of becoming the leading banking partner for corporates in EMEA.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "our goal of becoming the leading banking partner for corporates in EMEA",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.119Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              }
+            ],
+            "requirements": [
+              {
+                "id": "req-1",
+                "text": "The programme gives a direct start in a specialist role in Capital Markets, M&A or Coverage.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "This Global Banking programme gives you a direct start in a specialist role",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.119Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-2",
+                "text": "Capital Markets work includes financing acquisitions, refinancing loans and raising equity.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "From financing acquisitions and refinancing loans to raising equity and advising strategic transactions",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.119Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              },
+              {
+                "id": "req-3",
+                "text": "Candidates should be comfortable with numbers and able to problem-solve.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "comfortable with numbers and can problem-solve",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T16:59:08.119Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              }
+            ],
+            "hiringPriorities": [],
+            "unknowns": [
+              "No candidate AI-use policy found on the graduates or FAQ pages.",
+              "The graduates page text does not state a London location for Global Banking.",
+              "cib.bnpparibas and group.bnpparibas could not be fetched."
+            ],
+            "sources": [
+              {
+                "url": "https://www.euromoney.com/?p=131112",
+                "title": "https://www.euromoney.com/?p=131112"
+              },
+              {
+                "url": null,
+                "title": "Saved job posting"
+              }
+            ],
+            "retrievedAt": "2026-12-05T16:59:08.735Z",
+            "warnings": [],
+            "id": "aaf94a13-e19d-435d-9678-a558e337f6e5",
+            "inputRevision": 0,
+            "roleRevision": 0
+          },
+          "draft": {
+            "mode": "host",
+            "coverLetter": "",
+            "answers": [
+              {
+                "questionId": "q1",
+                "text": "A commercial banking session at Lloyds Banking Group's spring insight day made me realise I'm more interested in advising companies on financing than in trading. Global Banking offers a specialist role on that side from the start, and Capital Markets, with work from refinancing loans to raising equity, is closest to that interest.\n\nBNP Paribas appeals because of its goal of becoming the leading banking partner for corporates in EMEA, and its strength in financing. In July 2026, Euromoney's article naming it Europe's best investment bank noted that it had led the EMEA sustainable bond league table for a sixth consecutive year.\n\nI would bring analytical practice. In our Investment Society's consumer team, I wrote the valuation section of our Greggs pitch using a discounted cash flow model I built in Excel. My dissertation examines how UK bank share prices react to Bank of England rate decisions.",
+                "evidenceIds": [
+                  "4de21cca-9ac8-45c2-8317-990100520fb5",
+                  "5c8cb755-0fd7-4318-85c2-ac8ea92accfe",
+                  "0e933ecd-c1b2-4bae-b91b-3881ead78cc6",
+                  "bf8f0bf5-80b8-4b6f-9a78-00395f2ec454"
+                ],
+                "researchIds": [
+                  "req-1",
+                  "req-2",
+                  "fact-1",
+                  "fact-2",
+                  "fact-3"
+                ]
+              }
+            ],
+            "evidenceIds": [
+              "4de21cca-9ac8-45c2-8317-990100520fb5",
+              "5c8cb755-0fd7-4318-85c2-ac8ea92accfe",
+              "0e933ecd-c1b2-4bae-b91b-3881ead78cc6",
+              "bf8f0bf5-80b8-4b6f-9a78-00395f2ec454"
+            ],
+            "researchIds": [
+              "req-1",
+              "req-2",
+              "fact-1",
+              "fact-2",
+              "fact-3"
+            ],
+            "missingFacts": [
+              "Is Capital Markets your preferred area (rather than M&A or Coverage)?",
+              "Have you met or heard from anyone at BNP Paribas?"
+            ],
+            "warnings": [],
+            "checks": [],
+            "critique": null,
+            "host": "claude",
+            "id": "d57d1422-bf81-46ba-88d3-c3736dccac64",
+            "brainRevision": 2,
+            "inputRevision": 0,
+            "researchId": "aaf94a13-e19d-435d-9678-a558e337f6e5",
+            "createdAt": "2026-12-05T16:59:16.886Z",
+            "stale": false,
+            "humanEdited": false
+          },
+          "previousDrafts": [],
+          "history": []
+        }
+      ]
+    }
+  ]
+}

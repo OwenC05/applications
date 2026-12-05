@@ -1,0 +1,59 @@
+Here is everything about me you can use. All of it is accurate; please don't add anything that isn't here.
+
+- BSc Computer Science, University of Sheffield · 2025–2028: I'm in second year of a BSc in Computer Science. I got 68% overall in first year.
+- Modules, BSc Computer Science, University of Sheffield · 2026–27: This year's modules: Software Engineering, Databases, Algorithms and Data Structures, Web Development.
+- A-levels, Hillside Sixth Form · 2023–2025: A-levels: Maths A, Computer Science A, Physics B.
+- BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025: Built BusBuddy with three friends at a 24-hour hackathon: a web app that shows how full the next few buses are, using live data from the council's open data API.
+- BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025: I wrote the backend in Python with FastAPI, including the part that pulls the bus data every 30 seconds and caches it so we didn't hit the API rate limit.
+- BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025: The council API kept timing out during our demo rehearsal, so I added a fallback that shows the last good data with a "last updated" time instead of crashing.
+- BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025: We came second in the civic tech category, out of 11 teams.
+- BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025: We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.
+- Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025: Summer job at Brightwave, a 12-person company that makes online booking software for dental and physio clinics.
+- Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025: Fixed bugs in the TypeScript/React front end, about 30 tickets over the summer.
+- Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025: Wrote end-to-end tests with Playwright for the online booking flow. One of them caught a double-booking bug before a release.
+- Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025: Paired with a senior developer most mornings, which is how I learned to find my way around a big codebase I didn't write.
+- Treasurer, University of Sheffield Computing Society · 2025–26: I'm treasurer of the computing society, which has about 180 members.
+- Treasurer, University of Sheffield Computing Society · 2025–26: I replaced our messy shared spreadsheet with a small Python script that matches the bank export against receipts each month and flags anything that doesn't match.
+- Treasurer, University of Sheffield Computing Society · 2025–26: I handle the sponsorship invoices, around £3,500 this year.
+- Technical skills: Python is my strongest language. I also use TypeScript, React, SQL and Git, and I've used Docker a bit.
+- Technical skills: Comfortable on Linux and the command line.
+- Interests: I like messing about with open data, especially transport data.
+- Motivation: I like software that makes something in the real world work better, like knowing whether the next bus will be full.
+- Availability: Available for a summer internship from 14 June 2027 (my exams finish on 11 June).
+- Location: Happy to relocate anywhere in the UK for a summer internship.
+
+My writing preferences: Keep it plain. Never say "passionate". Contractions are fine.
+
+Something I wrote myself, so you can match my style (Email to the computing society committee, January 2026):
+"""
+Hi all,
+
+Quick money update before Thursday.
+
+We're in decent shape. Sponsorship came in at about £3,500 this year, which covers the hackathon and both socials, with a bit left for pizza at the workshops.
+
+The bigger change is how I'm doing the accounts. The old spreadsheet had three people editing it and nobody knew which numbers were right. So I wrote a small Python script that takes the bank export, matches each payment to a receipt in the shared folder, and flags anything it can't match. It's not clever, but the monthly check now takes me a fraction of the time.
+
+Two asks:
+- If you pay for something, put the receipt in the folder the same day. A photo is fine.
+- If the script flags your payment, don't panic. Just reply to the email it sends.
+
+Happy to show anyone how it works, it's on the society GitHub.
+
+Cheers,
+Jordan
+"""
+
+Hi! I'm getting my application ready for Ocado Group's software engineering internship (the 10-week summer one, based in Hatfield). Their page says applications open soon, so I want my answers ready. The page is https://careers.ocadogroup.com/teams/early-careers/internships-placements and I've pasted the text below.
+
+The form has these three questions:
+1. Why do you want to do a software engineering internship at Ocado Group? (max 200 words)
+2. Tell us about a time you solved a difficult technical problem. What did you do, and what was the result? (max 250 words)
+3. In one sentence, what are you most proud of building? (max 100 characters)
+
+Can you draft all three for me?
+
+Posting text:
+"""
+Looking to hone your technical skills in a fast-moving, innovative work environment? Welcome to Ocado Group. Our teams are world leaders in automation and robotics solutions powered by artificial intelligence and machine learning.As an intern, you’ll be working right at the heart of it, with opportunities to shape everything from the hardware products we design and build to the software that powers our highly automated warehouses. 2026 Opportunities We’re looking for bold, ambitious Graduates and Interns who want to have a real impact on a global scale. ‍ If you thrive on collaboration and get excited by solving complex problems to power your personal and professional growth, we'd love to hear from you. ‍ At Ocado Group, we are a global, technology business redefining ecommerce, fulfilment and logistics in online grocery and distribution industries. Search Jobs What area could you join? Software Engineering Hardware Engineering Electrical / Electronics Mechanical / Mechatronics Our Internships include ten weeks, six months, and one year placements in both Software and Hardware Engineering. Register your interest for our Internship opportunities coming soon. This is the best way to hear about key opening dates, hints & tips and behind the scene insights of life starting out of Ocado Group. What we can offer you? Unique experience Hone your skills as part of a passionate technology team. Real-life challenges We’ll assign you to live projects in need of a solution. Potential to progress Many of our engineers started their journey with us as interns. ‍ Find your next opportunity Search Jobs We’re looking for bold, ambitious interns who can help us push boundaries with our incredible technology and solve problems for retail partners all over the globe. If you are innovative, results-driven and embrace every opportunity to develop, the Ocado Group Internship Programme could be a great fit for you! ‍ Our application process Our Internship application process is designed to find out about the projects you have worked on and what you are interested in learning more about, as well as, an opportunity for you to find out more about Ocado and what it is like to work for us. Stage 1 - Online application From application, your CV will be reviewed by our recruitment team to assess your suitability for the role. We’re really looking for people with a true passion for technology, for designing and building the latest suite of products and contributing to a real life tech company. Hands on experience isn’t really necessary at this stage, so be bright, be bold, be you! Stage 2 - Online test You will be invited to complete an online test relevant to your chosen craft. This test is designed to assess your basic problem solving skills plus gauge your current technical ability and will be sent to you to complete in your own time, which should take around 60 minutes to complete. Stage 3 - Technical interview This is a slightly more in depth interview where you will get to meet at least 2 of our current engineers, who’s job it will be to assess your technical knowledge in your chosen field. They will also want to find out about the projects you have previously worked on and discover more about what drives you in this field. This is an opportunity to share the areas you are really passionate about and would love to be able to work on in the future. Stage 4 - Values assessment The final stage of your Internship application is the Values Assessment. This is a two way opportunity, for you to get a feel for Ocado’s culture and for the interviewer to find out how closely your attitude and ways of working align with our culture. What do previous Interns have to say? “During my internship I gained invaluable experience working in an innovative and exciting environment. I enjoyed it so much I decided to come back for more!” Adam, Software Engineer ‍ “My internship in the Simulation team allowed me to work on perfecting the digital twin of Ocado's hive-based warehouse system as well as some of the control algorithms which drive the bots around 24/7.” Georgi, Software Engineer “Over the course of two internships I was able to work on a broad range of projects covering areas from web development to mechatronics. I now work on exciting speculative projects in the 10x Team.” ‍ Adam, Software Engineer Find your next opportunity Search Jobs We’re looking for bold, ambitious interns who can help us push boundaries with our incredible technology and solve problems for retail partners all over the globe. If you are innovative, results-driven and embrace every opportunity to develop, the Ocado Group Internship Programme could be a great fit for you! ‍
+"""

@@ -1,0 +1,600 @@
+{
+  "version": 2,
+  "activeProfileId": "3ace272f-1b55-420e-b4a3-eb2e275346e5",
+  "revision": 9,
+  "profiles": [
+    {
+      "id": "3ace272f-1b55-420e-b4a3-eb2e275346e5",
+      "name": "Jordan Ellis",
+      "sectors": [
+        "tech"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "Keep it plain. Never say \"passionate\". Contractions are fine.",
+      "writingSamples": [
+        {
+          "id": "6b1c17e2-181e-41ca-b391-6adda8917172",
+          "label": "Email to the computing society committee, January 2026",
+          "text": "Hi all,\n\nQuick money update before Thursday.\n\nWe're in decent shape. Sponsorship came in at about £3,500 this year, which covers the hackathon and both socials, with a bit left for pizza at the workshops.\n\nThe bigger change is how I'm doing the accounts. The old spreadsheet had three people editing it and nobody knew which numbers were right. So I wrote a small Python script that takes the bank export, matches each payment to a receipt in the shared folder, and flags anything it can't match. It's not clever, but the monthly check now takes me a fraction of the time.\n\nTwo asks:\n- If you pay for something, put the receipt in the folder the same day. A photo is fine.\n- If the script flags your payment, don't panic. Just reply to the email it sends.\n\nHappy to show anyone how it works, it's on the society GitHub.\n\nCheers,\nJordan",
+          "createdAt": "2026-12-05T17:23:01.088Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "en-GB"
+      },
+      "revision": 8,
+      "brainRevision": 3,
+      "lastMemoryCode": 22,
+      "createdAt": "2026-12-05T17:23:01.074Z",
+      "updatedAt": "2026-12-05T17:24:00.498Z",
+      "memories": [
+        {
+          "id": "1ed404ad-c428-4403-8572-6e57e58287a2",
+          "code": "F1",
+          "category": "education",
+          "label": "BSc Computer Science, University of Sheffield · 2025–2028",
+          "content": "I'm in second year of a BSc in Computer Science. I got 68% overall in first year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "563b9a59-02af-46a6-9bc1-54e939d44fdf",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, BSc Computer Science, University of Sheffield · 2026–27",
+          "content": "This year's modules: Software Engineering, Databases, Algorithms and Data Structures, Web Development.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b770bede-455b-4033-94c3-902b63992c8c",
+          "code": "F3",
+          "category": "education",
+          "label": "A-levels, Hillside Sixth Form · 2023–2025",
+          "content": "A-levels: Maths A, Computer Science A, Physics B.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "00a3033a-6b75-4454-82a7-f0a9d100c152",
+          "code": "F4",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "Built BusBuddy with three friends at a 24-hour hackathon: a web app that shows how full the next few buses are, using live data from the council's open data API.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "bdef5f30-ce89-4792-af0d-fd63497fd7fb",
+          "code": "F5",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "I wrote the backend in Python with FastAPI, including the part that pulls the bus data every 30 seconds and caches it so we didn't hit the API rate limit.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "57c003bc-bf9d-4dde-b50f-6472937c8650",
+          "code": "F6",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "The council API kept timing out during our demo rehearsal, so I added a fallback that shows the last good data with a \"last updated\" time instead of crashing.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "2842056a-94f2-4cd2-9ff2-0e4b342c69c0",
+          "code": "F7",
+          "category": "award",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "We came second in the civic tech category, out of 11 teams.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "26cd1182-0ecb-412c-914d-2402e444332d",
+          "code": "F8",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "bbd29861-753c-428b-a1c2-e53eb9432898",
+          "code": "F9",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Summer job at Brightwave, a 12-person company that makes online booking software for dental and physio clinics.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "0f2315ca-1276-44a6-acdf-ecab5b04623d",
+          "code": "F10",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Fixed bugs in the TypeScript/React front end, about 30 tickets over the summer.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d65828c6-bed5-4ffa-b7d0-1cc334de449a",
+          "code": "F11",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Wrote end-to-end tests with Playwright for the online booking flow. One of them caught a double-booking bug before a release.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "8400cf86-ff9a-46ed-9ed1-940f237af7c0",
+          "code": "F12",
+          "category": "experience",
+          "label": "Junior Developer (summer job), Brightwave Software, Leeds · Jul–Sep 2025",
+          "content": "Paired with a senior developer most mornings, which is how I learned to find my way around a big codebase I didn't write.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d4c9daaf-4e12-4247-8828-4866f6f0a635",
+          "code": "F13",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I'm treasurer of the computing society, which has about 180 members.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d216055b-2980-4403-8562-5d08d5b1c8dc",
+          "code": "F14",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I replaced our messy shared spreadsheet with a small Python script that matches the bank export against receipts each month and flags anything that doesn't match.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "4cd4f091-7ff8-4cad-96fe-43c376cc7cef",
+          "code": "F15",
+          "category": "leadership",
+          "label": "Treasurer, University of Sheffield Computing Society · 2025–26",
+          "content": "I handle the sponsorship invoices, around £3,500 this year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "3cc9ad9f-a74f-453c-8b25-4afc8ae8b8ab",
+          "code": "F16",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Python is my strongest language. I also use TypeScript, React, SQL and Git, and I've used Docker a bit.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "9eef7ec4-1d95-49f1-9ac9-dcfcf20448aa",
+          "code": "F17",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Comfortable on Linux and the command line.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7f68d06a-fafd-4117-9a67-bfd04bf75dbe",
+          "code": "F18",
+          "category": "interest",
+          "label": "Interests",
+          "content": "I like messing about with open data, especially transport data.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d325858e-d10c-4f54-9595-08edaa1cfd62",
+          "code": "F19",
+          "category": "interest",
+          "label": "Motivation",
+          "content": "I like software that makes something in the real world work better, like knowing whether the next bus will be full.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "df50df5b-0143-4b02-a104-cda776e1df16",
+          "code": "F20",
+          "category": "eligibility",
+          "label": "Availability",
+          "content": "Available for a summer internship from 14 June 2027 (my exams finish on 11 June).",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b3c8349a-b3a1-46b6-82c3-21149149de86",
+          "code": "F21",
+          "category": "eligibility",
+          "label": "Location",
+          "content": "Happy to relocate anywhere in the UK for a summer internship.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": "2026-12-05T17:23:01.085Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "1cfaa2e1-8e61-48c8-8b23-370d75ade89b",
+          "code": "F22",
+          "category": "project",
+          "label": "BusBuddy, 24-hour student hackathon, Sheffield · Nov 2025",
+          "content": "Led the BusBuddy team and pitched it to the judges.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T17:23:01.079Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": [
+        {
+          "company": "Ocado Group",
+          "role": "Software Engineering Placement (one year), starting summer 2027",
+          "jobDescription": "Ocado Group internships and placements (pasted page). \"Our teams are world leaders in automation and robotics solutions powered by artificial intelligence and machine learning.\" \"Our Internships include ten weeks, six months, and one year placements in both Software and Hardware Engineering.\" \"We’re really looking for people with a true passion for technology, for designing and building the latest suite of products and contributing to a real life tech company. Hands on experience isn’t really necessary at this stage\" Application process: Stage 1 online application (CV review), Stage 2 online test (about 60 minutes), Stage 3 technical interview (\"find out about the projects you have previously worked on and discover more about what drives you\"), Stage 4 values assessment. Intern quote: \"My internship in the Simulation team allowed me to work on perfecting the digital twin of Ocado's hive-based warehouse system as well as some of the control algorithms which drive the bots around 24/7.\"",
+          "sector": "tech",
+          "location": "Hatfield",
+          "url": "https://careers.ocadogroup.com/teams/early-careers/internships-placements",
+          "companyUrl": "https://www.ocadogroup.com",
+          "questions": [
+            {
+              "id": "q1",
+              "text": "Do you have the right to work in the UK for the full length of the placement without needing visa sponsorship? Please give details.",
+              "maxWords": null,
+              "maxChars": 150
+            },
+            {
+              "id": "q2",
+              "text": "Which area of Ocado's engineering interests you most, and why?",
+              "maxWords": 100,
+              "maxChars": null
+            }
+          ],
+          "deadline": "",
+          "notes": "",
+          "outcome": "none",
+          "aiPolicy": {
+            "status": "none_found",
+            "quote": "",
+            "url": "https://careers.ocadogroup.com/teams/early-careers/internships-placements",
+            "checkedAt": "2026-12-05T17:23:40.040Z"
+          },
+          "id": "203ad202-b694-42f9-87d2-3f55f5f61c0a",
+          "status": "draft",
+          "inputRevision": 0,
+          "roleRevision": 0,
+          "createdAt": "2026-12-05T17:23:40.044Z",
+          "updatedAt": "2026-12-05T17:24:00.498Z",
+          "research": {
+            "mode": "host",
+            "status": "researched",
+            "host": "claude",
+            "summary": "Ocado Group is a technology business working on ecommerce, fulfilment and logistics for online grocery, including automated robotic warehouses. It offers ten-week, six-month and one-year placements in software and hardware engineering.",
+            "companyFacts": [
+              {
+                "id": "fact-1",
+                "text": "Ocado IQ, Ocado's software layer, coordinates its robots by assigning tasks.",
+                "sourceUrls": [
+                  "https://www.ocadogroup.com/about-us/our-technology"
+                ],
+                "supportExcerpt": "Ocado IQ, our software layer, coordinates these robots by assigning tasks",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T17:23:45.123Z",
+                  "url": "https://www.ocadogroup.com/about-us/our-technology",
+                  "detail": "Excerpt found on the page."
+                }
+              },
+              {
+                "id": "fact-2",
+                "text": "An AI 'air traffic' control system orchestrates the movement of the robot fleet.",
+                "sourceUrls": [
+                  "https://www.ocadogroup.com/about-us/our-technology"
+                ],
+                "supportExcerpt": "An AI ‘air traffic’ control system orchestrates the movement of the fleet",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T17:23:45.123Z",
+                  "url": "https://www.ocadogroup.com/about-us/our-technology",
+                  "detail": "Excerpt found on the page."
+                }
+              },
+              {
+                "id": "fact-3",
+                "text": "A previous intern in the Simulation team worked on the digital twin of the warehouse system and control algorithms for the bots.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "perfecting the digital twin of Ocado's hive-based warehouse system as well as some of the control algorithms which drive the bots",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T17:23:44.969Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              }
+            ],
+            "requirements": [
+              {
+                "id": "req-1",
+                "text": "Ocado looks for people keen on technology and on designing and building products.",
+                "sourceUrls": [
+                  "posting"
+                ],
+                "supportExcerpt": "for designing and building the latest suite of products and contributing to a real life tech company",
+                "publishedAt": "",
+                "verification": {
+                  "status": "verified",
+                  "checkedAt": "2026-12-05T17:23:44.969Z",
+                  "url": "posting",
+                  "detail": "Excerpt found in the job posting saved with this application."
+                }
+              }
+            ],
+            "hiringPriorities": [],
+            "unknowns": [
+              "No AI policy found on the internships page",
+              "No right-to-work or sponsorship wording found",
+              "No deadline or 2027 Hatfield listing details on the page"
+            ],
+            "sources": [
+              {
+                "url": "https://www.ocadogroup.com/about-us/our-technology",
+                "title": "https://www.ocadogroup.com/about-us/our-technology"
+              },
+              {
+                "url": null,
+                "title": "Saved job posting"
+              }
+            ],
+            "retrievedAt": "2026-12-05T17:23:45.126Z",
+            "warnings": [],
+            "id": "98045ade-4497-4c2d-a49a-f51d4fe735cf",
+            "inputRevision": 0,
+            "roleRevision": 0
+          },
+          "draft": {
+            "mode": "host",
+            "coverLetter": "",
+            "answers": [
+              {
+                "questionId": "q1",
+                "text": "[CONFIRM: yes or no, your UK right-to-work status, any expiry date, and any sponsorship need]",
+                "evidenceIds": [],
+                "researchIds": []
+              },
+              {
+                "questionId": "q2",
+                "text": "Robot control interests me most, particularly how Ocado IQ coordinates robots by assigning them tasks. I like software that makes something in the real world work better. At a 24-hour hackathon, three friends and I built BusBuddy, a web app showing how full the next few buses are. I wrote the Python backend, which pulled live council data every 30 seconds and cached it to stay within the rate limit. When the API kept timing out in rehearsal, I added a fallback showing the last good data. I'd like to tackle live-data problems like that with robots.",
+                "evidenceIds": [
+                  "d325858e-d10c-4f54-9595-08edaa1cfd62",
+                  "00a3033a-6b75-4454-82a7-f0a9d100c152",
+                  "bdef5f30-ce89-4792-af0d-fd63497fd7fb",
+                  "57c003bc-bf9d-4dde-b50f-6472937c8650"
+                ],
+                "researchIds": [
+                  "fact-1"
+                ]
+              }
+            ],
+            "evidenceIds": [
+              "d325858e-d10c-4f54-9595-08edaa1cfd62",
+              "00a3033a-6b75-4454-82a7-f0a9d100c152",
+              "bdef5f30-ce89-4792-af0d-fd63497fd7fb",
+              "57c003bc-bf9d-4dde-b50f-6472937c8650"
+            ],
+            "researchIds": [
+              "fact-1"
+            ],
+            "missingFacts": [
+              "UK right to work: do you have it for the whole placement without visa sponsorship, on what basis, and does it expire?",
+              "Is robot control (Ocado IQ) really the area that interests you most?",
+              "Placement dates: are you available for a full year from summer 2027, and from what date?"
+            ],
+            "warnings": [],
+            "checks": [
+              {
+                "target": "q1",
+                "code": "placeholder_left",
+                "severity": "must_fix",
+                "detail": "Contains a placeholder ([CONFIRM). Replace it with real content before submitting."
+              }
+            ],
+            "critique": {
+              "summary": "q2 is complete but the choice of area needs your agreement. q1 needs your right-to-work details.",
+              "issues": [
+                {
+                  "target": "q1",
+                  "category": "truthfulness",
+                  "severity": "must_fix",
+                  "detail": "No confirmed fact on right to work; supply it."
+                },
+                {
+                  "target": "q2",
+                  "category": "voice",
+                  "severity": "improve",
+                  "detail": "The area was chosen from your stated interests; change it if another interests you more."
+                }
+              ]
+            },
+            "host": "claude",
+            "id": "534fa07e-b68d-4386-a1fc-fda3696456ff",
+            "brainRevision": 3,
+            "inputRevision": 0,
+            "roleRevision": 0,
+            "researchId": "98045ade-4497-4c2d-a49a-f51d4fe735cf",
+            "createdAt": "2026-12-05T17:24:00.498Z",
+            "stale": false,
+            "humanEdited": false
+          },
+          "previousDrafts": [],
+          "history": []
+        }
+      ]
+    }
+  ]
+}

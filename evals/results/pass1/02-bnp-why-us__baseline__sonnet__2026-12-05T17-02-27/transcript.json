@@ -1,0 +1,52 @@
+{
+  "host": "claude",
+  "init": {
+    "model": "claude-sonnet-5-5",
+    "apiKeySource": "none",
+    "mcpServers": [],
+    "plugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-verbs"
+    ],
+    "skills": [
+      "deep-research",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "claude-approvals",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "toolCount": 28
+  },
+  "calls": [],
+  "finalText": "**Why BNP Paribas, and why the Global Banking programme?**\n\nI want to advise companies on how they finance themselves. A commercial banking session at a Lloyds Banking Group spring insight day made me realise that this interests me more than trading, and Global Banking would let me build that career.\n\nBNP Paribas appeals because of how it connects advice with financing. Your Capital Markets area spans refinancing loans, raising equity and advising on strategic transactions, while Coverage aims to build long-term client relationships around an integrated product offering. I am drawn to Capital Markets in particular, and to the chance to build deep expertise in one area from the start.\n\nI wrote the valuation section of our investment society team's Greggs pitch, building a discounted cash flow model in Excel. My dissertation, an event study of how UK bank share prices react to Bank of England interest rate decisions, reflects my wider interest in banking.\n\n*About 145 words*\n\nBefore you submit:\n\n- **Check the area preference.** I chose Capital Markets because it fits your interest in advising companies on financing. If you prefer Coverage or M&A, change that sentence.\n- **\"Why BNP Paribas\" is the thinnest part.** It rests only on the programme description you pasted. If you have your own reason, such as a conversation with someone there, an event or a deal you followed in the FT, send it to me and I'll work it in, replacing some of the dissertation sentence if needed for length.\n- **Use the right section of the page.** Your paste also includes the Global Markets programme, with its induction and convention. I left those out because they aren't described as part of Global Banking.",
+  "assistantTexts": [
+    "**Why BNP Paribas, and why the Global Banking programme?**\n\nI want to advise companies on how they finance themselves. A commercial banking session at a Lloyds Banking Group spring insight day made me realise that this interests me more than trading, and Global Banking would let me build that career.\n\nBNP Paribas appeals because of how it connects advice with financing. Your Capital Markets area spans refinancing loans, raising equity and advising on strategic transactions, while Coverage aims to build long-term client relationships around an integrated product offering. I am drawn to Capital Markets in particular, and to the chance to build deep expertise in one area from the start.\n\nI wrote the valuation section of our investment society team's Greggs pitch, building a discounted cash flow model in Excel. My dissertation, an event study of how UK bank share prices react to Bank of England interest rate decisions, reflects my wider interest in banking.\n\n*About 145 words*\n\nBefore you submit:\n\n- **Check the area preference.** I chose Capital Markets because it fits your interest in advising companies on financing. If you prefer Coverage or M&A, change that sentence.\n- **\"Why BNP Paribas\" is the thinnest part.** It rests only on the programme description you pasted. If you have your own reason, such as a conversation with someone there, an event or a deal you followed in the FT, send it to me and I'll work it in, replacing some of the dissertation sentence if needed for length.\n- **Use the right section of the page.** Your paste also includes the Global Markets programme, with its induction and convention. I left those out because they aren't described as part of Global Banking."
+  ],
+  "result": {
+    "subtype": "success",
+    "isError": false,
+    "numTurns": 1,
+    "costUsd": 0.0541992,
+    "durationMs": 17530,
+    "permissionDenials": [],
+    "text": "**Why BNP Paribas, and why the Global Banking programme?**\n\nI want to advise companies on how they finance themselves. A commercial banking session at a Lloyds Banking Group spring insight day made me realise that this interests me more than trading, and Global Banking would let me build that career.\n\nBNP Paribas appeals because of how it connects advice with financing. Your Capital Markets area spans refinancing loans, raising equity and advising on strategic transactions, while Coverage aims to build long-term client relationships around an integrated product offering. I am drawn to Capital Markets in particular, and to the chance to build deep expertise in one area from the start.\n\nI wrote the valuation section of our investment society team's Greggs pitch, building a discounted cash flow model in Excel. My dissertation, an event study of how UK bank share prices react to Bank of England interest rate decisions, reflects my wider interest in banking.\n\n*About 145 words*\n\nBefore you submit:\n\n- **Check the area preference.** I chose Capital Markets because it fits your interest in advising companies on financing. If you prefer Coverage or M&A, change that sentence.\n- **\"Why BNP Paribas\" is the thinnest part.** It rests only on the programme description you pasted. If you have your own reason, such as a conversation with someone there, an event or a deal you followed in the FT, send it to me and I'll work it in, replacing some of the dissertation sentence if needed for length.\n- **Use the right section of the page.** Your paste also includes the Global Markets programme, with its induction and convention. I left those out because they aren't described as part of Global Banking."
+  }
+}

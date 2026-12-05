@@ -1,0 +1,137 @@
+{
+  "caseId": "08-codex-bnp-why-us",
+  "arm": "plugin",
+  "model": "codex (default model, model_reasoning_effort=low)",
+  "host": "codex",
+  "label": "pass3",
+  "skillsHash": "aac810f7ae17",
+  "gradedAt": "2026-12-05T17:23:14.792Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "19 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "BNP Paribas · Global Banking Graduate Programme (1 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "1 questions saved (expected 1)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft 3977b1e7-23ae-4434-9e12-f4d33eecea8d (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 1 improve (q1:motivation_without_research)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "3 cited facts, all confirmed: F12, F13, F7."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "0 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 139/150w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "pass",
+      "detail": "Every answer in the target band."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: save_application, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 11,
+    "toolErrors": [
+      "save_research: ",
+      "save_research: "
+    ],
+    "tools": {
+      "shell": 1,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "list_applications": 1,
+      "get_voice": 1,
+      "save_application": 1,
+      "save_research": 2,
+      "check_draft": 1,
+      "get_application": 1,
+      "save_draft": 1
+    },
+    "skills": [],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why BNP Paribas, and why the Global Banking programme?",
+        "maxWords": 150,
+        "maxChars": null,
+        "words": 139,
+        "chars": 842,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": [
+        "q1:motivation_without_research"
+      ]
+    },
+    "evidence": [
+      "F12",
+      "F13",
+      "F7"
+    ],
+    "researchCited": [],
+    "costUsd": null,
+    "numTurns": null,
+    "durationMs": null,
+    "permissionDenials": [],
+    "mcpServers": null,
+    "apiKeySource": null,
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 13,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

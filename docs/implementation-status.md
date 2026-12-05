@@ -1,5 +1,58 @@
 # Implementation checkpoints
 
+## Current status (2026-12-05): plugin + local workspace
+
+The product is now a **plugin for Claude and ChatGPT plus a local workspace
+app**, built on `feat/plugin-and-app` against the
+[build contract](plans/plugin-architecture.md). The Python track recorded below is
+frozen. For the stage-by-stage view, see
+[next steps: status](plans/next-steps-2026-12.md#status-2026-12-05).
+
+| Piece | State | Workstream |
+|---|---|---|
+| Shared core (`src/`) | Store schema v2, safe for several processes at once. Per-user data folder, with old `.data/` copied, never moved. Draft checks, export, CV import from pasted text, and research verification. | W1, W2 (merged) |
+| MCP server (`src/mcp/`) | 19 tools on the shared store, with no dependencies. `open_workspace` starts the app; `verify_research` is the only tool that fetches pages. | W4, W5 (merged) |
+| Skills (`skills/`) | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile` | W3 (merged) |
+| Plugin manifests | Claude (`.claude-plugin/`, `.mcp.json`) and ChatGPT/Codex (`plugin.json`, `mcp.json`) from one folder | W4 (merged) |
+| Workspace app (`src/server.mjs`, `public/`) | Overview, Applications, Brain, Voice, Interview, Settings; follows changes made through the plugin | W6 (merged) |
+| Student docs and zip | README, [PRIVACY.md](../PRIVACY.md), [quickstart](quickstart.md), `npm run package` | W8 (on its own branch) |
+| Plugin evals | Persona fixtures, cases, runner and graders | W7 (on its own branch) |
+| Review | First pass plus app pass: 1 high, 8 medium, 15 low. Fixes in progress; M1 fixed on `OwenC05/core-store`. | W9 (on its own branch) |
+
+**Verified on this Windows machine** (Node 24.21.0):
+
+- **Tests.** `npm test`: 879 tests, 877 pass, 0 fail, 2 skipped by design (Unix
+  file modes, SIGTERM). The W5 suite also passed in full on Linux (WSL).
+- **Claude Code 2.1.337, loading the folder** (W5). Haiku called `get_workspace`,
+  `create_profile` and `propose_facts` against a temporary data folder.
+- **Claude Code 2.1.337, loading the built zip** (W8). The run used
+  `claude --plugin-dir dist/application-copilot-0.2.0.zip` with the clean
+  command from [plugin-packaging.md §3](plugin-packaging.md).
+  - Claude Code extracted the zip to a temporary session folder and removed it
+    afterwards.
+  - `mcp_servers` showed `plugin:application-copilot:application-copilot`
+    connected, with 18 tools and the 4 skills.
+  - Haiku called `get_workspace` once, and it returned the temporary `dataDir`.
+  - Protocol 2026-07-28, `apiKeySource: none`, no permission denials, 2 turns,
+    $0.0025.
+- **Codex CLI 0.174.0** (W4). Install, a skill read and two tool calls, run
+  against a stub tools file.
+
+**Not verified yet:**
+
+- Claude Desktop and Cowork, including **Upload plugin**;
+- the ChatGPT desktop app;
+- installing from GitHub (the plugin is not on `main` yet);
+- the update flow;
+- macOS.
+
+The Stage 1 quality check on real postings has not been run, and no real
+application has been drafted end to end in a host.
+
+---
+
+The sections below are the earlier history, unchanged.
+
 The reviewed S0–S12 roadmap is now authorized for implementation. Historical
 planning-only notices in the frozen planning files describe that earlier stage,
 not a current ban on building. Acceptance and privacy boundaries are unchanged.
