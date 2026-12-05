@@ -323,6 +323,57 @@ test('saveHostResearch: default ids, supporting claims, status, verification and
   assert.equal(researchIsCurrent({ ...current, research: { mode: 'offline', status: 'not_researched' } }), false);
 });
 
+test('updateResearchVerification: changes only verification fields of the current research', t => {
+  const { store, directory } = fixture(t); const p = student(store); const a = job(store, p.id);
+  const { code } = confirmed(store, p.id, 'I led a synthetic team.');
+  const unchecked = { status: 'unchecked', checkedAt: '2026-12-05T10:00:00.000Z', url: null, detail: 'Not checked yet: call verify_research.' };
+  store.saveHostResearch(p.id, a.id, research({
+    companyFacts: [{ text: 'Synthetic Consulting advises public bodies.', sourceUrls: ['https://example.com/about'], supportExcerpt: 'We advise public bodies.', verification: unchecked }],
+    requirements: [{ text: 'Strong teamwork.', sourceUrls: ['https://example.com/jobs/analyst'], excerpt: 'You will work in small teams.', verification: unchecked }],
+  }));
+  store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [{ questionId: 'why', text: 'Synthetic answer.', evidenceIds: [code], researchIds: ['fact-1'] }] });
+  const before = store.getProfile(p.id); const appBefore = before.applications[0];
+  assert.equal(appBefore.research.companyFacts[0].verification.status, 'unchecked', 'unchecked is a valid stored status');
+  assert.equal(isDraftCurrent(before, appBefore), true);
+
+  const found = { status: 'verified', checkedAt: '2026-12-05T10:01:00.000Z', url: 'https://example.com/about', detail: 'Excerpt found on the page.' };
+  const after = store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found }] });
+  const appAfter = after.applications[0];
+  assert.deepEqual(appAfter.research.companyFacts[0].verification, found);
+  assert.deepEqual(appAfter.research.requirements[0].verification, unchecked, 'claims not in results are untouched');
+  const { companyFacts: _f, ...restAfter } = appAfter.research; const { companyFacts: _g, ...restBefore } = appBefore.research;
+  assert.deepEqual(restAfter, restBefore, 'research id, status, revisions and other claims are unchanged');
+  assert.deepEqual({ ...appAfter.research.companyFacts[0], verification: null }, { ...appBefore.research.companyFacts[0], verification: null });
+  assert.deepEqual([after.brainRevision, appAfter.inputRevision, appAfter.roleRevision, appAfter.status, appAfter.updatedAt], [before.brainRevision, appBefore.inputRevision, appBefore.roleRevision, appBefore.status, appBefore.updatedAt]);
+  assert.deepEqual(appAfter.draft, appBefore.draft, 'the draft is not made stale');
+  assert.equal(isDraftCurrent(after, appAfter), true);
+  assert.equal(after.revision, before.revision + 1, 'the change counter moves so the workspace refreshes');
+  assert.equal(store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found }] }).revision, after.revision, 'the same result again writes nothing');
+
+  const reopened = new BrainStore({ directory });
+  t.after(() => reopened.close());
+  assert.deepEqual(reopened.getProfile(p.id).applications[0].research.companyFacts[0].verification, found, 'the stored state validates on load');
+
+  rejected(() => store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'ghost', verification: found }, { id: 'fact-1', verification: found }] }), 422, /Unknown research claim IDs: ghost/);
+  assert.throws(() => store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'ghost', verification: found }] }), { status: 422, details: { unknownClaimIds: ['ghost'] } });
+  for (const input of [
+    { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: { ...found, status: 'probably' } }] },
+    { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found }, { id: 'fact-1', verification: found }] },
+    { researchId: appBefore.research.id, results: [{ id: 'fact-1' }] },
+    { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: { ...found, extra: 1 } }] },
+    { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found, text: 'Rewritten.' }] },
+    { researchId: appBefore.research.id, results: 'all' },
+    { researchId: appBefore.research.id },
+    { results: [] },
+  ]) rejected(() => store.updateResearchVerification(p.id, a.id, input), 400);
+  assert.deepEqual(store.getProfile(p.id).applications[0].research, appAfter.research, 'rejected updates change nothing');
+
+  const replaced = store.saveHostResearch(p.id, a.id, research()).applications[0];
+  rejected(() => store.updateResearchVerification(p.id, a.id, { researchId: appBefore.research.id, results: [{ id: 'fact-1', verification: found }] }), 409, /The research changed since it was checked; call verify_research again/);
+  store.updateApplication(p.id, a.id, { role: 'Different Synthetic Role' });
+  rejected(() => store.updateResearchVerification(p.id, a.id, { researchId: replaced.research.id, results: [{ id: 'fact-1', verification: found }] }), 409, /call verify_research again/);
+});
+
 test('saving host research stales the current draft and persists across instances', t => {
   const { store, directory } = fixture(t); const p = student(store); const a = job(store, p.id);
   store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [] });

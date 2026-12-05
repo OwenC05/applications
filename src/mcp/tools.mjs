@@ -24,7 +24,7 @@ import { PLUGIN_ROOT, PROBE_TIMEOUT_MS, appUrl, dataDirWarning, openWorkspace, p
 export const TOOL_NAMES = Object.freeze([
   'get_workspace', 'create_profile', 'list_facts', 'propose_facts', 'confirm_facts', 'get_voice', 'update_voice',
   'get_interview', 'save_interview_answer', 'list_applications', 'get_application', 'save_application',
-  'save_research', 'check_draft', 'save_draft', 'export_application', 'update_application_status', 'open_workspace',
+  'save_research', 'verify_research', 'check_draft', 'save_draft', 'export_application', 'update_application_status', 'open_workspace',
 ]);
 export const HOSTS = Object.freeze(['claude', 'chatgpt', 'codex', 'other']);
 
@@ -176,6 +176,43 @@ function claimOut(claim) {
   };
 }
 const claimLists = research => ['companyFacts', 'requirements', 'hiringPriorities'].flatMap(key => (Array.isArray(research?.[key]) ? research[key] : []));
+const hasWebSource = claim => (claim.sourceUrls ?? []).some(url => url !== POSTING_SOURCE);
+
+// Research verification happens in two steps. save_research never touches the network: it checks
+// "posting" excerpts against the saved job description and saves web excerpts as unchecked.
+// verify_research (the only open-world tool) then checks web excerpts against their live pages.
+const UNCHECKED_DETAIL = 'Not checked yet: call verify_research.';
+const RECHECK = new Set(['unchecked', 'not_found', 'unreachable']);
+
+/** A "posting" excerpt checked against the job description saved with the application. */
+function postingVerdict(jobDescription, excerpt, checkedAt) {
+  const text = excerpt.trim();
+  const weak = excerptProblem(text);
+  if (weak) return { status: 'skipped', url: POSTING_SOURCE, checkedAt, detail: weak };
+  if (excerptMatches(jobDescription, text)) return { status: 'verified', url: POSTING_SOURCE, checkedAt, detail: 'Excerpt found in the job posting saved with this application.' };
+  return { status: 'not_found', url: POSTING_SOURCE, checkedAt, detail: 'The excerpt is not in the job posting saved with this application.' };
+}
+
+/** The verdict save_research stores: a posting match is final; a web source waits for verify_research. */
+function localVerdict(jobDescription, claim, checkedAt) {
+  const posting = claim.sourceUrls.includes(POSTING_SOURCE) ? postingVerdict(jobDescription, claim.excerpt, checkedAt) : null;
+  const web = hasWebSource(claim);
+  if (posting && (posting.status === 'verified' || !web)) return posting;
+  if (web) return { status: 'unchecked', url: null, checkedAt, detail: UNCHECKED_DETAIL };
+  return { status: 'skipped', url: null, checkedAt, detail: 'No source to check.' };
+}
+
+/** Claims as the research tools return them, with what to do about each problem. */
+function researchResult(research, { retry }) {
+  const claims = claimLists(research).map(claim => ({ id: claim.id, verification: { status: claim.verification.status, url: claim.verification.url, detail: claim.verification.detail } }));
+  const byStatus = status => claims.filter(claim => claim.verification.status === status).map(claim => claim.id);
+  const hints = [];
+  if (byStatus('not_found').length) hints.push(`Not found on the source: ${byStatus('not_found').join(', ')}. For each, re-copy the excerpt verbatim or use a different source; ${retry}`);
+  const unreachable = [...byStatus('unreachable'), ...byStatus('blocked')];
+  if (unreachable.length) hints.push(`Could not be checked (page unreachable or not public): ${unreachable.join(', ')}. Prefer another public page for the same fact; otherwise tell the student these were not checked automatically.`);
+  if (research.status === 'incomplete') hints.push('Research is incomplete: it needs at least one company fact and one requirement.');
+  return { claims, verified: byStatus('verified').length, unchecked: byStatus('unchecked').length, hint: hints.join(' ') };
+}
 
 function applicationListItem(profile, app, today) {
   const draft = app.draft;
@@ -263,7 +300,7 @@ function queryTerms(query) {
 // ---------------------------------------------------------------------------
 
 /**
- * Builds the 18 tools over one store. Everything is injectable for tests:
+ * Builds the 19 tools over one store. Everything is injectable for tests:
  * - `store`: a BrainStore, or a function returning one (opened lazily; may throw ToolError);
  * - `dataDir`: the folder the store uses (exports go to `<dataDir>/exports`);
  * - `env`: for COPILOT_PORT/PORT and COPILOT_NO_BROWSER;
@@ -343,8 +380,8 @@ export function createTools({
     return steps;
   }
 
-  // Research verification: "posting" sources are checked against the saved job description
-  // locally; real URLs go to verifyClaims. With several sources the most informative wins.
+  // verify_research: "posting" sources are checked against the saved job description locally;
+  // real URLs go to verifyClaims. With several sources the most informative wins.
   async function verifyAll(app, claims) {
     const stamp = now().toISOString();
     const web = claims.map(c => ({ id: c.id, sourceUrls: c.sourceUrls.filter(url => url !== POSTING_SOURCE), supportExcerpt: c.excerpt })).filter(c => c.sourceUrls.length);
@@ -353,13 +390,7 @@ export function createTools({
     return new Map(claims.map(claim => {
       const candidates = [];
       if (byId.has(claim.id)) candidates.push(byId.get(claim.id));
-      if (claim.sourceUrls.includes(POSTING_SOURCE)) {
-        const excerpt = claim.excerpt.trim();
-        const weak = excerptProblem(excerpt);
-        if (weak) candidates.push({ status: 'skipped', url: POSTING_SOURCE, checkedAt: stamp, detail: weak });
-        else if (excerptMatches(app.jobDescription, excerpt)) candidates.push({ status: 'verified', url: POSTING_SOURCE, checkedAt: stamp, detail: 'Excerpt found in the job posting saved with this application.' });
-        else candidates.push({ status: 'not_found', url: POSTING_SOURCE, checkedAt: stamp, detail: 'The excerpt is not in the job posting saved with this application.' });
-      }
+      if (claim.sourceUrls.includes(POSTING_SOURCE)) candidates.push(postingVerdict(app.jobDescription, claim.excerpt, stamp));
       if (!candidates.length) candidates.push({ status: 'skipped', url: null, checkedAt: stamp, detail: 'No source to check.' });
       const best = candidates.reduce((a, b) => (RANK[b.status] > RANK[a.status] ? b : a));
       return [claim.id, { status: best.status, checkedAt: best.checkedAt ?? stamp, url: best.url ?? null, detail: String(best.detail ?? '').slice(0, 4000) }];
@@ -801,8 +832,8 @@ export function createTools({
     },
     {
       name: 'save_research',
-      title: 'Save verified employer research',
-      description: 'Save employer research you did with your own web tools, so drafts can cite it. Each company fact and requirement needs sourceUrls and an excerpt copied verbatim from the page (or "posting" for the saved job description); hiring priorities are your inferences and must cite supportingClaimIds. Every excerpt is checked against its source unless verify is false: fix not_found claims (re-copy the excerpt verbatim or use another source) and save again. Saving replaces the application\'s previous research, so keep claim ids stable.',
+      title: 'Save employer research',
+      description: 'Save employer research you did with your own web tools, so drafts can cite it. Each company fact and requirement needs sourceUrls and an excerpt copied verbatim from the page (or "posting" for the saved job description); hiring priorities are your inferences and must cite supportingClaimIds. Posting excerpts are checked here against the saved job description; web excerpts are saved as "unchecked" without any network access, so call verify_research next to check them on their pages. Saving replaces the application\'s previous research, so keep claim ids stable.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
@@ -812,10 +843,11 @@ export function createTools({
         hiringPriorities: { type: 'array', maxItems: 50, items: claimSchema({ priority: true }), description: 'Your inferences about what will matter most, each citing supportingClaimIds.' },
         unknowns: { type: 'array', maxItems: 50, items: str('Something you looked for and could not find.', 2000), description: 'What you looked for and did not find, e.g. "No AI policy found on the careers site".' },
         host: HOST_FIELD,
-        verify: { type: 'boolean', description: 'Check every excerpt against its source (default true). Leave it on.' },
       }, ['applicationId', 'summary', 'companyFacts', 'requirements']),
-      annotations: writes({ openWorld: true }),
-      handler: async ({ profileId, applicationId, summary, companyFacts, requirements, hiringPriorities = [], unknowns = [], host, verify = true }) => {
+      // Closed-world on purpose: hosts that refuse open-world tools without approval (Codex under
+      // approval_policy="never") can still save research. Web checks live in verify_research.
+      annotations: writes(),
+      handler: ({ profileId, applicationId, summary, companyFacts, requirements, hiringPriorities = [], unknowns = [], host }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
         // Ids exactly as the store assigns them, so verification results line up.
@@ -832,40 +864,74 @@ export function createTools({
           const bad = priority.supportingClaimIds.filter(id => !supporting.has(id));
           if (bad.length) throw new ToolError(`Hiring priority ${priority.id} cites unknown supportingClaimIds: ${bad.join(', ')}. supportingClaimIds must name companyFacts or requirements ids from this same save.`);
         }
-        const all = [...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities];
-        // Verification can take minutes; if the role changes meanwhile, the store refuses the save (409).
+        // If the role changed since it was read, the store refuses the save (409).
         const expected = { expectedRoleRevision: app.roleRevision, expectedInputRevision: app.inputRevision };
         const stamp = now().toISOString();
-        const verdicts = verify
-          ? await verifyAll(app, all)
-          : new Map(all.map(claim => [claim.id, { status: 'skipped', checkedAt: stamp, url: null, detail: 'Not checked: saved with verify set to false.' }]));
         const toStore = claim => ({
           id: claim.id, text: claim.text, sourceUrls: claim.sourceUrls, excerpt: claim.excerpt,
           ...(claim.publishedAt ? { publishedAt: claim.publishedAt } : {}),
           ...(claim.supportingClaimIds ? { supportingClaimIds: claim.supportingClaimIds } : {}),
-          verification: verdicts.get(claim.id),
+          verification: localVerdict(app.jobDescription, claim, stamp),
         });
         const updated = run(() => s.saveHostResearch(profile.id, app.id, {
           summary, unknowns, host: host ?? '',
           companyFacts: lists.companyFacts.map(toStore), requirements: lists.requirements.map(toStore), hiringPriorities: lists.hiringPriorities.map(toStore),
         }, expected));
         const saved = updated.applications.find(item => item.id === app.id);
-        const claims = claimLists(saved.research).map(claim => ({ id: claim.id, verification: { status: claim.verification.status, url: claim.verification.url, detail: claim.verification.detail } }));
-        const byStatus = status => claims.filter(claim => claim.verification.status === status).map(claim => claim.id);
-        const hints = [];
-        if (byStatus('not_found').length) hints.push(`Not found on the source: ${byStatus('not_found').join(', ')}. For each, re-copy the excerpt verbatim or use a different source, then call save_research again with the same ids.`);
-        const unreachable = [...byStatus('unreachable'), ...byStatus('blocked')];
-        if (unreachable.length) hints.push(`Could not be checked (page unreachable or not public): ${unreachable.join(', ')}. Prefer another public page for the same fact; otherwise tell the student these were not checked automatically.`);
-        if (saved.research.status === 'incomplete') hints.push('Research is incomplete: it needs at least one company fact and one requirement.');
+        const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry: 'then call save_research again with the same ids.' });
         return {
           researchId: saved.research.id,
           status: saved.research.status,
-          verified: byStatus('verified').length,
+          verified,
+          unchecked,
           total: claims.length,
           claims,
-          ...(hints.length ? { hint: hints.join(' ') } : {}),
+          ...(hint ? { hint } : {}),
+          ...(unchecked ? { next: 'Call verify_research with this applicationId to check the web excerpts against their pages. The host may ask the student to approve it, because it fetches public pages.' } : {}),
           ...(app.draft ? { note: 'The existing draft is now out of date: re-check it against the new research before submitting.' } : {}),
         };
+      },
+    },
+    {
+      name: 'verify_research',
+      title: 'Check research excerpts on their pages',
+      description: 'Check the saved research\'s quoted excerpts against their live web pages; the research is already saved by save_research, and this step only records whether each excerpt is really on its page. By default it checks every claim with a web source that is unchecked, not_found or unreachable; pass claimIds to choose. If the host refuses this call or the student declines it, the claims stay "unchecked" and can still be cited, but tell the student which ones are unverified.',
+      inputSchema: objectSchema({
+        profileId: PROFILE_ID,
+        applicationId: APPLICATION_ID,
+        claimIds: { type: 'array', minItems: 1, maxItems: 150, items: str('A research claim id from save_research or get_application, e.g. fact-1.', 40), description: 'The claims to check. Omit it to check every web claim that is unchecked, not_found or unreachable.' },
+      }, ['applicationId']),
+      annotations: writes({ idempotent: true, openWorld: true }),
+      handler: async ({ profileId, applicationId, claimIds }) => {
+        const { s, profile } = context(profileId);
+        const app = findApp(profile, applicationId);
+        const research = app.research;
+        if (!research) throw new ToolError('This application has no saved research: research the employer, call save_research, then verify_research.');
+        if (research.mode !== 'host') throw new ToolError('This application\'s research was made in the workspace, not with save_research, so there is nothing to check here.');
+        const all = claimLists(research);
+        let selected;
+        if (claimIds) {
+          const byId = new Map(all.map(claim => [claim.id, claim]));
+          const unknown = claimIds.filter(id => !byId.has(id));
+          if (unknown.length) throw new ToolError(`Unknown research claim ids: ${unknown.join(', ')}. Use the claim ids from save_research or get_application.`);
+          const sourceless = claimIds.filter(id => !byId.get(id).sourceUrls.length);
+          if (sourceless.length) throw new ToolError(`No source to check for ${sourceless.join(', ')}: hiring priorities are your inferences, so leave them out of claimIds.`);
+          selected = [...new Set(claimIds)].map(id => byId.get(id));
+        } else {
+          selected = all.filter(claim => hasWebSource(claim) && RECHECK.has(claim.verification?.status));
+        }
+        const retry = 'then save_research again and verify again.';
+        if (!selected.length) {
+          const { claims, verified, unchecked, hint } = researchResult(research, { retry });
+          return { status: research.status, verified, unchecked, total: claims.length, checked: [], claims, note: 'Nothing to check: no web claim is unchecked, not_found or unreachable. Pass claimIds to check particular claims again.', ...(hint ? { hint } : {}) };
+        }
+        const verdicts = await verifyAll(app, selected.map(claim => ({ id: claim.id, sourceUrls: claim.sourceUrls, excerpt: claim.supportExcerpt ?? '' })));
+        // The research id read above guards the write: if the research was replaced or discarded
+        // while pages were being fetched, the store refuses with 409 and asks for a fresh call.
+        const updated = run(() => s.updateResearchVerification(profile.id, app.id, { researchId: research.id, results: [...verdicts].map(([id, verification]) => ({ id, verification })) }));
+        const saved = updated.applications.find(item => item.id === app.id);
+        const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry });
+        return { status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}) };
       },
     },
     {

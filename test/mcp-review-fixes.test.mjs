@@ -1,6 +1,7 @@
 // MCP-level reproductions of review findings M2 (research saved against a role
 // that changed during verification) and M5 (research after submission demoted
-// the application). Synthetic data and a fake network only.
+// the application). Synthetic data and a fake network only. Since the evals (risk 3),
+// save_research never fetches: the web checks, and so the M2 race, are in verify_research.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -40,21 +41,39 @@ const researchArgs = (applicationId, extra = {}) => ({
   ...extra,
 });
 
-test('M2: save_research refuses research when the role changes while sources are being checked', async t => {
+test('M2: verify_research records nothing when the role changes while sources are being checked', async t => {
   let second = null;
   const h = harness(t, () => {
     // The student edits the role in the app (another process) mid-verification.
     if (!second) { second = new BrainStore({ directory: h.dataDir }); second.updateApplication(h.profile.id, h.app.id, { company: 'Contoso Synthetic', role: 'Finance Analyst' }); }
   });
   t.after(() => second?.close());
-  const result = await h.call('save_research', researchArgs(h.app.id));
-  assert.match(result.error ?? '', /The role changed while sources were being checked; research again\./);
-  const saved = h.store.getProfile(h.profile.id).applications[0];
-  assert.deepEqual([saved.company, saved.research], ['Contoso Synthetic', null], 'nothing was saved against the new role');
+  const saved = await h.call('save_research', researchArgs(h.app.id));
+  assert.deepEqual([saved.error, saved.verified, saved.unchecked], [undefined, 1, 1], 'saved without fetching');
+  const result = await h.call('verify_research', { applicationId: h.app.id });
+  assert.match(result.error ?? '', /The research changed since it was checked; call verify_research again/);
+  const after = h.store.getProfile(h.profile.id).applications[0];
+  assert.deepEqual([after.company, after.research], ['Contoso Synthetic', null], 'the role change discarded the research; no result was written');
 
   const retry = await h.call('save_research', researchArgs(h.app.id));
   assert.equal(retry.error, undefined, retry.error);
-  assert.equal(retry.verified, 2);
+  const verified = await h.call('verify_research', { applicationId: h.app.id });
+  assert.equal(verified.error, undefined, verified.error);
+  assert.equal(verified.verified, 2);
+});
+
+test('M2: save_research still refuses a save when the role changed since the tool read it', async t => {
+  const h = harness(t);
+  const original = h.store.saveHostResearch.bind(h.store);
+  // Another process edits the role between the tool's read and its write.
+  h.store.saveHostResearch = (...args) => {
+    const other = new BrainStore({ directory: h.dataDir });
+    try { other.updateApplication(h.profile.id, h.app.id, { role: 'Finance Analyst' }); } finally { other.close(); }
+    return original(...args);
+  };
+  const result = await h.call('save_research', researchArgs(h.app.id));
+  assert.match(result.error ?? '', /The role changed while sources were being checked; research again\./);
+  assert.equal(h.store.getProfile(h.profile.id).applications[0].research, null);
 });
 
 test('M5: research after submission keeps the application submitted', async t => {
@@ -65,7 +84,7 @@ test('M5: research after submission keeps the application submitted', async t =>
   store.recordApplication(profile.id, app.id, { status: 'reviewed', eventId: 'e1', expectedDraftId: draftId });
   store.recordApplication(profile.id, app.id, { status: 'submitted', eventId: 'e2', expectedDraftId: draftId });
 
-  const research = await h.call('save_research', researchArgs(app.id, { verify: false }));
+  const research = await h.call('save_research', researchArgs(app.id));
   assert.equal(research.error, undefined, research.error);
   const submitted = await h.call('list_applications', { filter: 'submitted' });
   assert.deepEqual(submitted.applications.map(item => item.id), [app.id]);

@@ -416,7 +416,7 @@ Details are in
 | `plugin.json`, `mcp.json` | ChatGPT/Codex manifest (Agent Plugins format) and MCP server start command |
 | `skills/` | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile`, each with `references/` |
 | `src/` | Shared core: `store.mjs` (schema v2, multi-process safe), `paths.mjs`, `open-store.mjs`, `checks.mjs`, `export.mjs`, `cv.mjs`, `verify.mjs`, `interview.mjs`, `context.mjs`, `ai.mjs` (optional in-app AI), `listings.mjs` (inactive); `server.mjs` is the workspace app |
-| `src/mcp/` | MCP server: `server.mjs` (entry), `protocol.mjs`, `tools.mjs` (18 tools), `launcher.mjs` |
+| `src/mcp/` | MCP server: `server.mjs` (entry), `protocol.mjs`, `tools.mjs` (19 tools), `launcher.mjs` |
 | `public/` | Workspace UI (vanilla HTML, CSS and ES modules) |
 | `test/` | `node:test` suite |
 | `scripts/` | `check.mjs` (syntax check), `package.mjs` (zip) |
@@ -428,7 +428,7 @@ Details are in
 - [docs/quickstart.md](docs/quickstart.md): the student walkthrough.
 - [PRIVACY.md](PRIVACY.md): what is stored and sent.
 - [docs/plans/plugin-architecture.md](docs/plans/plugin-architecture.md): the
-  build contract (data folder, store, checks, the 18 tools, skills, app).
+  build contract (data folder, store, checks, the 19 tools, skills, app).
 - [docs/plugin-packaging.md](docs/plugin-packaging.md): manifests, the names each
   host shows, verified install and headless-run commands, and what each install
   copies.

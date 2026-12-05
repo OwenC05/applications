@@ -12,7 +12,8 @@ export const SCHEMA_VERSION = 2;
 export const SECTORS = Object.freeze(['tech', 'finance', 'consulting', 'engineering', 'law', 'marketing', 'public-sector', 'healthcare', 'research', 'creative', 'other']);
 export const OUTCOMES = Object.freeze(['none', 'interview', 'offer', 'rejected', 'withdrawn']);
 export const SPELLINGS = Object.freeze(['auto', 'en-GB', 'en-US']);
-export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped']);
+// 'unchecked': a web excerpt saved but not checked against its page yet (the MCP verify_research tool checks it).
+export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped', 'unchecked']);
 export const AI_POLICY_STATUSES = Object.freeze(['unknown', 'none_found', 'allowed', 'conditional', 'own_draft_first', 'banned']);
 // A claim may cite the job description saved on its application (for postings
 // behind a login) with this literal instead of, or as well as, http(s) URLs.
@@ -1058,6 +1059,41 @@ export class BrainStore {
       if ((expectedRole !== undefined && a.roleRevision !== expectedRole) || (expectedInput !== undefined && a.inputRevision !== expectedInput)) fail('The role changed while sources were being checked; research again.', 409);
       a.research = { ...body, id: randomUUID(), inputRevision: a.inputRevision, roleRevision: a.roleRevision };
       staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); reopen(a); a.updatedAt = now();
+    });
+  }
+  // Records the result of checking claims against their sources, for the current research only.
+  // `results` is [{ id: claimId, verification: { status, checkedAt, url, detail } }]. Only those
+  // claims' verification fields change: no revision moves, the draft is not made stale, and the
+  // research id and status stay as they are, so drafts citing the research remain current.
+  // 409 when the research was replaced (or discarded) since the caller read researchId.
+  updateResearchVerification(id, appId, input) {
+    if (!object(input)) fail('Invalid verification update');
+    only(input, ['researchId', 'results']);
+    const researchId = string(input.researchId, 'researchId', 200);
+    if (!Array.isArray(input.results) || input.results.length > 150) fail('Invalid results (at most 150)');
+    const results = new Map();
+    for (const item of input.results) {
+      if (!object(item)) fail('Invalid verification result');
+      only(item, ['id', 'verification']);
+      const claimId = string(item.id, 'claim ID', 40);
+      if (results.has(claimId)) fail(`Duplicate claim ID in results: ${claimId}`);
+      if (!object(item.verification)) fail(`Claim ${claimId} needs a verification`);
+      results.set(claimId, verification(item.verification));
+    }
+    return this.#change(id, p => {
+      const a = this.#app(p, appId);
+      if (a.research?.id !== researchId) fail('The research changed since it was checked; call verify_research again', 409);
+      if (a.research.mode !== 'host') fail('Only research saved by the assistant can be re-checked');
+      const claims = new Map(CLAIM_LISTS.flatMap(([key]) => a.research[key].map(claim => [claim.id, claim])));
+      const unknown = [...results.keys()].filter(claimId => !claims.has(claimId));
+      if (unknown.length) fail(`Unknown research claim IDs: ${unknown.join(', ')}`, 422, { unknownClaimIds: unknown });
+      let changed = false;
+      for (const [claimId, next] of results) {
+        const claim = claims.get(claimId);
+        if (isDeepStrictEqual(claim.verification, next)) continue;
+        claim.verification = next; changed = true;
+      }
+      return changed ? undefined : false;
     });
   }
   saveDraft(id, appId, draft, { expectedBrainRevision, expectedInputRevision, expectedResearchId, expectedDraftId, expectedHistoryLength } = {}) {
