@@ -56,7 +56,8 @@ src/listings.mjs optional export parseListings(data) -> normalized application-i
 
 ## HTTP endpoints (server owned by Main)
 GET /api/status -> {app:'application-copilot',token,provider:{configured,model},version,dataDir}; version is read from package.json at runtime; dataDir is the resolved data folder. `app` lets the MCP server tell this app apart from an unrelated service on the port. No secrets.
-GET /api/profiles -> metadata[]
+GET /api/profiles -> metadata[] (each with active:boolean and settings)
+PUT /api/active-profile {profileId} -> {activeProfileId}; the profile Claude/ChatGPT use (404 for an unknown profile). The workspace never sends the synthetic demo here: viewing it leaves the active profile unchanged.
 POST /api/profiles {name,sectors} -> full profile (sectors: one or more SECTORS)
 GET /api/profiles/:id -> full profile
 PATCH /api/profiles/:id {name?,sectors?,cloudConsent?,writingPreferences?} -> full profile
@@ -65,20 +66,37 @@ GET /api/profiles/:id/interview -> {questions,progress,nextQuestion}
 POST /api/profiles/:id/interview/answer {questionId,answer} -> full profile (server derives canonical question/section; no arbitrary question identity)
 PATCH /api/profiles/:id/interview {skippedQuestionIds?,completed?} -> full profile
 POST /api/profiles/:id/interview/followup {questionId,answer} -> {question,rationale,proposals:[]} (proposal review explicit; root may persist proposals pending).
+GET /api/profiles/:id/revision -> {revision,brainRevision,updatedAt}; answered from profile metadata so the workspace can poll it cheaply (every 4 s while the tab is visible).
+PATCH /api/profiles/:id/settings {chatConfirmation?:boolean,spelling?:auto|en-GB|en-US} -> full profile. Settings never stale drafts.
+POST /api/profiles/:id/writing-samples {label (≤200),text (≤20000)} -> full profile
+DELETE /api/profiles/:id/writing-samples/:sampleId -> full profile
+POST /api/profiles/:id/cv/parse {text (≤200000)} -> {facts:[{category,label,content}],warnings:[]}; a preview from parseCv. Saves nothing.
 POST /api/profiles/:id/memories {category,label,content,supersedes?} -> full profile
+POST /api/profiles/:id/memories/bulk {items:[{category,label,content}] (1–100),sourceKind?:cv|document|user (default user)} -> {profile,created,skipped}; every item is PENDING via proposeMemories (duplicates skipped, never confirmed).
+POST /api/profiles/:id/memories/review {decisions:[{memoryId,action:confirm|reject,content?}] (1–200)} -> full profile; reviewMemories(...,{via:'app'}), all or nothing (409 when a fact is no longer pending).
 POST /api/profiles/:id/memories/:memoryId/review {action,content?} -> full profile
 DELETE /api/profiles/:id/memories/:memoryId -> full profile
-POST /api/profiles/:id/applications {company,role,sector,location?,url?,companyUrl?,jobDescription,questions?} -> full profile
-PATCH /api/profiles/:id/applications/:appId -> full profile
+POST /api/profiles/:id/applications {company,role,sector,location?,url?,companyUrl?,jobDescription,questions?,deadline?,notes?,outcome?,aiPolicy?} -> full profile
+PATCH /api/profiles/:id/applications/:appId -> full profile. Besides input fields and draft edits ({coverLetter?,answers?,expectedDraftId}) it accepts the tracking fields deadline ('' or YYYY-MM-DD), notes (≤10000), outcome (none|interview|offer|rejected|withdrawn) and aiPolicy ({status,quote?,url?,checkedAt?}); tracking fields keep research and draft current. A draft edit on a host draft re-runs the checks.
+DELETE /api/profiles/:id/applications/:appId -> full profile; also removes its pending application-answer proposals.
+GET /api/profiles/:id/applications/:appId/export?format=markdown|text -> attachment download (text/markdown or text/plain; charset=utf-8) with Content-Disposition: attachment; filename="<exportFileName>" and Cache-Control: no-store. Any other format is 400.
+POST /api/profiles/:id/applications/:appId/restore {draftId} -> full profile; restoreDraft makes a previous version current and keeps the replaced one under previousDrafts.
 POST /api/profiles/:id/applications/:appId/research {} -> full profile
 POST /api/profiles/:id/applications/:appId/draft {offline?:boolean} -> full profile
 POST /api/profiles/:id/applications/:appId/record {status,eventId,expectedDraftId} -> full profile
-POST /api/demo {} -> a NEW separately marked synthetic profile with example tech+finance role entries and verified synthetic facts; never add synthetic memories to an existing real profile. No /profiles/:id/demo endpoint exists.
+POST /api/demo {} -> a NEW separately marked synthetic profile; never add synthetic memories to an existing real profile, and it is never made active. It holds four confirmed and two pending synthetic facts, writing preferences and one writing sample, and three applications with deadlines (one overdue, one due in two days, one with a banned AI policy). One has host research whose verification statuses are set as data (nothing is fetched) and a host draft with checks. No /profiles/:id/demo endpoint exists.
 GET /api/profiles/:id/export -> JSON with all app-held profile records; no secrets; explicit UI download action.
 Optional POST /api/profiles/:id/import-listings {} -> {profile,imported,skipped,warnings}; fixed public feed only.
 
 ## Frontend flows
-Sidebar: Overview / Opportunities / Interview / Brain / Applications / Settings. Profile selector always explicit; blank profiles by default, separate clearly labelled demo. Every mutation uses token; render untrusted text via textContent/escaping. State persists on server, selected profile may be localStorage identifier only. Manual role form accepts both sectors and multi-line real application questions, user-supplied company URL/JD; user confirms official company domain. Research panel shows timestamp, source links and inferred labels. Draft screen shows evidence/gaps/limit counters, edit/copy/export, review before explicit mark submitted. Brain pending inbox confirm/reject/conflict/edit/forget. Onboarding save+continue, skip, resume, adaptive followup opt-in; never force hour. Settings explains plaintext local storage/provider retention/consent/key config and full delete/export scope. No fake cloud success or auto-submit buttons.
+The workspace (public/index.html, app.js controller, views.js HTML-string views, logic.js pure helpers with unit tests) is the student's side of the Claude/ChatGPT plugin. Navigation: Overview / Applications / Brain / Voice / Interview / Settings; old #opportunities links open "New application" inside Applications.
+- Overview: next actions (facts to confirm, deadlines within 7 days or overdue, must-fix checks, out-of-date drafts and research, no writing sample) and copyable example prompts for Claude/ChatGPT.
+- Applications: sorted by deadline with due badges (overdue, ≤3 days, ≤7 days), status, outcome, draft state (none, needs work with the must-fix count, ready, out of date), research state (verified/sourced claims) and an AI-policy badge; filters Active (not submitted, rejected or withdrawn) / Submitted / All. Detail: job with editable deadline, notes, questions and AI policy (banned shows "This employer says applications must not be written with AI — write your own answers; use the assistant only for feedback if the policy allows"); research with verification badges, publication dates, sources ('posting' reads "Saved job posting") and unknowns; draft with editable answers, live word/character counters, checks labelled Must fix/Improve, F-code chips, copy per answer, save through PATCH with expectedDraftId and previous versions with restore; mark reviewed/submitted, outcome, export Markdown/Text and delete with confirmation.
+- Brain: pending queue first (confirm, edit then confirm, reject, confirm all shown after a dialog listing them), filters by source and category plus search, confirmed facts with F-codes, add a fact, and Import CV (paste → /cv/parse preview → choose → /memories/bulk as pending).
+- Voice: writing preferences, spelling and writing samples. Settings: chat confirmation, data folder, plugin pointers, profile, in-app AI, export and delete.
+- Live updates: while the tab is visible the client polls /revision every 4 s and on a change refetches and re-renders. Unsaved edits are kept per field with the rule in logic.js mergeField: unchanged elsewhere → keep quietly; changed elsewhere → keep the student's text and say "This draft was updated elsewhere — reload to see changes"; otherwise a short "Updated from Claude/ChatGPT or another window." notice.
+- The profile selector defaults to the active profile; choosing another real profile calls PUT /api/active-profile. Viewing the demo leaves the active profile unchanged.
+Profile selector always explicit; blank profiles by default, separate clearly labelled demo. Every mutation uses token; render untrusted text via textContent/escaping. State persists on server, selected profile may be localStorage identifier only. Manual role form accepts both sectors and multi-line real application questions, user-supplied company URL/JD; user confirms official company domain. Research panel shows timestamp, source links and inferred labels. Draft screen shows evidence/gaps/limit counters, edit/copy/export, review before explicit mark submitted. Brain pending inbox confirm/reject/conflict/edit/forget. Onboarding save+continue, skip, resume, adaptive followup opt-in; never force hour. Settings explains plaintext local storage/provider retention/consent/key config and full delete/export scope. No fake cloud success or auto-submit buttons.
 
 ## Python workspace contract — frozen S0 interfaces
 

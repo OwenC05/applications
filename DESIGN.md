@@ -234,6 +234,50 @@ Output notifications are scoped, monotonic and output-only. Current/historical
 writing review is plain language, never an application-approved badge. Actual
 browser, semantic quality and release evidence remain separately reported.
 
+### Node workspace components — W6
+
+New components in `public/` (styles in `styles.css`, markup in `views.js`), using the
+tokens above: 12px radii, 8px rhythm, 44px targets, teal accent, amber pending, red error.
+
+- **Profile picker and sync badge** (top bar): the select names the demo (" · demo") and the
+  active profile (" · used in chat"); a note says which profile Claude/ChatGPT use. The
+  badge reads Live, Offline or Reload needed.
+- **Notice bar** (`#notice`, `role=status`): success in green, errors in red, live updates in
+  blue (cleared after 8 s). Notices clear on navigation. `#announcer` is a screen-reader-only
+  live region for copy confirmations.
+- **Stat tiles** (`.stats`/`.stat`): linked counts on Overview; four columns, two on tablets.
+- **Next-action list** (`.action-list`): a level badge (Now, Soon, To do, Tip) and a link.
+- **Prompt list** (`.prompt-list`): an example chat prompt with a Copy button.
+- **Segmented filter** (`.segmented`/`.segment`, `aria-pressed`): Active / Submitted / All.
+- **Application row** (`.app-row`): company eyebrow, role, then badges for due date, status,
+  outcome, draft state, research state and AI policy. Due badges: overdue and ≤3 days red,
+  ≤7 days amber, later neutral. Text always states the state; colour is never alone.
+- **Policy banner** (`.banner.error`/`.banner.warning`): the employer's AI policy, with the
+  exact required wording when banned.
+- **Section jump** (`.jump`): buttons, not hash anchors (the hash is the router).
+- **Claim** (`.claim`): ID chip, verification badge (✓ Verified, ✗ Excerpt not found,
+  ! Unreachable, – Not checked), publication date, text, excerpt blockquote and sources.
+- **Answer block** (`.answer-block`): label with limits, textarea, live counter (red with the
+  overrun spelt out), Copy button that shows "Copied ✓" for 2 s, check list (`.check-item`,
+  must-fix items tinted red) and citation chips (`details.cite`, title on hover, expands
+  inline on click or Enter).
+- **Sticky draft actions** (`.sticky-actions`): Save edits / Discard edits stay at the bottom
+  of the viewport while the draft form is on screen.
+- **Conflict notes** (`.field-conflict` under a field, plus a draft banner with Reload draft):
+  shown when a field being edited changed elsewhere; the student's text is kept.
+- **Fact card** (`.fact`, `.fact.pending`): F-code chip, source and category badges, label,
+  content, provenance line and actions. Pending facts come first.
+- **CV preview** (`.cv-list`): checkbox rows with category, label and content; Select all /
+  Select none; Add N selected facts.
+- **Switch** (`.switch`, `role=switch` on a checkbox): chat confirmation, with the trade-off
+  explained next to it and a confirmation dialog when turning it on.
+- **Dialog** (`dialog.dialog`, built with DOM APIs): title, body paragraphs or a list, an
+  optional text field, primary/danger and Cancel buttons; focus returns to the opener.
+
+Layout: sidebar 232px above 900px; under 900px the navigation becomes a three-column grid
+above the content and grids stack; under 600px forms go to one column and the profile picker
+spans the width. No view scrolls horizontally at 375px.
+
 ## Open questions
 - [ ] Later browser autofill platform coverage; owner product; out of current milestone.
 - [ ] Later authenticated hosted product; owner product; no impact on local-first implementation.
