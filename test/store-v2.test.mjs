@@ -550,3 +550,156 @@ test('recordApplication works for host drafts, needing current research only whe
   assert.equal(profile.applications.at(-1).status, 'reviewed');
   assert.ok(profile.memories.filter(m => m.source.kind === 'application' && m.source.id === b.id).every(m => m.status === 'pending' && /^F\d+$/.test(m.code)));
 });
+
+// ---------------------------------------------------------------------------
+// Follow-up: publishedAt, posting sources, aiPolicy, interview facts, listProfiles
+// ---------------------------------------------------------------------------
+
+test('host research claims keep an optional publishedAt date', t => {
+  const { store, directory } = fixture(t); const p = student(store); const a = job(store, p.id);
+  const r = store.saveHostResearch(p.id, a.id, research({
+    companyFacts: [{ text: 'Synthetic Consulting won a synthetic contract.', sourceUrls: ['https://example.com/news/1'], supportExcerpt: 'We won a contract.', publishedAt: '2026-11-20' }],
+    hiringPriorities: [{ text: 'Delivery on new contracts.', supportingClaimIds: ['fact-1'], publishedAt: '' }]
+  })).applications[0].research;
+  assert.equal(r.companyFacts[0].publishedAt, '2026-11-20');
+  assert.equal(r.requirements[0].publishedAt, '', 'defaults to an empty string');
+  assert.equal(r.hiringPriorities[0].publishedAt, '');
+  for (const publishedAt of ['2026-13-01', '2026-02-30', '20/11/2026', '2026-11-20T10:00:00Z', null, 20261120]) {
+    rejected(() => store.saveHostResearch(p.id, a.id, research({ companyFacts: [{ text: 'x', sourceUrls: ['https://example.com'], supportExcerpt: 'x', publishedAt }] })), 400, /publishedAt/);
+  }
+  const other = new BrainStore({ directory }); t.after(() => other.close());
+  assert.equal(other.getProfile(p.id).applications[0].research.companyFacts[0].publishedAt, '2026-11-20', 'preserved on disk');
+});
+
+test("'posting' cites the saved job description and is never listed as a URL", t => {
+  const { store } = fixture(t); const p = student(store); const a = job(store, p.id);
+  const checked = { status: 'verified', checkedAt: '2026-12-05T10:00:00.000Z', url: 'posting', detail: 'Excerpt found in the saved posting.' };
+  let r = store.saveHostResearch(p.id, a.id, research({
+    requirements: [{ text: 'Teamwork.', sourceUrls: ['posting'], supportExcerpt: 'You will work in small teams.', verification: checked }, { text: 'Excel.', sourceUrls: ['https://example.com/jobs/analyst', 'posting'], supportExcerpt: 'Advanced Excel.' }]
+  })).applications[0].research;
+  assert.equal(r.status, 'researched', 'a posting-only requirement counts');
+  assert.deepEqual(r.requirements[0].sourceUrls, ['posting']); assert.deepEqual(r.requirements[0].verification, checked, 'the tool layer\'s verification is stored as given');
+  assert.deepEqual(r.sources, [{ url: 'https://example.com/about', title: 'https://example.com/about' }, { url: null, title: 'Saved job posting' }, { url: 'https://example.com/jobs/analyst', title: 'https://example.com/jobs/analyst' }]);
+  assert.ok(r.sources.every(source => source.url !== 'posting'));
+  r = store.saveHostResearch(p.id, a.id, research({ sources: [{ url: 'posting', title: 'The advert' }, { url: 'https://example.com/about', title: 'About' }] })).applications[0].research;
+  assert.deepEqual(r.sources, [{ url: null, title: 'Saved job posting' }, { url: 'https://example.com/about', title: 'About' }]);
+  // Drafts can cite posting-sourced claims like any other.
+  const saved = store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [{ questionId: 'team', text: 'Synthetic.', researchIds: ['req-1'] }] });
+  assert.deepEqual(saved.applications[0].draft.researchIds, ['req-1']);
+  for (const sourceUrls of [['postings'], ['Posting'], ['ftp://example.com'], []]) rejected(() => store.saveHostResearch(p.id, a.id, research({ companyFacts: [{ text: 'x', sourceUrls, supportExcerpt: 'x' }] })), 400);
+  rejected(() => store.saveHostResearch(p.id, a.id, research({ companyFacts: [{ text: 'x', sourceUrls: ['posting'], supportExcerpt: 'x', verification: { ...checked, url: 'job-ad' } }] })), 400);
+});
+
+test('aiPolicy: defaults, validation, no revision bumps, and a must_fix check when AI is banned', t => {
+  const checkDraft = () => [{ target: 'why', code: 'under_length', severity: 'improve', detail: 'Synthetic.' }];
+  const { store } = fixture(t, { checkDraft }); const p = student(store); const { code } = confirmed(store, p.id, 'Synthetic fact.');
+  const a = job(store, p.id);
+  assert.deepEqual(a.aiPolicy, { status: 'unknown', quote: '', url: '', checkedAt: '' });
+  const quoted = job(store, p.id, { aiPolicy: { status: 'conditional', quote: 'You may use AI to check spelling.', url: 'https://example.com/ai-policy', checkedAt: '2026-12-05' } });
+  assert.deepEqual(quoted.aiPolicy, { status: 'conditional', quote: 'You may use AI to check spelling.', url: 'https://example.com/ai-policy', checkedAt: '2026-12-05' });
+  store.saveHostResearch(p.id, a.id, research());
+  let profile = store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [{ questionId: 'why', text: 'Synthetic.', evidenceIds: [code] }] });
+  let current = profile.applications[0]; const researchId = current.research.id;
+  assert.deepEqual(current.draft.checks.map(c => c.code), ['under_length']);
+
+  const banned = { status: 'banned', quote: 'Applications must be written without AI tools.', url: 'https://example.com/faq', checkedAt: '2026-12-05T09:30:00.000Z' };
+  profile = store.updateApplication(p.id, a.id, { aiPolicy: banned }); current = profile.applications[0];
+  assert.deepEqual(current.aiPolicy, banned);
+  assert.deepEqual([current.inputRevision, current.roleRevision, current.research.id, current.draft.stale], [0, 0, researchId, false], 'no revision bump, nothing stale');
+  assert.equal(store.updateApplication(p.id, a.id, { aiPolicy: banned }).revision, profile.revision, 'an unchanged policy writes nothing');
+
+  const draftId = current.draft.id;
+  const preview = store.previewHostDraft(p.id, a.id, { answers: [] });
+  profile = store.saveHostDraft(p.id, a.id, { baseDraftId: draftId, answers: [] });
+  const expected = { target: 'draft', code: 'ai_policy_banned', severity: 'must_fix', detail: 'This employer says applications must not be written with AI. Use your own words; the assistant can only give feedback.' };
+  assert.deepEqual(profile.applications[0].draft.checks.at(-1), expected, 'appended after the checker');
+  assert.deepEqual(preview.checks, profile.applications[0].draft.checks);
+  profile = store.updateApplication(p.id, a.id, { expectedDraftId: profile.applications[0].draft.id, draft: { coverLetter: 'Written by me.' } });
+  assert.deepEqual(profile.applications[0].draft.checks.at(-1), expected, 'kept after a human edit');
+  profile = store.updateApplication(p.id, a.id, { aiPolicy: { status: 'allowed' } });
+  assert.deepEqual(profile.applications[0].aiPolicy, { status: 'allowed', quote: '', url: '', checkedAt: '' }, 'missing keys default');
+  profile = store.saveHostDraft(p.id, a.id, { baseDraftId: profile.applications[0].draft.id, answers: [] });
+  assert.equal(profile.applications[0].draft.checks.some(c => c.code === 'ai_policy_banned'), false);
+
+  const invalid = [{ status: 'forbidden' }, { quote: 'x' }, { status: 'banned', quote: 'x'.repeat(1001) }, { status: 'banned', url: 'example.com/ai' }, { status: 'banned', url: 'https://example.com/' + 'x'.repeat(2000) },
+    { status: 'banned', checkedAt: 'last week' }, { status: 'banned', checkedAt: '2026-02-30' }, { status: 'banned', note: 'extra' }, 'banned', null];
+  for (const aiPolicy of invalid) {
+    rejected(() => store.updateApplication(p.id, a.id, { aiPolicy }), 400);
+    rejected(() => job(store, p.id, { aiPolicy }), 400);
+  }
+});
+
+test('early v2 files without aiPolicy or publishedAt read with defaults; invalid values are still rejected', t => {
+  const { store, directory } = fixture(t); const p = student(store); const a = job(store, p.id);
+  store.saveHostResearch(p.id, a.id, research());
+  store.close();
+  const file = join(directory, 'state.json'); const state = JSON.parse(readFileSync(file, 'utf8'));
+  const app0 = state.profiles[0].applications[0]; delete app0.aiPolicy;
+  for (const key of ['companyFacts', 'requirements', 'hiringPriorities']) for (const claim of app0.research[key]) delete claim.publishedAt;
+  const bytes = JSON.stringify(state); writeFileSync(file, bytes);
+  const reader = new BrainStore({ directory }); t.after(() => reader.close());
+  const read = reader.getProfile(p.id).applications[0];
+  assert.deepEqual(read.aiPolicy, { status: 'unknown', quote: '', url: '', checkedAt: '' });
+  assert.ok(['companyFacts', 'requirements', 'hiringPriorities'].every(key => read.research[key].every(claim => claim.publishedAt === '')));
+  assert.equal(readFileSync(file, 'utf8'), bytes, 'reading never rewrites the file');
+  reader.updateApplication(p.id, a.id, { notes: 'Synthetic.' });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).profiles[0].applications[0].aiPolicy.status, 'unknown', 'written on the next save');
+  const good = readFileSync(file, 'utf8');
+  for (const corrupt of [s => { s.profiles[0].applications[0].aiPolicy = { status: 'maybe', quote: '', url: '', checkedAt: '' }; }, s => { delete s.profiles[0].applications[0].aiPolicy.quote; }, s => { s.profiles[0].applications[0].research.companyFacts[0].publishedAt = 'soon'; }, s => { s.profiles[0].applications[0].research.sources.push({ url: null, title: 'Something else' }); }]) {
+    const next = JSON.parse(readFileSync(file, 'utf8')); corrupt(next); const broken = JSON.stringify(next); writeFileSync(file, broken);
+    rejected(() => new BrainStore({ directory }), 500); assert.equal(readFileSync(file, 'utf8'), broken);
+    writeFileSync(file, good);
+  }
+});
+
+test('a v1 file upgrades applications with the default aiPolicy', t => {
+  const { store, directory } = fixture(t); store.close();
+  writeFileSync(join(directory, 'state.json'), JSON.stringify(v1Fixture()));
+  const reader = new BrainStore({ directory }); t.after(() => reader.close());
+  for (const a of reader.getProfile('real-profile').applications) assert.deepEqual(a.aiPolicy, { status: 'unknown', quote: '', url: '', checkedAt: '' });
+});
+
+test('saveInterviewAnswer can store atomic facts instead of the whole answer, deduplicated', t => {
+  const { store } = fixture(t); const p = student(store); confirmed(store, p.id, 'I organised a synthetic coding club.');
+  const input = { questionId: 'common-leadership', question: 'Tell me about leading others', section: 'Leadership', answer: 'I organised a synthetic coding club and ran weekly sessions for 20 students.' };
+  const result = store.saveInterviewAnswer(p.id, { ...input, facts: [
+    { category: 'leadership', label: 'Coding club', content: 'I  organised a synthetic CODING club.' },
+    { category: 'leadership', label: 'Weekly sessions', content: 'I ran weekly sessions for 20 students.' },
+    { category: 'leadership', label: 'Weekly sessions (repeat)', content: 'i ran weekly sessions for 20 students.' }
+  ] }, { detailed: true });
+  const answer = result.profile.interview.answers.at(-1);
+  assert.equal(result.answerId, answer.id); assert.equal(answer.answer, input.answer, 'the raw answer is kept');
+  assert.deepEqual(result.created.map(c => c.code), ['F2']);
+  assert.deepEqual(result.skipped, [{ index: 0, reason: 'duplicate', existingCode: 'F1' }, { index: 2, reason: 'duplicate', existingCode: 'F2' }]);
+  const fromAnswer = result.profile.memories.filter(m => m.source.kind === 'interview' && m.source.id === answer.id);
+  assert.deepEqual(fromAnswer.map(m => [m.code, m.content, m.status, m.label, m.category]), [['F2', 'I ran weekly sessions for 20 students.', 'pending', 'Weekly sessions', 'leadership']], 'no whole-answer fact, and codes are findable by source id');
+  assert.deepEqual(fromAnswer[0].source, { kind: 'interview', id: answer.id, label: input.question });
+  assert.equal(result.profile.brainRevision, 1, 'pending facts never change the brain');
+
+  const plain = store.saveInterviewAnswer(p.id, { ...input, questionId: 'common-project', answer: 'A synthetic project answer.' });
+  assert.equal(plain.memories.at(-1).content, 'A synthetic project answer.', 'without facts the whole answer is one fact');
+  assert.equal(plain.memories.at(-1).code, 'F3');
+  const detailedPlain = store.saveInterviewAnswer(p.id, { ...input, questionId: 'common-team', answer: 'A synthetic team answer.' }, { detailed: true });
+  assert.deepEqual(detailedPlain.created, [{ id: detailedPlain.profile.memories.at(-1).id, code: 'F4' }]);
+
+  const before = store.getProfile(p.id);
+  for (const facts of [[], Array.from({ length: 21 }, (_, i) => ({ category: 'x', label: 'x', content: `Fact ${i}` })), [{ category: 'x', label: 'x' }], [{ category: 'x', label: 'x', content: 'y', source: { kind: 'cv' } }], 'facts']) {
+    rejected(() => store.saveInterviewAnswer(p.id, { ...input, facts }), 400);
+  }
+  assert.deepEqual(store.getProfile(p.id), before, 'an invalid call saves neither the answer nor any fact');
+  const all = store.saveInterviewAnswer(p.id, { ...input, facts: [{ category: 'x', label: 'x', content: 'I organised a synthetic coding club.' }] }, { detailed: true });
+  assert.deepEqual(all.created, []); assert.equal(all.profile.interview.answers.length, 4, 'the answer is saved even when every fact is a duplicate');
+});
+
+test('listProfiles reports which profile is active and each profile\'s settings', t => {
+  const { store } = fixture(t);
+  const first = student(store); const second = student(store);
+  store.updateSettings(second.id, { chatConfirmation: true, spelling: 'en-GB' });
+  let list = store.listProfiles();
+  assert.deepEqual(list.map(p => [p.id, p.active]), [[first.id, true], [second.id, false]]);
+  assert.deepEqual(list[1].settings, { chatConfirmation: true, spelling: 'en-GB' }); assert.deepEqual(list[0].settings, { chatConfirmation: false, spelling: 'auto' });
+  assert.equal('memories' in list[0], false);
+  store.setActiveProfile(second.id); list = store.listProfiles();
+  assert.deepEqual(list.map(p => p.active), [false, true]);
+  list[1].settings.spelling = 'tampered'; assert.equal(store.listProfiles()[1].settings.spelling, 'en-GB', 'copies');
+});

@@ -13,6 +13,12 @@ export const SECTORS = Object.freeze(['tech', 'finance', 'consulting', 'engineer
 export const OUTCOMES = Object.freeze(['none', 'interview', 'offer', 'rejected', 'withdrawn']);
 export const SPELLINGS = Object.freeze(['auto', 'en-GB', 'en-US']);
 export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped']);
+export const AI_POLICY_STATUSES = Object.freeze(['unknown', 'none_found', 'allowed', 'conditional', 'own_draft_first', 'banned']);
+// A claim may cite the job description saved on its application (for postings
+// behind a login) with this literal instead of, or as well as, http(s) URLs.
+export const POSTING_SOURCE = 'posting';
+export const POSTING_SOURCE_TITLE = 'Saved job posting';
+export const AI_POLICY_BANNED_CHECK = Object.freeze({ target: 'draft', code: 'ai_policy_banned', severity: 'must_fix', detail: 'This employer says applications must not be written with AI. Use your own words; the assistant can only give feedback.' });
 export const MAX_PREVIOUS_DRAFTS = 5;
 export const MAX_WRITING_SAMPLES = 10;
 export const MAX_PROPOSALS = 100;
@@ -70,12 +76,14 @@ const iso = (value, name) => {
   return value;
 };
 const revision = value => Number.isSafeInteger(value) && value >= 0;
-const deadline = value => {
+// '' or a real calendar date as YYYY-MM-DD.
+const dateOnly = (value, name) => {
   if (value === '') return value;
   const parsed = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null;
-  if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail('Invalid deadline (use YYYY-MM-DD or an empty string)');
+  if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(`Invalid ${name} (use YYYY-MM-DD or an empty string)`);
   return value;
 };
+const deadline = value => dateOnly(value, 'deadline');
 const outcome = value => OUTCOMES.includes(value) ? value : fail(`Invalid outcome (choose one of ${OUTCOMES.join(', ')})`);
 const notes = value => typeof value === 'string' && value.length <= 10000 ? value : fail('Invalid notes (at most 10000 characters)');
 const httpUrl = (value, name) => {
@@ -115,6 +123,12 @@ export function findMemory(profile, ref) {
   return profile.memories.find(m => m.id === value || (code !== null && m.code === code)) ?? null;
 }
 const nextCode = profile => `F${++profile.lastMemoryCode}`;
+// Normalised content of every non-rejected fact, mapped to its code: the dedupe index.
+const knownFacts = profile => {
+  const known = new Map();
+  for (const m of profile.memories) if (m.status !== 'rejected' && !known.has(normaliseFactText(m.content))) known.set(normaliseFactText(m.content), m.code);
+  return known;
+};
 
 function questions(value = []) {
   if (!Array.isArray(value) || value.length > 100) fail('Invalid questions');
@@ -213,6 +227,25 @@ const researchClaimIds = research => new Set(['companyFacts', 'requirements', 'h
 // Applications
 // ---------------------------------------------------------------------------
 
+export const defaultAiPolicy = () => ({ status: 'unknown', quote: '', url: '', checkedAt: '' });
+// The employer's stated policy on AI-written applications. Missing keys default;
+// the result always has exactly status, quote, url and checkedAt.
+function aiPolicy(value) {
+  only(value, ['status', 'quote', 'url', 'checkedAt']);
+  if (!AI_POLICY_STATUSES.includes(value.status)) fail(`Invalid aiPolicy status (choose one of ${AI_POLICY_STATUSES.join(', ')})`);
+  const quote = value.quote ?? '';
+  if (typeof quote !== 'string' || quote.length > 1000) fail('Invalid aiPolicy quote (at most 1000 characters)');
+  const url = value.url ?? '';
+  if (url !== '' && (typeof url !== 'string' || url.length > 2000 || !httpUrl(url, 'aiPolicy url'))) fail('Invalid aiPolicy url');
+  const checkedAt = value.checkedAt ?? '';
+  if (checkedAt !== '') {
+    if (typeof checkedAt !== 'string' || checkedAt.length > 40) fail('Invalid aiPolicy checkedAt');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(checkedAt)) dateOnly(checkedAt, 'aiPolicy checkedAt'); else iso(checkedAt, 'aiPolicy checkedAt');
+  }
+  return { status: value.status, quote, url, checkedAt };
+}
+const policyChecks = application => application.aiPolicy?.status === 'banned' ? [{ ...AI_POLICY_BANNED_CHECK }] : [];
+
 // Normalises application input fields. Creation requires the role fields and
 // defaults the rest; a partial update returns only the fields it was given.
 function appInput(input, partial = false) {
@@ -225,6 +258,7 @@ function appInput(input, partial = false) {
   if (has('deadline')) result.deadline = input.deadline === undefined ? '' : deadline(input.deadline);
   if (has('notes')) result.notes = input.notes === undefined ? '' : notes(input.notes);
   if (has('outcome')) result.outcome = input.outcome === undefined ? 'none' : outcome(input.outcome);
+  if (has('aiPolicy')) result.aiPolicy = input.aiPolicy === undefined ? defaultAiPolicy() : aiPolicy(input.aiPolicy);
   return result;
 }
 
@@ -260,7 +294,9 @@ function verification(value) {
   if (value === undefined) return { status: 'skipped', checkedAt: now(), url: null, detail: 'Not checked.' };
   only(value, ['status', 'checkedAt', 'url', 'detail']);
   if (!VERIFICATION_STATUSES.includes(value.status)) fail('Invalid verification status');
-  return { status: value.status, checkedAt: iso(value.checkedAt, 'verification checkedAt'), url: value.url === null || value.url === undefined ? null : httpUrl(value.url, 'verification url'), detail: string(value.detail, 'verification detail', 4000, true) };
+  // The tool layer verifies posting-sourced claims itself; its url may be the posting marker.
+  const url = value.url === null || value.url === undefined ? null : value.url === POSTING_SOURCE ? POSTING_SOURCE : httpUrl(value.url, 'verification url');
+  return { status: value.status, checkedAt: iso(value.checkedAt, 'verification checkedAt'), url, detail: string(value.detail, 'verification detail', 4000, true) };
 }
 const CLAIM_LISTS = [['companyFacts', 'fact'], ['requirements', 'req'], ['hiringPriorities', 'pri']];
 // Builds the stored host research body from input, or (stored = true) re-derives
@@ -274,19 +310,21 @@ function hostResearchBody(input, { stored = false } = {}) {
     if (!Array.isArray(items) || items.length > 50) fail(`Invalid ${key} (at most 50)`);
     lists[key] = items.map((item, index) => {
       const priority = prefix === 'pri';
-      only(item, ['id', 'text', 'sourceUrls', 'supportExcerpt', 'verification', ...(stored ? [] : ['excerpt']), ...(priority ? ['inference', 'supportingClaimIds'] : [])]);
+      only(item, ['id', 'text', 'sourceUrls', 'supportExcerpt', 'verification', 'publishedAt', ...(stored ? [] : ['excerpt']), ...(priority ? ['inference', 'supportingClaimIds'] : [])]);
       if ('supportExcerpt' in item && 'excerpt' in item) fail('Use supportExcerpt or excerpt, not both');
       const id = item.id === undefined && !stored ? `${prefix}-${index + 1}` : string(item.id, 'claim ID', 40);
       if (ids.has(id)) fail(`Duplicate research claim ID: ${id}`);
       ids.add(id);
       const sourceUrls = refs(item.sourceUrls ?? (stored ? undefined : []), 'sourceUrls');
       if (sourceUrls.length > 10) fail('At most 10 source URLs per claim');
-      sourceUrls.forEach(url => httpUrl(url, 'source URL'));
+      sourceUrls.forEach(url => { if (url !== POSTING_SOURCE) httpUrl(url, 'source URL'); });
       const excerpt = item.supportExcerpt ?? item.excerpt;
       const supportExcerpt = priority ? string(excerpt ?? (stored ? undefined : ''), 'supportExcerpt', 4000, true) : string(excerpt, 'supportExcerpt', 4000);
       if (!priority && !sourceUrls.length) fail(`Claim ${id} needs at least one source URL`);
       if (stored && !('verification' in item)) fail('Invalid claim verification');
-      const claim = { id, text: string(item.text, 'claim text', 4000), sourceUrls, supportExcerpt, verification: verification(item.verification) };
+      // publishedAt dates news and announcements for commercial-awareness answers.
+      const publishedAt = item.publishedAt === undefined && !stored ? '' : dateOnly(item.publishedAt, `publishedAt of claim ${id}`);
+      const claim = { id, text: string(item.text, 'claim text', 4000), sourceUrls, supportExcerpt, publishedAt, verification: verification(item.verification) };
       if (priority) {
         if (item.inference !== undefined && item.inference !== true) fail('Hiring priorities are inferences');
         if (stored && item.inference !== true) fail('Invalid hiring priority');
@@ -301,10 +339,16 @@ function hostResearchBody(input, { stored = false } = {}) {
     const bad = priority.supportingClaimIds.filter(id => !supporting.has(id));
     if (!priority.supportingClaimIds.length || bad.length) fail(`Hiring priority ${priority.id} must cite company-fact or requirement IDs${bad.length ? `; unknown: ${bad.join(', ')}` : ''}`, 422, { badSupportingClaimIds: bad });
   }
-  const derivedSources = unique([...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities].flatMap(claim => claim.sourceUrls)).map(url => ({ url, title: url }));
+  // The saved posting is listed once as { url: null, title: 'Saved job posting' }, never as a URL.
+  const postingSource = () => ({ url: null, title: POSTING_SOURCE_TITLE });
+  const derivedSources = unique([...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities].flatMap(claim => claim.sourceUrls)).map(url => url === POSTING_SOURCE ? postingSource() : { url, title: url });
   const sourcesInput = input.sources === undefined && !stored ? derivedSources : input.sources;
   if (!Array.isArray(sourcesInput) || sourcesInput.length > 100) fail('Invalid sources');
-  const sources = sourcesInput.map(item => { only(item, ['url', 'title']); return { url: httpUrl(item.url, 'source URL'), title: string(item.title, 'source title', 1000, true) }; });
+  const sources = sourcesInput.map(item => {
+    only(item, ['url', 'title']);
+    if (item.url === null || (!stored && item.url === POSTING_SOURCE)) return postingSource();
+    return { url: httpUrl(item.url, 'source URL'), title: string(item.title, 'source title', 1000, true) };
+  });
   let retrievedAt;
   if (input.retrievedAt === undefined && !stored) retrievedAt = now();
   else {
@@ -361,16 +405,30 @@ const withDefaults = (value, defaults) => {
 };
 // Reads a v1 file as v2. Every existing field and value is preserved; only the
 // missing v2 fields are added. Malformed input passes through for validation to reject.
+// Early v2 files (written before aiPolicy and publishedAt existed) gain those two
+// defaults when read. Present-but-invalid values are still rejected by validation.
+function completeV2(raw) {
+  for (const p of Array.isArray(raw.profiles) ? raw.profiles : []) {
+    for (const a of Array.isArray(p?.applications) ? p.applications : []) {
+      if (!object(a)) continue;
+      if (!('aiPolicy' in a)) a.aiPolicy = defaultAiPolicy();
+      if (object(a.research) && a.research.mode === 'host') {
+        for (const [key] of CLAIM_LISTS) for (const claim of Array.isArray(a.research[key]) ? a.research[key] : []) if (object(claim) && !('publishedAt' in claim)) claim.publishedAt = '';
+      }
+    }
+  }
+  return raw;
+}
 function upgrade(raw) {
   if (!object(raw)) fail('invalid root');
-  if (raw.version === SCHEMA_VERSION) return raw;
+  if (raw.version === SCHEMA_VERSION) return completeV2(raw);
   if (raw.version !== 1 || !Array.isArray(raw.profiles)) fail('invalid root or unsupported version');
   const { version, profiles, ...rest } = raw;
   const upgraded = profiles.map(p => {
     if (!object(p)) return p;
     const memories = Array.isArray(p.memories) ? p.memories.map((m, index) => object(m) ? withDefaults(m, { code: `F${index + 1}`, confirmedVia: m.status === 'verified' ? 'app' : null }) : m) : p.memories;
     const highest = Array.isArray(memories) ? Math.max(0, ...memories.map(m => codeNumber(m?.code))) : 0;
-    const applications = Array.isArray(p.applications) ? p.applications.map(a => object(a) ? withDefaults(a, { deadline: '', outcome: 'none', notes: '', roleRevision: 0, previousDrafts: [] }) : a) : p.applications;
+    const applications = Array.isArray(p.applications) ? p.applications.map(a => object(a) ? withDefaults(a, { deadline: '', outcome: 'none', notes: '', roleRevision: 0, previousDrafts: [], aiPolicy: defaultAiPolicy() }) : a) : p.applications;
     return withDefaults({ ...p, memories, applications }, { writingSamples: [], settings: { chatConfirmation: false, spelling: 'auto' }, lastMemoryCode: highest });
   });
   const active = 'activeProfileId' in rest ? rest.activeProfileId : upgraded.find(p => object(p) && p.isDemo !== true && typeof p.id === 'string')?.id ?? null;
@@ -407,6 +465,7 @@ function validateState(state) {
       for (const a of p.applications) {
         if (!object(a)) fail('Invalid application');
         id(a.id); appInput(a); deadline(a.deadline); outcome(a.outcome); notes(a.notes);
+        if (!object(a.aiPolicy) || !isDeepStrictEqual(aiPolicy(a.aiPolicy), a.aiPolicy)) fail('Invalid aiPolicy');
         if (!revision(a.inputRevision) || !revision(a.roleRevision) || !['draft', 'reviewed', 'submitted'].includes(a.status) || !Array.isArray(a.history) || !Array.isArray(a.previousDrafts) || a.previousDrafts.length > MAX_PREVIOUS_DRAFTS) fail('Invalid application');
         if (a.research !== null) {
           if (!object(a.research) || !Number.isSafeInteger(a.research.inputRevision)) fail('Invalid research');
@@ -597,7 +656,10 @@ export class BrainStore {
 
   // -- profiles -------------------------------------------------------------
 
-  listProfiles() { this.#ready(); return this.#load().profiles.map(({ id, name, sectors, isDemo, cloudConsent, revision, brainRevision, createdAt, updatedAt }) => copy({ id, name, sectors, isDemo, cloudConsent, revision, brainRevision, createdAt, updatedAt })); }
+  listProfiles() {
+    this.#ready(); const state = this.#load();
+    return state.profiles.map(({ id, name, sectors, isDemo, cloudConsent, revision, brainRevision, createdAt, updatedAt, settings }) => copy({ id, name, sectors, isDemo, cloudConsent, revision, brainRevision, createdAt, updatedAt, active: id === state.activeProfileId, settings }));
+  }
   getProfile(id) { this.#ready(); return copy(this.#profile(this.#load(), id)); }
   getActiveProfileId() { this.#ready(); return this.#load().activeProfileId; }
   findMemory(profile, ref) { const m = findMemory(profile, ref); return m ? copy(m) : null; }
@@ -688,8 +750,7 @@ export class BrainStore {
     let created = []; let skipped = [];
     const profile = this.#change(id, p => {
       created = []; skipped = [];
-      const known = new Map();
-      for (const m of p.memories) if (m.status !== 'rejected' && !known.has(normaliseFactText(m.content))) known.set(normaliseFactText(m.content), m.code);
+      const known = knownFacts(p);
       prepared.forEach((m, index) => {
         const key = normaliseFactText(m.content);
         if (known.has(key)) { skipped.push({ index, reason: 'duplicate', existingCode: known.get(key) }); return; }
@@ -771,15 +832,45 @@ export class BrainStore {
 
   // -- interview ------------------------------------------------------------
 
-  saveInterviewAnswer(id, input) {
-    only(input, ['questionId', 'question', 'section', 'answer']);
-    return this.#change(id, p => {
+  // Saves the raw answer plus pending facts. Without `facts`, one fact holds the
+  // whole answer (superseding the last confirmed answer to the same question).
+  // With `facts` (1-20 atomic facts in the student's own words), those are
+  // created instead, deduplicated like proposeMemories. Created facts are the
+  // memories whose source is { kind: 'interview', id: <newest answer id> }.
+  // Returns the profile, or with { detailed: true } { profile, answerId, created, skipped }.
+  saveInterviewAnswer(id, input, { detailed = false } = {}) {
+    only(input, ['questionId', 'question', 'section', 'answer', 'facts']);
+    let facts = null;
+    if (input.facts !== undefined) {
+      if (!Array.isArray(input.facts) || input.facts.length < 1 || input.facts.length > 20) fail("Invalid facts: give 1 to 20 facts in the student's own words");
+      facts = input.facts.map((item, index) => {
+        try { only(item, ['category', 'label', 'content']); return memory(item); }
+        catch (error) { return fail(`Fact ${index + 1}: ${error.message}`, error.status); }
+      });
+    }
+    let answerId; let created = []; let skipped = [];
+    const profile = this.#change(id, p => {
+      created = []; skipped = [];
       const timestamp = now(); const answer = { id: randomUUID(), questionId: string(input.questionId, 'questionId', 200), question: string(input.question, 'question', 10000), section: string(input.section, 'section', 200), answer: string(input.answer, 'answer'), createdAt: timestamp, updatedAt: timestamp };
+      answerId = answer.id;
       const priorIds = new Set(p.interview.answers.filter(a => a.questionId === answer.questionId).map(a => a.id));
       const previous = p.memories.findLast(m => m.source.kind === 'interview' && priorIds.has(m.source.id) && m.status === 'verified');
       p.interview.answers.push(answer); p.interview.skippedQuestionIds = p.interview.skippedQuestionIds.filter(q => q !== answer.questionId);
-      p.memories.push({ ...memory({ category: answer.section, label: answer.question, content: answer.answer, source: { kind: 'interview', id: answer.id, label: answer.question }, supersedes: previous?.id ?? null }), code: nextCode(p) });
+      const origin = { kind: 'interview', id: answer.id, label: answer.question };
+      if (!facts) {
+        const whole = { ...memory({ category: answer.section, label: answer.question, content: answer.answer, source: origin, supersedes: previous?.id ?? null }), code: nextCode(p) };
+        p.memories.push(whole); created.push({ id: whole.id, code: whole.code });
+        return;
+      }
+      const known = knownFacts(p);
+      facts.forEach((m, index) => {
+        const key = normaliseFactText(m.content);
+        if (known.has(key)) { skipped.push({ index, reason: 'duplicate', existingCode: known.get(key) }); return; }
+        const fact = { ...m, source: { ...origin }, code: nextCode(p) };
+        p.memories.push(fact); known.set(key, fact.code); created.push({ id: fact.id, code: fact.code });
+      });
     });
+    return detailed ? { profile, answerId, created, skipped } : profile;
   }
   setInterviewProgress(id, input) {
     only(input, ['skippedQuestionIds', 'completed']);
@@ -792,15 +883,15 @@ export class BrainStore {
   // -- applications ---------------------------------------------------------
 
   createApplication(id, input) {
-    only(input, ['company', 'role', 'sector', 'location', 'url', 'companyUrl', 'jobDescription', 'questions', 'deadline', 'notes', 'outcome']);
+    only(input, ['company', 'role', 'sector', 'location', 'url', 'companyUrl', 'jobDescription', 'questions', 'deadline', 'notes', 'outcome', 'aiPolicy']);
     const fields = appInput(input);
     return this.#change(id, p => { const timestamp = now(); p.applications.push({ ...fields, id: randomUUID(), status: 'draft', inputRevision: 0, roleRevision: 0, createdAt: timestamp, updatedAt: timestamp, research: null, draft: null, previousDrafts: [], history: [] }); });
   }
   // Role fields discard research and bump inputRevision and roleRevision;
-  // questions/location bump inputRevision but keep research; deadline, notes and
-  // outcome bump nothing. Fields given with their current value change nothing.
+  // questions/location bump inputRevision but keep research; deadline, notes,
+  // outcome and aiPolicy bump nothing. Fields given with their current value change nothing.
   updateApplication(id, appId, patch) {
-    only(patch, [...ROLE_FIELDS, 'location', 'questions', 'deadline', 'notes', 'outcome', 'draft', 'expectedDraftId']);
+    only(patch, [...ROLE_FIELDS, 'location', 'questions', 'deadline', 'notes', 'outcome', 'aiPolicy', 'draft', 'expectedDraftId']);
     return this.#change(id, p => {
       const a = this.#app(p, appId); const fields = Object.keys(patch).filter(k => !['draft', 'expectedDraftId'].includes(k));
       if ('draft' in patch && fields.length) fail('Edit input and draft separately');
@@ -809,7 +900,7 @@ export class BrainStore {
         const changed = key => key in next && !isDeepStrictEqual(next[key], a[key]);
         const roleChanged = ROLE_FIELDS.some(changed);
         const inputChanged = roleChanged || ['questions', 'location'].some(changed);
-        if (!inputChanged && !['deadline', 'notes', 'outcome'].some(changed)) return false;
+        if (!inputChanged && !['deadline', 'notes', 'outcome', 'aiPolicy'].some(changed)) return false;
         Object.assign(a, next);
         if (inputChanged) { a.inputRevision++; staleDraft(a.draft, 'Editorial assessment is stale because the role or application questions changed.'); a.status = 'draft'; }
         if (roleChanged) { a.roleRevision++; a.research = null; }
@@ -831,7 +922,7 @@ export class BrainStore {
           // Re-run the checks on the edited text; keep carried_over only where the text is untouched.
           const textOf = (draft, target) => target === 'coverLetter' ? draft.coverLetter : draft.answers.find(answer => answer.questionId === target)?.text;
           const carried = a.draft.checks.filter(check => check.code === 'carried_over' && textOf(d, check.target) === textOf(a.draft, check.target));
-          d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried];
+          d.checks = [...this.#runChecks(p, a, { ...d, checks: [] }), ...carried, ...policyChecks(a)];
         }
         retire(a, a.draft); a.draft = d; a.status = 'draft';
       }
@@ -954,7 +1045,7 @@ export class BrainStore {
       critique: critique(input.critique, new Set(['coverLetter', 'draft', ...questionIds])), host: string(input.host, 'host', 200, true),
       id: null, brainRevision: p.brainRevision, inputRevision: a.inputRevision, researchId: a.research?.id ?? null, createdAt: null, stale: false, humanEdited: false
     };
-    draft.checks = [...this.#runChecks(p, a, draft), ...carried];
+    draft.checks = [...this.#runChecks(p, a, draft), ...carried, ...policyChecks(a)];
     return draft;
   }
   // Dry run of saveHostDraft: same validation and checks, no lock, nothing saved.
