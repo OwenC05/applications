@@ -9,16 +9,17 @@ stays the reference for the Python track, which this plan freezes.
 
 Built on `feat/plugin-and-app` against the
 [build contract](plugin-architecture.md), in workstreams W1–W9.
-- **Everything is on `feat/plugin-and-app`:** W1–W8, and the fixes for every W9
-  review finding. The review write-up is on `OwenC05/review`.
+- **Everything is on `feat/plugin-and-app`:** W1–W9, including the review
+  write-up ([docs/review-2026-12.md](../review-2026-12.md)) and the fixes from
+  its final round.
 - **Not merged into `main` and not pushed.** GitHub's `main` still has the
   October app, so the GitHub install routes in the README need that merge and a
   push.
 
 | Stage | Status | What exists, and what is still open |
 |---|---|---|
-| **0. Tidy up and decide** | Partly done | **Done:** `npm test` passes on Windows apart from now-and-then timing failures in `test/checks.test.mjs` (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
-| **1. Skills-only plugin, then the quality check** | Built and evaluated; **human check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3), tuned over two eval iterations (W7). **Packaging:** both manifests (W4). **Evals:** [evaluation.md](../evaluation.md); see it for the latest pass. In pass 3, 8 of 9 cases passed every deterministic check, and a blind judge preferred the plugin to plain Claude in both comparison cases. **Open (owner):** the Stage 1 human check with 5 real postings, and its gate ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)). |
+| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
+| **1. Skills-only plugin, then the quality check** | Built and evaluated; **human check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3), tuned over the eval iterations and updated for `verify_research` and cover-letter citations (W7). **Packaging:** both manifests (W4). **Evals:** [evaluation.md](../evaluation.md); see it for the latest pass. In pass 3, 8 of 9 cases passed every deterministic check, and a blind judge preferred the plugin to plain Claude in both comparison cases. Pass 4 ran on the research split: `verify_research` ran in every Claude run. **Open (owner):** the Stage 1 human check with 5 real postings, and its gate ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)). |
 | **2. Local MCP server on the shared data** | Built; **done-when met with synthetic students only** | The W7 evals drafted and saved validated drafts from confirmed facts in Claude Code and in Codex, on real postings with synthetic profiles. Not yet with a real student's own facts. See the notes below the table. |
 | **3. Local app as the workspace** | Built | See the notes below the table. |
 | **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** the GitHub install needs the merge to `main` and a push; the trial with 2 friends. |
@@ -42,52 +43,62 @@ Built on `feat/plugin-and-app` against the
     open-world tool, checks quotes on their pages, after the evals showed Codex
     refusing a fetching `save_research`;
   - draft checks for invented motivation and relative dates (W2), and
-    cover-letter citations (W5).
+    cover-letter citations (W5);
+  - research citation checks (final round): a cited quote not found on its
+    page, or research no longer saved, blocks review, and research that
+    couldn't be checked is labelled. `verify_research` reports what its results
+    mean for the current draft.
 - **Confirmation stays human.** `confirm_facts` works only after the student turns
   on chat confirmation in the app; the contract changed the plan's "never confirm"
   to that.
 - **Real host runs:**
   - Claude Code with Haiku: `get_workspace`, `create_profile` and `propose_facts`;
-  - the W7 evals: eight cases end to end in Claude Code, and one in Codex with
-    the real tools ([evaluation.md](../evaluation.md));
+  - the W7 evals: eight cases end to end in Claude Code, and Codex case 8 with
+    the real tools ([evaluation.md](../evaluation.md)). In pass 4,
+    `verify_research` ran in every Claude Code run;
   - the W8 zip in Claude Code: the server and skills load, and `get_workspace`
     answers.
-- **Open:** `verify_research` has not been called in a real host yet.
+- **Open:** the eval runs allowed the tools in advance, so no host's approval
+  prompt for `verify_research` has been seen. Codex has not called it.
 
 **Stage 3 notes**
 
 - **The workspace (W6) has these pages:**
   - Overview;
   - Applications: tracker, research with verification badges, draft with
-    counters, checks, edits, previous versions, review/submit, export, and where
+    counters, checks, each cited research claim's check status, edits, previous
+    versions, review/submit, export with a "Research cited" section, and where
     and when the AI policy was checked;
   - Brain: review queue and CV paste import;
   - Voice;
   - Interview;
   - Settings: chat confirmation, data folder, plugin pointers.
 - **Idle stop.** An app started by `open_workspace` stops after 2 idle hours;
-  `npm start` runs until stopped.
+  `npm start` runs until stopped. `COPILOT_START_TIMEOUT_SECONDS` (1–120,
+  default 8) lengthens the wait for the app to start on a slow machine.
+- **Older data.** `npm start` says so when older `.data/` data was not copied
+  because the data folder already had data.
 - **Open:**
   - CV import takes pasted text only; there is no PDF import;
   - in-app AI is still the optional OpenAI key; Sign in with ChatGPT is not done.
 
-**Review (W9, write-up on `OwenC05/review`).** The first pass and an app pass found
-1 high, 8 medium and 15 low findings. Each has a merged fix on
-`feat/plugin-and-app`:
+**Review (W9, [docs/review-2026-12.md](../review-2026-12.md)).** The first pass
+and the app pass found 1 high, 8 medium and 15 low findings. The final pass found
+21 of them fixed and 3 partly fixed (H1, M6, M8), plus new findings M9 and
+L16–L20. The final round then fixed:
 
-- code fixes with regression tests;
-- L7–L9 and the M8 tools-only rule in the skills;
-- L11 in `.env.example`.
+- M9 and the research part of H1 (the research citation checks);
+- L16 (W7's updated skills), L17 (eval cleanup), L18, L19 and L20;
+- the M6 notice for older data that was not copied.
 
-PRIVACY.md no longer lists M4 (DNS rebinding) or L5 (deleting facts) as open
-limits.
+M8 remains a documented, accepted risk. W9's re-check of the final round is in
+the same file; see it for the current state rather than the counts here.
 
 **Verified** (Windows, Node 24.21.0):
 
-- `npm test`, apart from timing tests in `test/checks.test.mjs` that fail now and
-  then on a busy machine (see
-  [implementation status](../implementation-status.md));
-- Claude Code 2.1.337 loading the folder and the zip;
+- `npm test` (986 tests, 0 failures, 2 skipped by design);
+- Claude Code 2.1.337 loading the folder and the zip (rebuilt from `214f30d`:
+  19 tools, 4 skills, `get_workspace` answers);
 - the W7 eval cases in Claude Code and Codex CLI 0.174.0.
 
 **Not verified:**
@@ -97,7 +108,9 @@ limits.
 - macOS;
 - installing from GitHub;
 - the update flow;
-- `verify_research` in a real host.
+- the hosts' approval prompts for `verify_research`, and `verify_research` in
+  Codex;
+- `COPILOT_START_TIMEOUT_SECONDS` under Codex.
 
 **Decisions left to the owner:**
 

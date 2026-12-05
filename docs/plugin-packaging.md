@@ -97,7 +97,7 @@ Rules shared by every tool:
 | `get_application` | read-only | `applicationId` | Full application. Includes `research.current`, `draft.current`, per-answer counts and citations, the cover letter's citations (`coverLetterEvidence`, `coverLetterResearchIds`), and checks grouped by severity. |
 | `save_application` | writes | `applicationId?`, `company?`, `role?`, `sector?`, `url?`, `companyUrl?`, `location?`, `deadline?`, `jobDescription?`, `questions?`, `addQuestions?`, `notes?`, `aiPolicy?` (its `url` is http(s), or `posting` for the saved job description) | Creates or updates an application. `questions` replaces the whole list; `addQuestions` appends. Existing questions keep their ids (matched by `id`, else by normalised text), and a new question gets `q<n>` after the highest id ever used, so reordering never moves an answer. |
 | `save_research` | writes | `applicationId`, `summary`, `companyFacts`, `requirements`, `hiringPriorities?`, `unknowns?`, `host?` | Saves the research with no network access. `posting` excerpts are checked locally against the saved job description; web excerpts are saved as `unchecked`. Returns the claims, `verified`, `unchecked` and, when any are unchecked, `next` (call `verify_research`). |
-| `verify_research` | writes, idempotent, open-world | `applicationId`, `claimIds?` | Checks web excerpts on their live pages (`verifyClaims`) and records the results in the current research with `updateResearchVerification`: no revision moves and the draft stays current. By default it checks every web claim that is `unchecked`, `not_found` or `unreachable`. If the research changed meanwhile, the error asks for another call. |
+| `verify_research` | writes, idempotent, open-world | `applicationId`, `claimIds?` | Checks web excerpts on their live pages (`verifyClaims`) and records the results in the current research with `updateResearchVerification`: no revision moves and the draft stays current, but its research checks are recomputed. By default it checks every web claim that is `unchecked`, `not_found` or `unreachable`. When the application has a draft, the result also carries `draftChecks` (the draft's `research_not_found`, `research_withdrawn` and `research_unverified` checks) and `nextSteps` (what to rewrite before the draft can be marked reviewed, and which cited claims to tell the student couldn't be checked). If the research changed meanwhile, the error asks for another call. |
 | `check_draft` | read-only | `applicationId`, `coverLetter?`, `coverLetterEvidenceIds?`, `coverLetterResearchIds?`, `answers` | Dry run through `previewHostDraft`, so it matches what `save_draft` stores. The letter's citations are checked like an answer's, and `motivation_without_fact` on the letter looks at its own citations. |
 | `save_draft` | writes | `applicationId`, `baseDraftId`, `coverLetter?`, `coverLetterEvidenceIds?`, `coverLetterResearchIds?`, `answers`, `missingFacts?`, `critique?`, `host?` | Partial saves allowed; the letter's citations go with `coverLetter` and carry over with it. A stale `baseDraftId` gives "draft changed since you read it: call get_application and merge". |
 | `export_application` | writes | `applicationId`, `format?` | Writes a new file to `<dataDir>/exports` (never overwrites; adds `-2`, `-3`…) and returns `{ file, format, text }`. |
@@ -175,6 +175,11 @@ cd "$WORK" && clean COPILOT_DATA_DIR="$DATA" ENABLE_CLAUDEAI_MCP_SERVERS=false \
 - **Side effects to clean up:**
   - Claude Code creates an empty `~/.claude/plugins/data/application-copilot-inline/`.
   - It also creates `~/.claude/projects/<cwd-slug>/memory/`, empty.
+  - `node evals/run.mjs --cleanup` (and every eval run when it ends) removes only the
+    `~/.claude/projects` folder whose name is exactly its own work folder's slug, and
+    `application-copilot-inline`. It removes each only if it held nothing but empty folders,
+    and only if it did not exist before the run. Other sessions' project folders are never
+    touched.
 
 ### Claude Code: marketplace install (closest to a student's install)
 
@@ -239,8 +244,11 @@ cd "$WORK" && clean APPDATA="$APPDATA_TMP" codex exec --json --ephemeral --ignor
 clean codex plugin remove application-copilot@application-copilot --json
 clean codex plugin marketplace remove application-copilot --json
 grep -c application-copilot ~/.codex/config.toml   # expect 0
-# remove ~/.codex/plugins/cache/application-copilot/ (left empty) and the
-# ~/.codex/plugins/data/agent-plugins/<sha256>/ folder the run created (or plugins/data/ if it did not exist before)
+# remove ~/.codex/plugins/cache/application-copilot/ if it is empty, and only the one
+# ~/.codex/plugins/data/agent-plugins/<id>/ folder this install created (note the folders
+# that existed before the install; if more than one new folder appears, another Codex
+# session was busy: remove none). evals/codex-run.sh does exactly this
+# (evals/lib/codex-cleanup.sh).
 ```
 
 **Verified** (runs 6 and 8):

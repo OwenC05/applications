@@ -391,6 +391,8 @@ function draftSection(state, app) {
   const checks = L.draftChecks(app);
   const counts = L.checkCounts(checks);
   const draftWide = L.checksFor(checks, 'draft');
+  // The store lets the student remove research citations only from drafts the assistant saved.
+  const removableIn = d.mode === 'host' ? d.id : '';
   const block = (target, label, text, q, answerExists = true) => {
     const key = `${scope}|${target === 'coverLetter' ? 'coverLetter' : 'answer:' + target}`;
     const limitText = q ? [q.maxWords ? `up to ${q.maxWords} words` : '', q.maxChars ? `up to ${q.maxChars} characters` : ''].filter(Boolean).join(', ') : 'aim for 200–450 words';
@@ -401,7 +403,7 @@ function draftSection(state, app) {
       <textarea id="${esc(id)}" rows="${target === 'coverLetter' ? 12 : 7}" data-field="${esc(key)}" data-target="${esc(target)}">${esc(text)}</textarea>
       <div class="answer-tools">${counter(key, q)}${copyButton(key, target === 'coverLetter' ? 'cover letter' : `answer to question ${app.questions.findIndex(item => item.id === target) + 1}`)}</div>
       ${checkList(L.checksFor(checks, target))}
-      ${target === 'coverLetter' ? citations(state, app, { evidenceIds: d.coverLetterEvidenceIds, researchIds: d.coverLetterResearchIds }, { quietWhenEmpty: true, target, draftId: d.id }) : citations(state, app, d.answers.find(a => a.questionId === target), { target, draftId: d.id })}
+      ${target === 'coverLetter' ? citations(state, app, { evidenceIds: d.coverLetterEvidenceIds, researchIds: d.coverLetterResearchIds }, { quietWhenEmpty: true, target, draftId: removableIn }) : citations(state, app, d.answers.find(a => a.questionId === target), { target, draftId: removableIn })}
     </div>`;
   };
   return `<section class="card section-gap" id="draft" aria-labelledby="draft-h" data-scope="${esc(scope)}">

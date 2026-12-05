@@ -32,7 +32,7 @@ const block = (html, target, appId) => {
   return html.slice(start, end < 0 ? undefined : end);
 };
 const SKIP_DETAIL = 'Not an HTML or text page (application/pdf), so the excerpt was not checked.';
-const NOT_FOUND = "A cited research claim wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim";
+const NOT_FOUND = "Uses a research claim that wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim";
 const lower = text => text.charAt(0).toLowerCase() + text.slice(1);
 const REMOVE_HINT = 'To remove a citation, open its chip under that answer and choose Remove citation.';
 const checked = '2026-12-05T17:44:00.000Z';
@@ -232,6 +232,12 @@ test('Remove citation is offered on every chip not confirmed on its page, by key
   assert.deepEqual(buttons(block(html, 'q2', appId)), [], 'only verified research there');
   // It sits in the chip's own panel: the chip is a <details>, so Enter or Space on it opens the panel and Tab reaches the button.
   assert.match(block(html, 'q1', appId), /<details class="cite"><summary class="chip claim-chip stale must"[^>]*>C3<[\s\S]*?<div class="cite-body">[\s\S]*?data-claim="C3"[\s\S]*?<\/div><\/details>/);
+  // Not on drafts the assistant didn't save: the store allows removal only on those.
+  for (const mode of ['cloud', 'offline']) {
+    const other = structuredClone(profile);
+    other.applications[0].draft.mode = mode;
+    assert.doesNotMatch(render(other, appId), /data-action="remove-citation"/, mode);
+  }
   // A claim gone from the research can be removed too.
   const gone = structuredClone(profile);
   gone.applications[0].research.companyFacts = gone.applications[0].research.companyFacts.filter(c => c.id !== 'C3');
@@ -292,7 +298,8 @@ test('a removal can only remove, and a stale page gets the usual 409', async t =
   const d = store.getProfile(profileId).applications[0].draft;
   const added = await patch(request, route, { expectedDraftId: d.id, draft: { answers: [{ questionId: 'q2', text: d.answers[1].text, researchIds: ['C1', 'C3'] }] } });
   assert.equal(added.status, 422, JSON.stringify(added.body));
-  assert.match(added.body.error, /C3/);
+  assert.deepEqual(added.body.details.badResearchIds, ['C3']);
+  assert.match(added.body.error, /only be removed here, not added/);
   const stale = await patch(request, route, { expectedDraftId: 'an-older-draft', draft: L.citationRemoval(d, 'q1', 'C3', d.answers[0].text) });
   assert.equal(stale.status, 409);
   assert.equal(store.getProfile(profileId).applications[0].draft.id, d.id, 'nothing saved');

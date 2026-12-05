@@ -186,17 +186,29 @@ Research is saved first and checked second:
      public web pages.
 3. **If you decline,** nothing is fetched. The research stays saved, its web
    quotes stay **Not checked yet**, and the assistant should tell you which
-   claims are unchecked. Drafts can still use them, so check those sources
-   yourself.
+   claims are unchecked.
 
-In the workspace, each claim shows **Verified**, **Excerpt not found**,
-**Unreachable**, **Blocked**, **Not checked** or **Not checked yet**.
+What the results mean for your draft:
 
-This two-step flow is new. Automated tests cover it, but when this was written no
-recorded run in a real host had called `verify_research` yet. The permission
-prompts above come from the hosts' rules for tools that reach the web, not from
-a test. See [docs/evaluation.md](docs/evaluation.md) for the latest evaluation
-pass.
+- **A quote that wasn't found blocks review.** If an answer or the cover letter
+  cites research whose quote wasn't found on its source page, fix that part
+  before you can mark the draft reviewed. The same goes for an answer that cites
+  a fact you removed, or research that is no longer saved.
+- **Research that couldn't be checked is labelled,** so you know. Examples are a
+  page that wouldn't load, a PDF, or a check you declined. A draft can still use
+  it, but check those sources yourself before you send anything.
+- **The workspace shows each cited claim's status** next to the answer or cover
+  letter that cites it, in words: **Verified**, **Not found on the page**, **Not
+  checked yet**, **Couldn't be fetched**, or **Skipped** with the reason.
+- **The export lists the research cited.** The Markdown and text downloads have
+  a "Research cited" section: each claim the draft uses, where it is used, and
+  its status.
+
+In pass 4 of the evaluation, `verify_research` ran in every Claude Code run. One
+later run skipped it. Those runs were scripted and allowed the plugin's tools in
+advance, so nobody saw a permission prompt. Codex has not called it yet. The
+prompts described above come from the hosts' rules for tools that reach the
+web. See [docs/evaluation.md](docs/evaluation.md) for the latest pass.
 
 ### The rules it follows
 
@@ -229,7 +241,7 @@ The assistant follows the same rules every time:
 | **Claude Cowork**, in a task on your computer | Yes | Yes | No: from Claude's documentation |
 | **Plain Claude chat** on the web, in the desktop app or on mobile | Yes, from what you paste | No: nothing is saved | No: from Claude's documentation |
 | **ChatGPT desktop** ("Desktop only" plugin, local threads) | Yes | Yes | No: from OpenAI's documentation |
-| **Codex** | Yes | Yes | Partly: one full evaluation case with the real tools (local folder). The application and draft were saved, but research was refused; that run predates the change that keeps `save_research` offline (see [How research is checked](#how-research-is-checked)) |
+| **Codex** | Yes | Yes | Partly: evaluation cases with the real tools (local folder). The application, research and draft were saved. `verify_research` has not been called in Codex yet (see [How research is checked](#how-research-is-checked)) |
 
 Claude Free cannot use plugins or skills. Without the data tools, the skills say
 so and remind you that nothing is saved.
@@ -257,7 +269,8 @@ plugin's data tools share it.
   When that copy of the app opens the default data folder and nothing has been
   saved there yet, it **copies** that data across, even if Claude or ChatGPT
   created the folder first. It never moves or deletes the original, and never
-  replaces data you have saved in the new folder (see
+  replaces data you have saved in the new folder. When it leaves older data
+  uncopied for that reason, it prints a notice at start (see
   [Troubleshooting](#troubleshooting)).
 
 ## Privacy
@@ -362,6 +375,9 @@ folder if nothing has been saved there yet.
   file is kept beside it as `state.before-import-<time>.json`.
 - Nothing is copied if `COPILOT_DATA_DIR` is set, or if you have already created
   a profile or saved anything in the new folder. Your new data is never replaced.
+  If the old data then holds a profile the new folder doesn't have, `npm start`
+  says so: "Found older data in … It was not copied because this data folder
+  already has data. Both were left as they are."
 - The original is never moved or deleted, so it is still in `.data/state.json`.
 
 To start from the old data instead of the new:
@@ -376,6 +392,16 @@ To start from the old data instead of the new:
 If Claude or ChatGPT started the app, it stops after 2 hours without use. Your
 data is saved. Say "Open my Application Copilot workspace" again, or run
 `npm start`.
+
+**"The workspace app did not answer … within 8 seconds"**
+
+On a slow or busy computer the app can take longer to start than the assistant
+waits. Ask again after a few seconds; it may have started meanwhile. If it keeps
+happening, set `COPILOT_START_TIMEOUT_SECONDS` to a longer wait. It takes whole
+seconds from 1 to 120, and the default is 8. Set it where Claude or Codex runs,
+not in `.env`. For Claude Code, start `claude` from a terminal where it is set.
+Codex drops the other `COPILOT_` variables (see below), so it probably drops
+this one too; that is not tested.
 
 **Research claims say "Not checked yet"**
 
@@ -423,9 +449,6 @@ npm run mcp            # run the MCP server by hand on stdio
 
 - Node 24 or newer and the standard library only: no npm dependencies.
 - On Windows, two tests are skipped by design: Unix file modes, and SIGTERM exit.
-- A few tests in `test/checks.test.mjs` time `checkDraft` against wall-clock
-  limits and can fail on a busy machine. If one fails, rerun that file alone:
-  `node --test --test-isolation=none test/checks.test.mjs`.
 - Tests use synthetic profiles, injected provider responses and temporary local
   HTTP servers. `--test-isolation=none` runs every test file in one process.
 - Some workspace tests import `backend/ui`.
@@ -455,14 +478,24 @@ pass 3, after two rounds of skill tuning, were:
   - at the time, Codex refused `save_research`, and the workspace app kept
     running after the session.
 
-Several of its recommendations have since been built, and pass 3 does not
-measure them:
+**Pass 4** ran a smaller set: cases 1, 2 and 3, a follow-up 3b, and Codex. It
+used the new research flow, the motivation and relative-date checks, cover-letter
+citations and a third round of skill tuning. Its results:
 
-- the split into `save_research` and `verify_research`;
-- the motivation and relative-date checks;
-- cover-letter citations;
-- the idle stop;
-- showing where the AI policy was checked.
+- **Research checks:** in every Claude run, `verify_research` ran and left no
+  claim unchecked.
+- **Codex:** it now saves research, but it never called `verify_research`, so
+  whether Codex refuses that tool is untested.
+- **Motivation:** no Claude answer invented a reason. The Codex answer built one
+  reason around a real fact.
+- **"Why us" without your reason:** the answer scored lower (4 → 3 in case 2),
+  but the blind judge still preferred the plugin.
+- **PDFs:** `verify_research` skips PDF pages, so figures from PDFs stay
+  unchecked.
+
+The final round's research checks, such as a quote not found blocking review,
+came after pass 4. See [docs/evaluation.md](docs/evaluation.md) for anything
+run since.
 
 ### Building the zip
 
@@ -510,6 +543,7 @@ Details are in
 | `COPILOT_DATA_DIR` | app and data tools | Data folder instead of the per-user default. |
 | `COPILOT_PORT`, then `PORT` | app and data tools | Workspace port (default 4317). |
 | `COPILOT_NO_BROWSER=1` | data tools | `open_workspace` starts the app but does not open a browser. |
+| `COPILOT_START_TIMEOUT_SECONDS` | data tools | How long `open_workspace` waits for the app it started: whole seconds, 1–120 (default 8). Other values are ignored. |
 | `COPILOT_IDLE_EXIT_MINUTES` | app | Stop after this many minutes without requests. Unset (as with `npm start`): run until stopped. `open_workspace` sets 120 unless the variable is already set. |
 | `COPILOT_MCP_DEBUG=1` | data tools | Logs protocol method names (no content) to stderr. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | app only | Optional in-app AI (below). |

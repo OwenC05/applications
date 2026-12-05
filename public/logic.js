@@ -28,10 +28,10 @@ export const CHECK_LABELS = Object.freeze({
   repeated_evidence: 'Same example used too often', not_first_person: 'Not in your own voice',
   cover_letter_length: 'Cover letter length', generic_opening: 'Generic opening',
   carried_over: 'Carried over from an older draft', ai_policy_banned: 'Employer bans AI-written applications',
-  evidence_withdrawn: 'A fact this answer used was corrected or removed — re-draft it',
+  evidence_withdrawn: 'Uses a fact that was corrected or removed — re-draft it',
   role_changed: 'Written for an earlier version of this role',
   motivation_without_fact: 'No reason from you — say why you want this', relative_date: 'Use a real date',
-  research_not_found: "A cited research claim wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim",
+  research_not_found: "Uses a research claim that wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim",
   research_withdrawn: 'Cites research that is no longer saved for this application — check the text and cite it again',
   research_unverified: 'Cites research not yet confirmed on its source page'
 });

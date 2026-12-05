@@ -46,8 +46,8 @@ function freePort() {
 }
 
 /** Starts the MCP server the way a host does: plain node, stdio pipes, a cwd that is not the plugin. */
-function launch({ dataDir, port }) {
-  const env = { ...process.env, COPILOT_DATA_DIR: dataDir, COPILOT_PORT: String(port), COPILOT_NO_BROWSER: '1' };
+function launch({ dataDir, port, env: extraEnv = {} }) {
+  const env = { ...process.env, COPILOT_DATA_DIR: dataDir, COPILOT_PORT: String(port), COPILOT_NO_BROWSER: '1', ...extraEnv };
   delete env.OPENAI_API_KEY; // The app started by open_workspace stays offline.
   delete env.PORT;
   const child = spawn(process.execPath, [SERVER], { cwd: tempDir('copilot-e2e-cwd-'), env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -72,14 +72,14 @@ function launch({ dataDir, port }) {
   child.stderr.on('data', chunk => { stderr += chunk; });
   const exited = new Promise(resolve => child.once('exit', code => { children.delete(child); resolve(code); }));
   let nextId = 0;
-  const request = (method, params = {}) => new Promise((resolve, reject) => {
+  const request = (method, params = {}, { timeoutMs = 20000 } = {}) => new Promise((resolve, reject) => {
     const id = ++nextId;
-    const timer = setTimeout(() => reject(new Error(`${method} timed out. stderr:\n${stderr}`)), 20000);
+    const timer = setTimeout(() => reject(new Error(`${method} timed out after ${timeoutMs} ms. stderr:\n${stderr}`)), timeoutMs);
     pending.set(id, message => { clearTimeout(timer); resolve(message); });
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
   });
-  const call = async (name, args = {}, { modern = false } = {}) => {
-    const response = await request('tools/call', { name, arguments: args, ...(modern ? { _meta: META } : {}) });
+  const call = async (name, args = {}, { modern = false, timeoutMs } = {}) => {
+    const response = await request('tools/call', { name, arguments: args, ...(modern ? { _meta: META } : {}) }, { timeoutMs });
     assert.ok(response.result, `${name}: ${JSON.stringify(response.error)}`);
     return response.result;
   };
@@ -144,14 +144,20 @@ test('stdio server: initialize, all 19 tools listed, a short flow, and a clean e
   assert.match(server.stderr(), /19 tools/);
 });
 
+// L19: on a loaded machine the real app took more than the default 8 s to answer. This test gives it
+// 30 s through COPILOT_START_TIMEOUT_SECONDS (the request itself waits longer still), and still
+// requires that the app was started by this call, answers as the workspace app and reads the
+// profile the MCP server saved. A short idle exit stops the app if the test fails before cleanup.
+const APP_START_SECONDS = 30;
+
 test('open_workspace starts the real app on the same data folder, then reuses it', async () => {
   const dataDir = tempDir('copilot-e2e-app-');
   const port = await freePort();
-  const server = launch({ dataDir, port });
+  const server = launch({ dataDir, port, env: { COPILOT_START_TIMEOUT_SECONDS: String(APP_START_SECONDS), COPILOT_IDLE_EXIT_MINUTES: '5' } });
   await server.request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'e2e', version: '1.0.0' } });
   const created = (await server.ok('create_profile', { name: 'Robin (synthetic)', sectors: ['tech'] })).profile;
 
-  const first = await server.ok('open_workspace', {});
+  const first = await server.ok('open_workspace', {}, { timeoutMs: (APP_START_SECONDS + 15) * 1000 });
   if (first.pid) appPids.add(first.pid);
   assert.equal(first.url, `http://127.0.0.1:${port}/`);
   assert.equal(first.started, true);
