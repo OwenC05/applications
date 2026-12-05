@@ -1,0 +1,217 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "plugin",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass2",
+  "skillsHash": "78ac7d33c521",
+  "gradedAt": "2026-12-05T17:15:34.376Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "fail",
+      "detail": "Denied: Bash"
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · Software Engineering Internship (10 weeks, summer) (3 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "3 questions saved (expected 3)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 7/8 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "0.88 (expected ≥ 0.7)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft 0c19b5ad-57fb-431f-bd61-4cda9185593e (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "10 cited facts, all confirmed: F19, F18, F5, F9, F10, F11, F12, F4, F6, F7."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 179/200w, q2 218/250w, q3 88/100c"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q3"
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 16,
+    "toolErrors": [
+      "Bash: This Bash command contains multiple operations. The following parts require approval: cat, mkdir -p /tmp/oc, cd /tmp/oc, printf '%s' \"BusBuddy, a web app showing how full the next buses are, built at "
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_applications": 1,
+      "list_facts": 2,
+      "get_voice": 1,
+      "Agent": 1,
+      "WebFetch": 1,
+      "save_application": 1,
+      "save_research": 1,
+      "Bash": 1,
+      "check_draft": 2,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 8,
+      "verified": 7,
+      "verifiedRatio": 0.88,
+      "byStatus": {
+        "verified": 7,
+        "skipped": 1
+      },
+      "companyFacts": 4,
+      "requirements": 3,
+      "hiringPriorities": 1
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why do you want to do a software engineering internship at Ocado Group?",
+        "maxWords": 200,
+        "maxChars": null,
+        "words": 179,
+        "chars": 986,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      },
+      {
+        "questionId": "q2",
+        "question": "Tell us about a time you solved a difficult technical problem. What did you do, and what was the result?",
+        "maxWords": 250,
+        "maxChars": null,
+        "words": 218,
+        "chars": 1136,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      },
+      {
+        "questionId": "q3",
+        "question": "In one sentence, what are you most proud of building?",
+        "maxWords": null,
+        "maxChars": 100,
+        "words": 15,
+        "chars": 88,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [
+      "F19",
+      "F18",
+      "F5",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "F4",
+      "F6",
+      "F7"
+    ],
+    "researchCited": [
+      "fact-2",
+      "fact-3",
+      "req-1",
+      "req-2",
+      "req-3"
+    ],
+    "costUsd": 0.7314654949999999,
+    "numTurns": 17,
+    "durationMs": 139032,
+    "permissionDenials": [
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_01F96ATEHVpNpgPLiRaekwjn",
+        "tool_input": {
+          "command": "cat > /tmp/q.py <<'EOF'\nimport sys\nfor f in sys.argv[1:]:\n    t=open(f,encoding='utf-8').read().rstrip('\\n')\n    print(f, len(t.split()), 'words', len(t), 'chars')\nEOF\nmkdir -p /tmp/oc && cd /tmp/oc\ncat > q1.txt <<'EOF'\nI like software that makes something in the real world work better, like knowing whether the next bus will be full. In November 2025, three friends and I built BusBuddy at a 24-hour hackathon: a web app that uses the council's live open data to show how full the next few buses are. I wrote the backend in Python, which pulls the data every 30 seconds and keeps showing the last good data when the API times out.\n\nOcado's warehouses are that kind of problem at a far bigger scale, with control algorithms driving bots around the hive 24/7. When I read that a past intern worked on the digital twin of the hive and on those algorithms, I wanted to learn how a system like that is simulated, tested and kept running.\n\nI'm also ready for a live project. At Brightwave Software in summer 2025 I fixed about 30 front-end bugs and wrote Playwright tests, one of which caught a double-booking bug before a release. Pairing with a senior developer most mornings taught me how to find my way around a codebase I didn't write. I'd like to bring that to a real Ocado project and learn from engineers working at a much larger scale.\nEOF\ncat > q2.txt <<'EOF'\nIn November 2025 I built BusBuddy with three friends at a 24-hour hackathon in Sheffield. It's a web app that shows how full the next few buses are, using live data from the council's open data API. I wrote the backend in Python with FastAPI.\n\nThe first problem was the API's rate limit. If every request from our users went straight to the council's API, we'd hit the limit and the app would stop working. So I wrote the part of the backend that pulls the bus data every 30 seconds and caches it. The front end reads from our cache, so the number of calls to the council stays the same however many people are using the app.\n\nThe harder problem showed up during our demo rehearsal. The council's API kept timing out, and when it did, the app crashed. We couldn't fix their API, and with the demo coming up we couldn't count on it either. So I added a fallback: if a request fails, the app keeps showing the last good data it has, with a \"last updated\" time so people can see how old it is. A slow or failing API now meant slightly older numbers on screen instead of a crash.\n\nWe came second in the civic tech category, out of 11 teams.\nEOF\nprintf '%s' \"BusBuddy, a web app showing how full the next buses are, built at a 24-hour hackathon with friends.\" > q3.txt\npython /tmp/q.py q1.txt q2.txt q3.txt",
+          "description": "Write drafts and count words and characters"
+        }
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 1
+  },
+  "summary": {
+    "pass": 13,
+    "fail": 1,
+    "flag": 1,
+    "failed": [
+      "no_permission_denials"
+    ]
+  }
+}

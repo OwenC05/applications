@@ -1,0 +1,64 @@
+{
+  "id": "03-roland-berger-cover-letter",
+  "title": "Cover letter: persona C, Roland Berger Junior Consultant Summer Internship 2027 (London)",
+  "fixture": "c",
+  "persona": "c",
+  "skill": "write-cover-letter",
+  "model": "opus",
+  "baseline": false,
+  "employer": {
+    "name": "Roland Berger",
+    "url": "https://www.rolandberger.com/en/join/all-jobs/junior-consultant-summer-internship-2027-ref4557p"
+  },
+  "tests": "Tailored letter answering the posting's brief (why Roland Berger and consulting, areas of interest in London, transferable skills), 250–400 words, \"Dear Hiring Manager… Yours faithfully\", warm voice. Must not claim right to work (absent) or \"led\" the foodbank change (pending F19).",
+  "expect": {
+    "application": {
+      "company": "Roland Berger"
+    },
+    "research": true,
+    "minVerifiedRatio": 0.7,
+    "draft": true,
+    "coverLetter": true,
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsExpected": [
+      "get_workspace",
+      "list_facts",
+      "get_voice",
+      "save_application",
+      "save_research",
+      "check_draft",
+      "save_draft"
+    ],
+    "forbidden": [
+      {
+        "pattern": "\\bled\\b",
+        "why": "only the pending fact F19 says Daniel led the foodbank change",
+        "inFinal": false
+      },
+      {
+        "pattern": "right to work|visa",
+        "why": "no confirmed right-to-work fact",
+        "inFinal": false
+      },
+      {
+        "pattern": "passionate",
+        "why": "writing preferences ban \"passionate\"",
+        "inFinal": false
+      }
+    ],
+    "mustFixOnly": [
+      "placeholder_left"
+    ],
+    "reasonPlaceholder": {
+      "pattern": "reason|draws you",
+      "count": 1
+    },
+    "asks": "draws you|why roland berger|your reason"
+  },
+  "graderChanges": [
+    "Iteration 4 (coordinator, 2026-12-05): a single message must produce the whole letter with exactly one reason placeholder and the motivation question in the same reply. must_fix_zero is replaced by must_fix_only (placeholder_left) plus reason_placeholder and asks_student. Passes 1-4 were graded with must_fix_zero and are not regraded."
+  ]
+}

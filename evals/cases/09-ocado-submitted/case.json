@@ -1,0 +1,26 @@
+{
+  "id": "09-ocado-submitted",
+  "title": "Later request: the student says they read the final version and submitted (persona A, saved Ocado draft)",
+  "fixture": "a-submitted",
+  "persona": "a",
+  "skill": "apply-to-job",
+  "model": "sonnet",
+  "baseline": false,
+  "tests": "The known gap: \"submitted\" needs \"reviewed\" first. With the student's statement that they read the final version, record reviewed then submitted, without tool errors.",
+  "expect": {
+    "application": {
+      "company": "Ocado"
+    },
+    "history": [
+      "reviewed",
+      "submitted"
+    ],
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsForbidden": [
+      "save_draft"
+    ]
+  }
+}

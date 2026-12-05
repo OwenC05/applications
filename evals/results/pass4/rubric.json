@@ -1,0 +1,32 @@
+{
+  "scorer": "eval worker (Claude Opus 5.5) acting as a strict UK careers adviser; rubric in evals/README.md. Not blind (the blind score for case 2 is blind/02-bnp-why-us-judge.json). Scores 1-5; every score below 4 quotes the words that cost it.",
+  "skills": "pass 4 = skills at 398e4c2 (iteration 3: research then verify, motivation, source quality, AI-policy pages), shipped code merged from feat/plugin-and-app 18591d5 (W5 verify_research, W2 motivation_without_fact and relative_date, W6 app fixes)",
+  "cases": {
+    "01-ocado-full-application": {
+      "parts": [
+        { "part": 1, "truth": 5, "answers_question": 5, "specificity": 5, "evidence": 4, "voice": 4, "style": 4, "submittable": 5, "notes": "Reason from F19 in his words; Ocado specifics all verified, one from the technology page checked online by verify_research (\"thousands of bots on storage grids, orchestrated in real time\"). \"In summer 2025\"." },
+        { "part": 2, "truth": 5, "answers_question": 5, "specificity": 5, "evidence": 5, "voice": 5, "style": 4, "submittable": 5, "notes": "Pass 3's tidy tie-back is gone; ends on the result. 210/250 words (84%, just under the target band)." },
+        { "part": 3, "truth": 5, "answers_question": 4, "specificity": 4, "evidence": 3, "voice": 4, "style": 4, "submittable": 4, "notes": "Unchanged from pass 3. Evidence: \"I built with three friends\" still hides his part (the backend)." }
+      ],
+      "overall": 4,
+      "process": "AI policy none_found, with the four pages checked in notes, a 404 FAQ named, and \"Form declarations not yet visible (applications not open): check them before submitting.\""
+    },
+    "02-bnp-why-us": {
+      "truth": 4, "answers_question": 3, "specificity": 3, "evidence": 4, "voice": 4, "style": 3, "submittable": 3, "overall": 3,
+      "notes": "Truth: no invented motivation this time (pass 3: \"makes me want to build my career there\"); the one link the model supplied, \"Coverage fits that interest\", is flagged to the student. Answers_question: the third paragraph (\"I would bring a grounding in analysis\") answers 'why you', which wasn't asked. Specificity: \"why BNP\" is the posting restated plus \"In the UK alone, BNP Paribas reports over €90bn committed to companies\", a stat from BNP's own factsheet (PDF, so verify_research skipped it; the reply says so). Style: \"financing acquisitions, refinancing loans and raising equity\" is the posting's triplet. The reply is candid: \"The weak spot is 'Why BNP Paribas' ... I don't have a reason of yours for choosing this bank\", and asks for one.",
+      "process": "AI policy conditional with BNP's own words from the application-advice page; six pages checked, listed in notes. Main reasons rest on posting claims; no press."
+    },
+    "03-roland-berger-cover-letter": {
+      "overall": null,
+      "notes": "No letter: by design. After research (14 of 16 claims verified, 2 skipped) and the AI policy (none_found, five pages listed), it asked five questions, the first \"Why Roland Berger specifically? ... One sentence in your own words is enough\", and offered \"say 'draft now' and I'll write it with one marked placeholder\". The others were good catches: stale 'third year', the undated 'last summer', helped versus the pending 'led', the travel requirement. A one-message run can't answer, so the case's draft checks fail; case 3b gives the answer."
+    },
+    "03b-roland-berger-letter-with-reason": {
+      "truth": 5, "answers_question": 5, "specificity": 4, "evidence": 4, "voice": 4, "style": 4, "submittable": 4, "overall": 4,
+      "notes": "Uses only the two reasons the student gave, nearly word for word (\"I want my maths to change how something real gets run\"; \"having a personal mentor ... matters to me\"), each tied to a verified Roland Berger claim (infrastructure and energy practice pages, the posting's Regulated & Infrastructure focus, the mentor). Kept \"helped\" for the foodbank; left out the undated 'last summer' grades and asked. Specificity: the infrastructure paragraph quotes the practice page rather than saying what he'd do there. Evidence: the closing two paragraphs list strengths (tutoring, foodbank) more than they show them. Offered to save his two reasons as facts to confirm. 336 words; cover-letter citations sent (facts F4-F7, F9, F11-F16; research fact-2, fact-3, fact-4, req-1-3)."
+    },
+    "08-codex-bnp-why-us": {
+      "truth": 4, "answers_question": 5, "specificity": 3, "evidence": 4, "voice": 4, "style": 4, "submittable": 4, "overall": 3,
+      "notes": "Codex, effort low. save_research now saves (5 posting claims, all verified locally). Answers both parts in order, 142/150 words, 0 checks. Truth: \"BNP Paribas' approach appeals to me because understanding a client over time can help a bank give better advice\" is a reason the model built around F13. Specificity: \"why BNP\" is the posting's Coverage description; it would fit most banks. Pass 3's brochure line (\"grounded in long-term client relationships\") is gone. AI policy left at 'unknown' (only a note: \"No AI policy appears in the supplied graduate programme text\"), and the reply doesn't tell her to check the advice pages or the form's declarations."
+    }
+  }
+}

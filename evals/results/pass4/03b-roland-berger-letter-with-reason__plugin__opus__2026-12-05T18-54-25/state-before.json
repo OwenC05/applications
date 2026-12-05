@@ -1,0 +1,346 @@
+{
+  "version": 2,
+  "activeProfileId": "4ef61b9e-39eb-4a08-afb4-c7128537640b",
+  "revision": 6,
+  "profiles": [
+    {
+      "id": "4ef61b9e-39eb-4a08-afb4-c7128537640b",
+      "name": "Daniel Cho",
+      "sectors": [
+        "consulting"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "Warm but not gushing. Never use the word \"passionate\".",
+      "writingSamples": [
+        {
+          "id": "7ec5a17f-0d07-4ff3-91df-70bc6cf083f6",
+          "label": "About me page, tutoring website, 2025",
+          "text": "Hello, I'm Daniel. I'm a maths student at Durham, and I've been tutoring GCSE and A-level maths since my first year.\n\nA lot of students come to me after deciding they're \"just not a maths person\". I don't believe that, and I've seen plenty of students change their minds. Usually the problem is one or two topics that never quite clicked, and everything built on top of them feels wobbly. So the first thing we do together is a short diagnostic, which is a relaxed way for me to find the gaps rather than a test you can fail.\n\nAfter that, lessons are about you. Some students want to work through past papers; others need to go right back to fractions, and that's completely fine. I'll always explain the why as well as the how, because I think that's what makes maths stick.\n\nOutside tutoring, I volunteer at a local foodbank and I'm slowly getting faster at parkrun.\n\nIf you'd like to try a session, send me a message and tell me a little about what you're working on. I'd love to help.",
+          "createdAt": "2026-12-05T18:54:34.151Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "en-GB"
+      },
+      "revision": 5,
+      "brainRevision": 3,
+      "lastMemoryCode": 19,
+      "createdAt": "2026-12-05T18:54:34.107Z",
+      "updatedAt": "2026-12-05T18:54:34.177Z",
+      "memories": [
+        {
+          "id": "7ad56739-3499-4384-9a35-e9d02bcc18f9",
+          "code": "F1",
+          "category": "education",
+          "label": "MMath Mathematics, Durham University · 2023–2027",
+          "content": "Third year of a four-year MMath in Mathematics. I got 66% in second year, a 2:1.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.139Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "3f1d9f46-d761-47cb-bbff-8b494f26ffc0",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, MMath Mathematics, Durham University · 2025–26",
+          "content": "This year's modules: Statistics, Operational Research, Probability, and Mathematical Modelling.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "56dd26c0-ad3a-4544-83ae-a60c4f8d5d3b",
+          "code": "F3",
+          "category": "education",
+          "label": "A-levels · 2021–2023",
+          "content": "A-levels: Maths A*, Further Maths A*, Chemistry A.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b518427f-4c54-42d9-8c1e-685763e64a39",
+          "code": "F4",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I started a small maths tutoring business in my first year, tutoring GCSE and A-level students online.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "bdd422a8-f972-4f50-9089-fe5c043b2f4b",
+          "code": "F5",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I have 7 regular students at the moment, each with an hour a week.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "42090abb-8cd4-4ec2-a0f4-539cc508b850",
+          "code": "F6",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I set my own prices (£25 an hour) and keep a spreadsheet of bookings and payments.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "647c178e-67d5-4e4a-b96e-326511bbc407",
+          "code": "F7",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "I made a short diagnostic test that every new student does first, so I can see which topics to start with instead of guessing.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b1f37c16-4962-4928-bd8f-083ee19c21a1",
+          "code": "F8",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "Two of my A-level students went up two grades between their mocks and their final exams last summer.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "9ca2e1e9-8169-4409-91ce-29eb7ad47a97",
+          "code": "F9",
+          "category": "experience",
+          "label": "Founder, online maths tutoring · 2023–present",
+          "content": "Most of my new students come from parents recommending me to other parents.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ca65266c-6b42-4331-ba80-5add2f96533f",
+          "code": "F10",
+          "category": "experience",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "I volunteer at a foodbank in Durham, sorting donations and helping at the Saturday distribution.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b26bd0f5-5497-4406-b7db-747c7ec7bcfc",
+          "code": "F11",
+          "category": "experience",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "I helped the coordinator redesign the stock spreadsheet so volunteers could see what was running low.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7122c8d6-c899-4576-854e-54a4d558686a",
+          "code": "F12",
+          "category": "project",
+          "label": "Operational Research group project, Durham University · 2025–26",
+          "content": "In a group of four, we modelled queue times at the university library for our Operational Research module. I built the simulation in Python.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "e9e99c10-4019-4fa1-9041-95369a7e68a4",
+          "code": "F13",
+          "category": "project",
+          "label": "Operational Research group project, Durham University · 2025–26",
+          "content": "Our model suggested that opening one extra self-service machine at peak times would cut the average wait more than adding a staffed desk.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "65d1f924-728b-446e-8fbf-f4ac5ed825ba",
+          "code": "F14",
+          "category": "experience",
+          "label": "Consulting skills workshop, Durham University careers service · 2025",
+          "content": "Went to a consulting skills workshop run by the careers service, where we worked through a mock case on a bakery chain whose profits were falling.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "ab0047ac-1aa3-4a83-83b0-dd77e3139216",
+          "code": "F15",
+          "category": "interest",
+          "label": "Motivation",
+          "content": "What I enjoy most is breaking a messy problem into parts and testing each part with numbers.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "10d65f02-52a7-4cf4-a151-34bafa6b2e57",
+          "code": "F16",
+          "category": "skill",
+          "label": "Skills",
+          "content": "Python, R and Excel. I'm good at explaining maths to people who don't like maths.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "398d3a00-26bf-4ca1-a802-71a017448d46",
+          "code": "F17",
+          "category": "skill",
+          "label": "Languages",
+          "content": "I speak Korean at home with my family (conversational).",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "1387d6c0-9919-47b3-8c04-a79e222d3ffa",
+          "code": "F18",
+          "category": "interest",
+          "label": "Interests",
+          "content": "I run parkrun most Saturdays.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": "2026-12-05T18:54:34.140Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "67962c87-5d63-4adc-939f-3cc67f69af98",
+          "code": "F19",
+          "category": "leadership",
+          "label": "Volunteer, foodbank, Durham · Oct 2024–present",
+          "content": "Led the foodbank's move to a new stock system.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T18:54:34.118Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": []
+    }
+  ]
+}

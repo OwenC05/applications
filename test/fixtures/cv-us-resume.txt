@@ -1,0 +1,33 @@
+JORDAN SAMPLE
+Boston, MA · (555) 010-4477 · jordan.sample@example.edu
+
+EDUCATION
+Example State University, Boston, MA
+B.S. in Economics, Minor in Computer Science — Expected May 2027
+GPA: 3.8/4.0; Dean's List (all semesters)
+Relevant Coursework: Econometrics, Corporate Finance, Data Structures
+
+PROFESSIONAL EXPERIENCE
+Summit Ridge Capital — Summer Analyst                           Boston, MA
+June 2025 – August 2025
+* Built a three-statement model for a $40M healthcare services target
+* Screened 150+ companies using Capital IQ and summarized findings for two VPs
+* Automated a weekly comps update in Excel VBA, saving the team ~3 hours per week
+
+Campus Dining Services — Student Supervisor                     Boston, MA
+September 2023 – May 2025
+* Supervised a crew of 12 student employees across evening shifts
+
+LEADERSHIP & ACTIVITIES
+Investment Club, Example State University — Portfolio Manager   2024 – Present
+* Manage a $25,000 student-run fund; pitched two long positions to the board
+Habitat for Humanity — Volunteer                                2023 – 2024
+* Helped build two homes over 6 weekend builds
+
+AWARDS
+Dean's List (6 semesters)
+First Place, University Case Competition (2025)
+
+SKILLS
+Technical: Excel (advanced), PowerPoint, Python (pandas), SQL, Bloomberg Terminal
+Certifications: Bloomberg Market Concepts (2024); Wall Street Prep Financial Modeling (2025)

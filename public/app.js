@@ -1,745 +1,866 @@
-const $ = (s, root = document) => root.querySelector(s);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ( {
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}
-[c]));
+// Workspace controller: state, API calls, rendering, unsaved-edit tracking, live
+// updates and event handling. Views live in views.js; pure rules in logic.js.
+import * as L from './logic.js';
+import * as V from './views.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const POLL_MS = 4000;
+// While the tab is hidden it stops polling but still tells the app it is open, so an
+// app started with an idle timeout keeps running for an open tab.
+const KEEP_ALIVE_MS = 5 * 60000;
 const state = {
-  status: null, profiles: [], profile: null, interview: null, busy: false, sector: 'all', contextVersion: 0, followupRequest: 0
+  status: null, profiles: [], profile: null, interview: null, busy: false,
+  route: L.parseHash(location.hash), today: L.localDate(), nowMs: Date.now(),
+  appFilter: 'active', factFilter: { source: 'all', category: 'all', query: '' },
+  cv: { preview: null, selected: new Set() }, rows: {}, open: new Map(),
+  epoch: 0, offline: false, stopped: false,
+  // The session token comes with the page (never from /api/status).
+  token: document.querySelector('meta[name="copilot-token"]')?.getAttribute('content') ?? '',
+  // Application id -> the draft version that arrived while it was open, until dismissed.
+  newVersions: new Map()
 };
-const navigation = [['overview', '◈', 'Overview'], ['opportunities', '⌕', 'Opportunities'], ['interview', '◌', 'Interview'], ['brain', '◇', 'Brain'], ['applications', '▤', 'Applications'], ['settings', '⚙', 'Settings']];
-const badge = (text, kind = '') => `<span class="badge ${esc(kind)}">${esc(text)}</span>`;
-const btn = (label, action, id = '', cls = '') => `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}" ${state.busy?'disabled':''}>${esc(label)}</button>`;
-const path = suffix => `/api/profiles/${encodeURIComponent(state.profile.id)}${suffix}`;
-const date = value => value ? new Date(value).toLocaleString(): 'Not retrieved';
-const safeUrl = value => {
-  try {
-    const u = new URL(value);
-    return['https:', 'http:'].includes(u.protocol) ? u.href: null;
-  } catch {
-    return null;
-  }
-};
-const link = (url, title) => safeUrl(url) ? `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(title || url)} ↗</a>`: esc(title || url);
-const memoryFacts = () => state.profile.memories.filter(m => m.status === 'verified');
-function notify(message, error = false) {
+// Unsaved edits: field key -> { base: saved value when editing began, value }.
+const edits = new Map();
+const scopeOf = key => key.slice(0, key.indexOf('|'));
+const profilePath = suffix => `/api/profiles/${encodeURIComponent(state.profile.id)}${suffix}`;
+const appPath = (id, suffix = '') => profilePath(`/applications/${encodeURIComponent(id)}${suffix}`);
+
+// ---------------------------------------------------------------------------
+// Notices and announcements
+// ---------------------------------------------------------------------------
+
+let noticeTimer;
+let noticeAt = 0;
+function notify(message, kind = 'info') {
   const el = $('#notice');
+  clearTimeout(noticeTimer);
   el.textContent = message;
-  el.className = error ? 'error': '';
+  noticeAt = Date.now();
+  el.className = message ? `notice ${kind}` : '';
+  if (kind === 'update') noticeTimer = setTimeout(() => { if (el.textContent === message) notify(''); }, 8000);
+}
+function announce(message) {
+  const el = $('#announcer');
+  el.textContent = '';
+  setTimeout(() => { el.textContent = message; }, 30);
+}
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+
+// After a restart the app has a new session token. On a 403 the page reads the token
+// from a fresh copy of itself, checks this profile is still there, and retries once.
+// Nothing on screen is discarded, so unsaved edits survive.
+async function request(url, init = {}, retried = false) {
+  const response = await fetch(url, { ...init, headers: { ...init.headers, 'X-Copilot-Token': state.token } });
+  if (response.status === 403 && !retried && await reconnect()) return request(url, init, true);
+  return response;
+}
+let reconnecting = null;
+function reconnect() {
+  reconnecting ??= (async () => {
+    try {
+      const page = await fetch('/', { cache: 'no-store' });
+      if (!page.ok) return false;
+      const token = new DOMParser().parseFromString(await page.text(), 'text/html').querySelector('meta[name="copilot-token"]')?.getAttribute('content') ?? '';
+      // The same token means the 403 was not about the token: nothing to retry.
+      if (!token || token === state.token) return false;
+      state.token = token;
+      try { state.status = await (await fetch('/api/status', { cache: 'no-store' })).json(); } catch { /* Keep the last status. */ }
+      if (state.profile) {
+        const check = await fetch(`/api/profiles/${encodeURIComponent(state.profile.id)}`, { headers: { 'X-Copilot-Token': token } });
+        if (check.status === 404) {
+          state.stopped = true;
+          throw Object.assign(new Error(`The app restarted without the profile “${state.profile.name}” (data folder: ${state.status?.dataDir ?? 'unknown'}), so nothing was saved. Your unsaved edits are still on this page: copy them before you reload.`), { gone: true });
+        }
+        if (!check.ok) return false;
+      }
+      notify('The app restarted and this page reconnected. Your unsaved edits are kept.', 'update');
+      return true;
+    } finally { reconnecting = null; }
+  })();
+  return reconnecting;
 }
 async function api(url, method = 'GET', body) {
-  if (method === 'DELETE' && body === undefined) body = {
-  };
-  const headers = {
-    'X-Copilot-Token': state.status?.token || ''
-  };
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && body === undefined) body = {};
+  const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const r = await fetch(url, {
-    method, headers, body: body === undefined ? undefined: JSON.stringify(body)
-  });
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.message || data.error || `Request failed (${r.status})`);
+  const response = await request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let data = null;
+  try { data = await response.json(); } catch { /* Non-JSON error body. */ }
+  if (!response.ok) throw Object.assign(new Error(data?.error || data?.message || `Request failed (${response.status}).`), { status: response.status, details: data?.details });
   return data;
 }
-async function loadProfiles(preferred) {
-  state.profiles = await api('/api/profiles');
-  const id = preferred !== undefined ? preferred: state.profile?.id || localStorage.getItem('copilot-profile');
-  state.profile = id && state.profiles.some(p => p.id === id) ? await api(`/api/profiles/${encodeURIComponent(id)}`): null;
-  if (state.profile) localStorage.setItem('copilot-profile', state.profile.id);
-  else localStorage.removeItem('copilot-profile');
-  state.interview = null;
+// Takes a profile read after a change made elsewhere. If the open application's draft
+// was replaced, the student reads the new version before marking it reviewed.
+function receiveProfile(profile) {
+  const openId = state.route.view === 'applications' ? state.route.id : '';
+  const before = openId ? state.profile?.applications.find(a => a.id === openId)?.draft : null;
+  const after = openId ? profile.applications.find(a => a.id === openId)?.draft : null;
+  const arrived = Boolean(before && after && before.id !== after.id);
+  if (arrived) state.newVersions.set(openId, { draftId: after.id, createdAt: after.createdAt, from: after.humanEdited ? 'your edit in another window' : L.draftWriter(after) });
+  state.profile = profile; state.epoch++;
+  return arrived;
 }
-async function mutate(url, method, body, message) {
-  await task(async() => {
-    const result = await api(url, method, body);
-    if (result?.id && result.memories) state.profile = result;
-    notify(message);
-  });
-}
-async function task(fn) {
-  if (state.busy) return;
-  state.busy = true;
-  $('#profile-select').disabled = true;
-  document.querySelectorAll('button').forEach(b => b.disabled = true);
-  try {
-    await fn();
-  } catch (error) {
-    notify(error.message, true);
-  } finally {
-    state.busy = false;
-    $('#profile-select').disabled = false;
-    await render();
+// Every application PATCH names the input revision this page showed. A 409 means the
+// application changed elsewhere first: nothing was saved, so reload it (unsaved edits
+// stay and conflicting fields are flagged) and say so.
+async function patchApp(id, body) {
+  const app = state.profile.applications.find(a => a.id === id);
+  try { return adopt(await api(appPath(id), 'PATCH', { ...body, ...(app ? { expectedInputRevision: app.inputRevision } : {}) })); }
+  catch (error) {
+    if (error.status !== 409) throw error;
+    receiveProfile(await api(profilePath('')));
+    throw Object.assign(new Error('This application changed elsewhere (Claude, ChatGPT or another window) before your save, so nothing was saved. The page now shows the latest version and keeps your edits: check them, then save again.'), { status: 409 });
   }
 }
-function title(eyebrow, heading, intro) {
-  return `<p class="eyebrow">${esc(eyebrow)}</p>
-      <h1>${esc(heading)}</h1>
-      <p class="intro">${esc(intro)}</p>`;
+async function downloadExport(appId, format) {
+  const response = await request(appPath(appId, `/export?format=${encodeURIComponent(format)}`));
+  if (!response.ok) { let message = `Export failed (${response.status}).`; try { message = (await response.json()).error || message; } catch { /* keep */ } throw new Error(message); }
+  const name = L.dispositionFileName(response.headers.get('Content-Disposition')) || `application.${format === 'text' ? 'txt' : 'md'}`;
+  saveBlob(await response.blob(), name);
+  return name;
 }
-function profileCreation() {
-  return `<section class="grid two">
-      <form id="create-profile" class="card">
-      <h2>Create your private workspace</h2>
-      <p class="muted">Start blank. Your own answers become evidence only after you confirm them.</p>
-      <label>Name<input name="name" required maxlength="100" placeholder="Your name or workspace name" autocomplete="off">
-      </label>
-      <div class="section-gap">
-      <label>Application focus<select name="sectors">
-      <option value="tech,finance">Technology & finance</option>
-      <option value="tech">Technology</option>
-      <option value="finance">Finance</option>
-      </select>
-      </label>
-      </div>
-      <button class="primary section-gap" type="submit">Create profile</button>
-      </form>
-      <section class="card">
-      <h2>Explore without personal data</h2>
-      <p class="muted">The demo creates a separate, clearly marked synthetic profile with example technology and finance opportunities. It never adds facts to your real profile.</p>${btn('Open synthetic demo','demo','','') }<div class="warning">Profiles separate your data inside this app; they are not accounts or protection from another user of this computer.</div>
-      </section>
-      </section>`;
-}
-function overview() {
-  const p = state.profile;
-  if (!p) return title('A BETTER START', 'Make your experience count.', 'A private workspace for considered applications—not an application spam engine.') + profileCreation();
-  const facts = memoryFacts().length, pending = p.memories.filter(m => m.status === 'pending').length, apps = p.applications.length;
-  return title('YOUR APPLICATION WORKSPACE', `Hello, ${p.name}.`, 'Know your story. Understand the employer. Put the two together—without inventing either.') + `<section class="hero card">
-      <p class="eyebrow">THE NEXT GOOD STEP</p>
-      <h2>${facts?'Turn real evidence into a thoughtful application.':'Build the foundation: your story, in your words.'}</h2>
-      <p>Deep onboarding is designed for roughly an hour, but you can save, skip, stop early and come back whenever you like.</p>
-      <div class="actions">
-      <a class="button primary" href="#interview">${p.interview.answers.length?'Resume your interview':'Start your interview'}</a>
-      <a class="button" href="#brain">Review ${pending} pending facts</a>
-      </div>
-      </section>
-      <section class="grid section-gap">
-      <div class="card">
-      <p class="muted">Verified evidence</p>
-      <div class="stat">${facts}</div>
-      <p class="meta">Only confirmed facts inform drafts.</p>
-      </div>
-      <div class="card">
-      <p class="muted">Opportunities saved</p>
-      <div class="stat">${apps}</div>
-      <p class="meta">Tech and finance, side by side.</p>
-      </div>
-      <div class="card">
-      <p class="muted">Marked submitted by you</p>
-      <div class="stat">${p.applications.filter(a=>a.status==='submitted').length}</div>
-      <p class="meta">The app never submits externally.</p>
-      </div>
-      </section>
-      <section class="grid two section-gap">
-      <div class="card">
-      <h2>From evidence to application</h2>
-      <ol>
-      <li>Tell your story and confirm new facts.</li>
-      <li>Add the role and its actual questions.</li>
-      <li>Research public company and role sources.</li>
-      <li>Edit, review and submit yourself.</li>
-      </ol>
-      <a href="#opportunities">Find your next opportunity →</a>
-      </div>
-      <div class="card">
-      <h2>A brain you control</h2>
-      <p class="muted">Application edits may suggest new facts, but nothing quietly becomes true. Every proposal has a source and needs your approval.</p>
-      <div class="pill-list">${badge(p.cloudConsent?'Cloud allowed on request':'Cloud off',p.cloudConsent?'verified':'offline')}${badge(p.sectors.join(' + '))}</div>
-      <a href="#settings">Privacy & provider settings →</a>
-      </div>
-      </section>`;
-}
-function questionRow() {
-  return `<div class="question-row">
-      <label>Application question<textarea name="questionText" placeholder="Paste the exact question" required>
-      </textarea>
-      </label>
-      <label>Word limit<input name="maxWords" type="number" min="1" max="20000" placeholder="None">
-      </label>
-      <label>Char limit<input name="maxChars" type="number" min="1" max="20000" placeholder="None">
-      </label>
-      <button type="button" data-action="remove-question" aria-label="Remove question">Remove</button>
-      </div>`;
-}
-function opportunityForm() {
-  return `<details class="card" ${state.profile.applications.length?'':'open'}>
-      <summary>Add an opportunity · tech or finance</summary>
-      <form id="create-application" class="section-gap">
-      <div class="form-grid">
-      <label>Company<input name="company" required maxlength="200" placeholder="Employer name">
-      </label>
-      <label>Role<input name="role" required maxlength="200" placeholder="Summer analyst / Software intern">
-      </label>
-      <label>Sector<select name="sector">
-      <option value="tech">Technology</option>
-      <option value="finance">Finance</option>
-      </select>
-      </label>
-      <label>Location<input name="location" maxlength="200" placeholder="London / remote">
-      </label>
-      <label>Application / official role URL<input name="url" type="url" placeholder="https://…">
-      </label>
-      <label>Official company URL<input name="companyUrl" type="url" placeholder="https://company.example">
-      </label>
-      <label class="wide">Actual job description<textarea name="jobDescription" required rows="6" placeholder="Paste the employer’s role description, requirements and responsibilities.">
-      </textarea>
-      </label>
-      </div>
-      <label class="check section-gap">
-      <input name="officialDomain" type="checkbox" required>
-      <span>I have checked that the company URL, if provided, is the employer’s official domain. Research uses public employer/ATS sources, not private hiring-manager information.</span>
-      </label>
-      <h3 class="section-gap">Actual application questions</h3>
-      <p class="meta">Add the questions you need to answer; include limits exactly as shown. A cover letter is drafted separately.</p>
-      <div id="question-rows">
-      </div>${btn('Add a question','add-question')}<div class="actions">
-      <button class="primary" type="submit">Save opportunity</button>
-      </div>
-      </form>
-      </details>`;
-}
-function appCard(a) {
-  return `<article class="card">
-      <div class="row spread">
-      <p class="eyebrow">${esc(a.company)}</p>${badge(a.sector)}</div>
-      <h3 class="section-gap">${esc(a.role)}</h3>
-      <p class="meta">${esc(a.location || 'Location not specified')}</p>
-      <div class="pill-list">${badge(a.status,a.status)}${a.draft?.stale?badge('Draft stale','stale'):''}${a.research?.status==='researched'?badge('Researched','verified'):badge('Research needed','pending')}</div>
-      <a class="button" href="#applications/${encodeURIComponent(a.id)}">Open application →</a>
-      </article>`;
-}
-function opportunities() {
-  const apps = state.profile.applications.filter(a => state.sector === 'all' || a.sector === state.sector);
-  return title('THE SHORTLIST', 'Opportunities worth your attention.', 'Add any technology or finance role from an employer’s website. This is your curated hub, not a promise of every available opening.') + opportunityForm() + `<div class="row spread section-gap">
-      <h2>Your shortlist</h2>
-      <label>Sector<select id="sector-filter">
-      <option value="all" ${state.sector==='all'?'selected':''}>All sectors</option>
-      <option value="tech" ${state.sector==='tech'?'selected':''}>Technology</option>
-      <option value="finance" ${state.sector==='finance'?'selected':''}>Finance</option>
-      </select>
-      </label>
-      </div>
-      <div class="grid section-gap">${apps.map(appCard).join('')||'<p class="empty wide">No opportunities here yet. Add a role above—including its real questions.</p>'}</div>`;
-}
-function applications() {
-  return title('YOUR APPLICATION PIPELINE', 'Thoughtful work, clearly tracked.', 'Reviewed is not submitted. Record submission only after you have completed it on the employer’s website.') + `<div class="grid">${state.profile.applications.map(appCard).join('')||'<div class="empty">No applications yet. <a href="#opportunities">Add an opportunity</a> to get started.</div>'}</div>`;
-}
-function interview() {
-  const i = state.interview, p = state.profile;
-  if (!i) return '<p>Loading interview…</p>';
-  const answered = new Set(p.interview.answers.map(a => a.questionId)), skipped = p.interview.skippedQuestionIds || [];
-  const total = i.questions.length, done = i.questions.filter(q => answered.has(q.id) || skipped.includes(q.id)).length;
-  const q = i.nextQuestion;
-  return title('DEEP ONBOARDING', 'A conversation with substance.', 'Around 45–60 minutes to uncover your strengths, motivations and concrete examples. No timer, no completion gate, no guessed answers.') + `<section class="card">
-      <div class="row spread">
-      <h2>${p.interview.completed?'Interview paused / finished early':'Your story, one question at a time'}</h2>${badge(`${done} / ${total} addressed`)}</div>
-      <progress class="progress" max="${total}" value="${done}" aria-label="Interview progress">${done} / ${total}</progress>
-      <p class="meta">${answered.size} answered · ${skipped.length} skipped · ${total-done} remaining. Every saved answer proposes pending evidence, not verified facts.</p>${p.interview.completed?`<p>You can use the workspace now and resume the remaining questions later.</p>${btn('Resume interview','resume-interview','','primary')} ${skipped.length?btn('Revisit skipped questions','revisit-skipped'):''}`:q?`<form id="interview-answer" data-question="${esc(q.id)}"><p class="eyebrow section-gap">${esc(q.section)} · ${esc(q.sector)}</p><h3 class="question">${esc(q.prompt)}</h3><p class="muted">${esc(q.hint)}</p><label>Your answer<textarea name="answer" rows="8" required placeholder="Be specific: what happened, what did you do, and what changed?"></textarea></label><div class="actions"><button class="primary" type="submit">Save & continue</button>${btn('Skip for now','skip-question',q.id)}${btn('Ask a deeper follow-up','followup',q.id)}</div><div id="followup-result" class="section-gap" aria-live="polite"></div></form><div class="divider"></div>${btn('Finish early / pause','finish-interview')} ${skipped.length?btn('Revisit skipped questions','revisit-skipped'):''}`:`<h3 class="section-gap">You’ve reached the end of this question bank.</h3><p>Review the pending facts before using them in applications.</p><a class="button primary" href="#brain">Review your brain</a> ${skipped.length?btn('Revisit skipped questions','revisit-skipped'):''}`}</section>
-      <details class="card section-gap">
-      <summary>Saved answers (${p.interview.answers.length})</summary>${p.interview.answers.map(a=>`<div class="history"><strong>${esc(a.question || a.questionId)}</strong><p class="pre">${esc(a.answer)}</p><span class="meta">${esc(date(a.updatedAt || a.createdAt))}</span></div>`).join('')||'<p class="muted">Your saved answers appear here.</p>'}</details>`;
-}
-function memoryCard(m) {
-  const source = m.source || {
-  };
-  return `<article class="card memory">
-      <div class="row spread">
-      <h3>${esc(m.label)}</h3>${badge(m.status,m.status)}</div>
-      <p class="pre">${esc(m.content)}</p>
-      <p class="meta">${esc(m.category)} · Source: ${esc(source.label || source.kind || 'Manual entry')} ${source.id?`(${esc(source.id)})`:''}<br>Added ${esc(date(m.createdAt))}${m.supersedes?` · Proposed correction of ${esc(m.supersedes)}`:''}</p>
-      <div class="actions">${m.status==='pending'?btn('Confirm fact','confirm-memory',m.id,'primary')+btn('Edit & confirm','edit-confirm-memory',m.id)+btn('Reject','reject-memory',m.id):m.status==='verified'?btn('Propose correction','correct-memory',m.id):''}${btn('Forget','forget-memory',m.id,'danger')}</div>
-      </article>`;
-}
-function brain() {
-  const p = state.profile, pending = p.memories.filter(m => m.status === 'pending'), verified = memoryFacts(), other = p.memories.filter(m => !['pending', 'verified'].includes(m.status));
-  return title('YOUR EVIDENCE BANK', 'A brain built on confirmed facts.', 'New personal claims stay pending. Confirm only what is accurate; correcting a fact explicitly supersedes the old version and makes affected drafts stale.') + `<section class="grid two">
-      <div>
-      <h2>Pending confirmation ${badge(pending.length,'pending')}</h2>${pending.map(memoryCard).join('')||'<p class="empty">Your inbox is clear. Saved interview answers and application edits can propose new evidence here.</p>'}</div>
-      <div>
-      <h2>Verified evidence ${badge(verified.length,'verified')}</h2>${verified.map(memoryCard).join('')||'<p class="empty">No verified evidence yet. Answer some interview questions or add a fact, then confirm it.</p>'}</div>
-      </section>
-      <details class="card section-gap">
-      <summary>Add a fact manually</summary>
-      <form id="add-memory" class="stack section-gap">
-      <label>Label<input name="label" required maxlength="200" placeholder="A specific achievement">
-      </label>
-      <label>Category<select name="category">
-      <option>experience</option>
-      <option>education</option>
-      <option>achievement</option>
-      <option>motivation</option>
-      <option>skills</option>
-      <option>preferences</option>
-      </select>
-      </label>
-      <label>Fact / evidence<textarea name="content" required>
-      </textarea>
-      </label>
-      <button class="primary" type="submit">Propose pending fact</button>
-      </form>
-      </details>
-      <details class="card section-gap">
-      <summary>Rejected and superseded history (${other.length})</summary>${other.map(memoryCard).join('')||'<p class="muted">None yet. These items never enter drafting context.</p>'}</details>`;
-}
-function claims(items, inferred = false) {
-  return(items || []).map(c => `<div class="history">${inferred?badge('Inferred priority','pending'):''}<p>${esc(c.text)}</p>${c.supportExcerpt?`<p class="meta">Source support: “${esc(c.supportExcerpt)}”</p>`:''}${(c.sourceUrls||[]).map(u=>`<div class="meta">${link(u)}</div>`).join('')}</div>`).join('') || '<p class="meta">No supported claims recorded.</p>';
-}
-function researchPanel(a) {
-  const r = a.research;
-  return `<section class="card">
-      <div class="row spread">
-      <h2>Company & role research</h2>${badge(r?.status || 'Not researched',r?.status==='researched'?'verified':'pending')}</div>
-      <p class="muted">What this employer publicly emphasizes—not a claim about a hiring manager’s private preferences.</p>${r?`<p>${esc(r.summary)}</p><p class="meta">Actually retrieved: ${esc(date(r.retrievedAt))} · ${esc(r.mode)} mode</p>${r.mode==='offline'?'<div class="warning">Offline: no web research was performed. Templates are generic and cannot be labelled employer-tailored.</div>':''}<details ${r.status==='researched'?'open':''}><summary>Company facts</summary>${claims(r.companyFacts)}</details><details><summary>Role requirements</summary>${claims(r.requirements)}</details><details><summary>Inferred hiring priorities</summary>${claims(r.hiringPriorities,true)}</details><h3 class="section-gap">Consulted sources</h3><ul class="source-list">${(r.sources||[]).map(s=>`<li>${link(s.url,s.title)}</li>`).join('')||'<li>No sources retrieved.</li>'}</ul>${r.unknowns?.length?`<h3>Unknowns / gaps</h3><ul>${r.unknowns.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${warnings(r.warnings)}`:'<p class="empty">No research yet. Add the official company URL and role description, then request research. Cloud access requires your explicit consent and a configured server key.</p>'}<div class="actions">${btn(r?'Refresh research':'Research company & role','research',a.id,'primary')}<a href="#settings">Provider settings</a>
-      </div>
-      </section>`;
-}
-function warnings(values) {
-  return values?.length ? `<div class="warning">
-      <ul>${values.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>
-      </div>`: '';
-}
-const words = text => String(text || '').trim().split(/\s+/).filter(Boolean).length;
-function counter(text, q = {
-}) {
-  const missing = Boolean(q.id) && !String(text || '').trim();
-  const w = words(text), c = [...String(text || '')].length, over = (q.maxWords && w > q.maxWords) || (q.maxChars && c > q.maxChars);
-  return `<div class="counter ${over||missing?'over':''}" data-question="${esc(q.id || '')}" data-max-words="${q.maxWords||''}" data-max-chars="${q.maxChars||''}">${w}${q.maxWords?` / ${q.maxWords}`:''} words · ${c}${q.maxChars?` / ${q.maxChars}`:''} characters${over?' · Over limit':''}${missing?' · Required answer missing':''}</div>`;
-}
-function qualityReferences(a, item) {
-  const facts = memoryFacts();
-  const research = [...(a.research?.companyFacts || []), ...(a.research?.requirements || []), ...(a.research?.hiringPriorities || [])];
-  const evidence = (item.evidenceIds || []).map(id => facts.find(m => m.id === id));
-  const sources = (item.researchIds || []).map(id => research.find(c => c.id === id));
-  return `${evidence.length?`<p class="meta"><strong>Confirmed examples:</strong> ${evidence.map(m=>esc(m?.label || 'Evidence no longer active')).join(' · ')}</p>`:''}${sources.length?`<ul class="quality-references">${sources.map(c=>`<li>${esc(c?.text || 'Research no longer current')}</li>`).join('')}</ul>`:''}`;
-}
-function qualityPanel(a, unsaved = false) {
-  const d = a.draft, q = d?.quality;
-  if (!q || d.mode === 'offline') return `<section class="quality-panel section-gap"><h3>Editorial quality check</h3><p class="meta">${d.mode==='offline'?'Offline templates have no AI quality assessment.':'This version has no saved editorial assessment.'} Check role fit, specific motivation and real examples yourself.</p></section>`;
-  const retrievedAt = Date.parse(a.research?.retrievedAt || '');
-  const researchStale = !Number.isFinite(retrievedAt) || Date.now() - retrievedAt > 7 * 24 * 60 * 60 * 1000
-    || retrievedAt > Date.now()
-    || a.research?.status !== 'researched'
-    || a.research?.inputRevision !== a.inputRevision
-    || d.researchId !== a.research?.id;
-  const stale = unsaved || d.stale || q.status === 'stale' || researchStale;
-  const label = stale ? 'Assessment stale' : q.status === 'needs_work' ? 'Needs work' : 'Editorially assessed';
-  const questionLabel = id => id === 'coverLetter' ? 'Cover letter' : a.questions.find(question => question.id === id)?.text || 'Question no longer current';
-  const categories = {truthfulness:'Evidence / truthfulness',specificity:'Specificity',role_fit:'Role fit',question_coverage:'Answer coverage',clarity:'Clarity',format:'Format / limits',voice:'Natural voice'};
-  return `<section class="quality-panel section-gap" aria-label="Advisory editorial quality assessment"><div class="row spread"><h3>Employer-specific quality check</h3>${badge(label,stale?'stale':q.status==='needs_work'?'pending':'verified')}</div><p class="meta">Advisory editorial feedback—not factual certification, a hiring probability or a replacement for your review.</p>${stale?'<div class="warning error">This assessment does not apply to the current text or inputs. Regenerate to reassess. The earlier plan and feedback below are historical context only.</div>':''}<p>${esc(q.summary)}</p><p class="meta">${stale?'Earlier check':'Checked'} ${esc(date(q.checkedAt))} · ${q.rewriteCount===1?'One automatic rewrite, then reassessed':'No automatic rewrite'}</p>${q.issues?.length?`<h4>Unresolved feedback${stale?' from the earlier check':''}</h4><ul class="quality-issues">${q.issues.map(issue=>`<li><strong>${esc(questionLabel(issue.target))}</strong><div>${badge(issue.severity==='must_fix'?'Must fix':'Improve',issue.severity==='must_fix'?'stale':'pending')} <span class="meta">${esc(categories[issue.category] || 'Editorial feedback')}</span></div><p>${esc(issue.detail)}</p>${qualityReferences(a,issue)}</li>`).join('')}</ul>`:'<p class="meta">No editorial issues were reported by this check. You still need to verify every claim and follow employer instructions.</p>'}<details class="section-gap"><summary>${stale?'Earlier':'Planned'} answer angles & evidence (${q.questionPlans?.length || 0})</summary>${(q.questionPlans || []).map(plan=>`<article class="history"><h4>${esc(questionLabel(plan.questionId))}</h4><p class="meta">${esc(plan.kind)} answer${plan.kind==='factual'?' · Direct facts, not employer flattery':''}</p><p>${esc(plan.approach)}</p>${qualityReferences(a,plan)}${plan.missingFacts?.length?`<div class="warning"><strong>Facts to supply—not invent</strong><ul>${plan.missingFacts.map(fact=>`<li>${esc(fact)}</li>`).join('')}</ul></div>`:''}</article>`).join('')}</details></section>`;
-}
-function draftPanel(a) {
-  const d = a.draft, facts = memoryFacts();
-  const over = d?.answers?.some(answer => {
-    const q = a.questions.find(q => q.id === answer.questionId) || {
-    };
-    return(q.maxWords && words(answer.text) > q.maxWords) || (q.maxChars && [...answer.text].length > q.maxChars);
-  });
-  const missing = d ? a.questions.filter(q => !d.answers.find(answer => answer.questionId === q.id)?.text?.trim()).length : 0;
-  return `<section class="card">
-      <div class="row spread">
-      <h2>Your application draft</h2>${d?badge(d.mode==='offline'?'Offline · generic template':'Cloud · researched draft',d.mode==='offline'?'offline':'verified'):badge('Not drafted')}</div>
-      <p class="muted">Only active verified evidence is reusable. Company and role research shapes the answer angles and real examples—not guessed private hiring preferences.</p>
-      <p class="meta">Cloud generation uses 3–5 model calls: plan → draft → critique, with at most one rewrite and a final critique. This adds latency and provider usage. Feedback is advisory; review all claims and employer AI instructions yourself.</p>
-      <div class="actions">${btn('Generate researched draft','draft',a.id,'primary')}${btn('Create offline template','offline-draft',a.id)}</div>${d?`<div class="divider"></div>${d.stale?'<div class="warning error">This draft is stale. Your evidence, settings, research or role inputs changed. Generate a fresh draft before review.</div>':''}${d.mode==='offline'?'<div class="warning">Generic offline template—not web-researched or employer-tailored. Replace placeholders and review before use.</div>':''}<p class="meta">Version ${esc(d.id)} · created ${esc(date(d.createdAt))}</p>${qualityPanel(a)}${warnings(d.warnings)}${d.missingFacts?.length?`<div class="warning"><strong>Missing facts—do not guess</strong><ul>${d.missingFacts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}<form id="edit-draft" data-id="${esc(a.id)}" data-draft="${esc(d.id)}"><label>Cover letter<textarea name="coverLetter" rows="12">${esc(d.coverLetter)}</textarea>${counter(d.coverLetter)}</label>${(a.questions||[]).map(q=>{const answer=d.answers.find(x=>x.questionId===q.id);return `<label class="section-gap">${esc(q.text)}<textarea name="draft-answer" data-question="${esc(q.id)}" rows="6">${esc(answer?.text||'')}</textarea>${counter(answer?.text,q)}</label>`;}).join('')}<div class="actions"><button class="primary" type="submit">Save edits (new draft version)</button>${btn('Copy saved text','copy-draft',a.id)}${btn('Download saved .txt','download-draft',a.id)}</div><p class="meta section-gap">Copy/download use the saved version. Save edits first. Every edit clears prior review approval.</p></form><details class="section-gap"><summary>Evidence used (${d.evidenceIds?.length||0})</summary>${(d.evidenceIds||[]).map(id=>{const m=facts.find(m=>m.id===id);return `<p class="meta"><strong>${esc(m?.label || id)}</strong>: ${esc(m?.content || 'Evidence no longer active')}</p>`;}).join('')||'<p class="muted">No verified personal evidence cited.</p>'}<p class="meta">Research claim IDs: ${esc((d.researchIds||[]).join(', ')||'None')}</p></details><div class="divider"></div>${missing?`<div class="warning error">${missing} required answer${missing===1?' is':'s are'} missing. Complete and save every application question before review.</div>`:''}${over?'<div class="warning error">At least one answer exceeds its declared limit. Edit and save before review.</div>':''}<div class="actions"><button type="button" class="primary" data-action="review-application" data-id="${esc(a.id)}" data-draft="${esc(d.id)}" ${d.stale||over||missing?'disabled':''}>Record human review</button><button type="button" data-action="submit-application" data-id="${esc(a.id)}" data-draft="${esc(d.id)}" ${d.stale||over||missing||a.status!=='reviewed'?'disabled':''}>I submitted this externally</button></div><p class="meta section-gap">Review creates a record of this exact draft; it does not verify new personal facts or submit anything. Recording submission requires that exact version to have been reviewed.</p>`:'<p class="empty section-gap">Research the role first for cloud drafting, or create a clearly labelled offline template. No draft is sent to an employer.</p>'}</section>`;
-}
-function applicationDetail(id) {
-  const a = state.profile.applications.find(a => a.id === id);
-  if (!a) return title('APPLICATION', 'Application not found.', 'Select an opportunity belonging to the current profile.') + '<a href="#applications">Back to applications</a>';
-  return `<a href="#applications">← Applications</a>` + title(a.company, a.role, `${a.location || 'Location not specified'} · ${a.sector}`) + `<div class="pill-list">${badge(a.status,a.status)}${a.url?link(a.url,'Open employer application'):''}</div>
-      <div class="grid two">
-      <div class="stack">${researchPanel(a)}<details class="card">
-      <summary>Role inputs & actual questions</summary>
-      <form id="edit-application" data-id="${esc(a.id)}" class="stack section-gap">
-      <label>Company<input name="company" value="${esc(a.company)}" required>
-      </label>
-      <label>Role<input name="role" value="${esc(a.role)}" required>
-      </label>
-      <label>Sector<select name="sector">
-      <option value="tech" ${a.sector==='tech'?'selected':''}>Technology</option>
-      <option value="finance" ${a.sector==='finance'?'selected':''}>Finance</option>
-      </select>
-      </label>
-      <label>Location<input name="location" value="${esc(a.location)}">
-      </label>
-      <label>Role URL<input name="url" type="url" value="${esc(a.url)}">
-      </label>
-      <label>Official company URL<input name="companyUrl" type="url" value="${esc(a.companyUrl)}">
-      </label>
-      <label>Job description<textarea name="jobDescription" required rows="8">${esc(a.jobDescription)}</textarea>
-      </label>
-      <div>${(a.questions||[]).map(q=>`<div class="question-row" data-question="${esc(q.id)}"><label>Question<textarea name="questionText" required>${esc(q.text)}</textarea></label><label>Word limit<input name="maxWords" type="number" min="1" value="${esc(q.maxWords)}"></label><label>Char limit<input name="maxChars" type="number" min="1" value="${esc(q.maxChars)}"></label><button type="button" data-action="remove-question">Remove</button></div>`).join('')}</div>
-      <div class="question-extra">
-      </div>${btn('Add a question','add-edit-question')}<p class="meta">Saving input changes invalidates research and drafts.</p>
-      <button type="submit">Save role inputs</button>
-      </form>
-      </details>
-      <section class="card">
-      <h2>Review & submission history</h2>${(a.history||[]).map(h=>`<details class="history"><summary>${esc(h.status)} · ${esc(date(h.timestamp || h.createdAt))}</summary><p class="meta">Draft: ${esc(h.draftId)}</p><p class="pre">${esc(h.coverLetter || h.approved?.coverLetter || '')}</p>${(h.answers || h.approved?.answers || []).map(x=>`<p class="pre">${esc(x.text)}</p>`).join('')}</details>`).join('')||'<p class="muted">No review or submission events yet.</p>'}</section>
-      </div>
-      <div>${draftPanel(a)}</div>
-      </div>`;
-}
-function settings() {
-  const p = state.profile;
-  return title('PRIVACY & CONTROL', 'Your workspace, your rules.', 'Cloud processing is off until you explicitly opt in for this profile. Keys stay on the local server—not in this page or your brain.') + `<section class="grid two">
-      <form id="settings" class="card stack">
-      <h2>Profile settings</h2>
-      <label>Name<input name="name" required value="${esc(p.name)}" maxlength="100">
-      </label>
-      <label>Application focus<select name="sectors">
-      <option value="tech,finance" ${p.sectors.length===2?'selected':''}>Technology & finance</option>
-      <option value="tech" ${p.sectors.length===1&&p.sectors[0]==='tech'?'selected':''}>Technology</option>
-      <option value="finance" ${p.sectors.length===1&&p.sectors[0]==='finance'?'selected':''}>Finance</option>
-      </select>
-      </label>
-      <label>Writing preferences<textarea name="writingPreferences" placeholder="Tone, style, phrases to avoid…">${esc(p.writingPreferences)}</textarea>
-      </label>
-      <label class="check">
-      <input type="checkbox" name="cloudConsent" ${p.cloudConsent?'checked':''}>
-      <span>I explicitly allow cloud AI requests for this profile when I request research, drafting or a follow-up. Relevant verified personal evidence may be sent for drafting; research uses public role/company inputs.</span>
-      </label>
-      <div class="warning">Local data is plaintext, not encrypted. Provider processing and retention policies still apply; disabling response storage does not guarantee zero retention. Opting out cannot undo earlier requests.</div>
-      <button class="primary" type="submit">Save preferences & consent</button>
-      </form>
-      <div class="stack">
-      <section class="card">
-      <h2>Provider setup</h2>
-      <p>${state.status.provider.configured?'Server key configured.':'No server key configured. Offline mode is available.'}</p>
-      <p class="meta">Model: ${esc(state.status.provider.model || 'Not configured')}</p>
-      <p>In <code>application-copilot/.env</code>, configure <code>OPENAI_API_KEY</code> and optionally <code>OPENAI_MODEL</code> using the server’s setup instructions, then restart the local server. Never paste a key into this application or commit it.</p>
-      <p>
-      <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">Read provider data controls ↗</a>
-      </p>
-      </section>
-      <section class="card">
-      <h2>Export or erase this profile</h2>
-      <p class="muted">Export includes your app-held memories, raw interview answers, opportunities, research, drafts and history. It contains personal data—store it carefully.</p>${btn('Download profile JSON','export-profile')}<div class="divider">
-      </div>
-      <p class="muted">Deleting this profile removes all its app-held records. It does not erase downloads, provider-held data, operating-system backups or other profiles.</p>${btn('Delete this profile','delete-profile',p.id,'danger')}</section>
-      </div>
-      </section>
-      <details class="section-gap">
-      <summary>Create another isolated profile or synthetic demo</summary>
-      <div class="section-gap">${profileCreation()}</div>
-      </details>`;
-}
-async function render() {
-  const[view = 'overview', id] = location.hash.slice(1).split('/');
-  $('#nav').innerHTML = navigation.map(([key, icon, label]) => `<a href="#${key}" class="${key===view?'active':''}" ${key===view?'aria-current="page"':''}>
-      <span aria-hidden="true">${icon}</span>${label}</a>`).join('');
-  $('#profile-select').innerHTML = '<option value="">Choose a profile</option>' + state.profiles.map(p => `<option value="${esc(p.id)}" ${p.id===state.profile?.id?'selected':''}>${esc(p.name)}${p.isDemo?' · SYNTHETIC DEMO':''}</option>`).join('');
-  $('#provider').textContent = state.status?.provider.configured ? (state.profile?.cloudConsent ? 'Cloud available · opt-in enabled': 'Cloud configured · consent off'): 'Offline · no server key';
-  $('#provider').className = 'badge ' + (state.status?.provider.configured && state.profile?.cloudConsent ? 'verified': 'offline');
-  if (state.profile?.isDemo) $('#provider').textContent += ' · Synthetic demo';
-  if (view === 'interview' && state.profile && !state.interview) {
-    try {
-      const profileId = state.profile.id;
-      const version = state.contextVersion;
-      const result = await api(path('/interview'));
-      if (state.profile?.id !== profileId || state.contextVersion !== version) return;
-      state.interview = result;
-    } catch (e) {
-      notify(e.message, true);
-    }
-  }
-  const screens = {
-    overview, opportunities, interview, brain, applications, settings
-  };
-  $('#main').innerHTML = !state.profile ? overview(): view === 'applications' && id ? applicationDetail(decodeURIComponent(id)): (screens[view] || overview)();
-}
-function applicationBody(form) {
-  const data = new FormData(form);
-  return {
-    company: data.get('company').trim(), role: data.get('role').trim(), sector: data.get('sector'), location: data.get('location').trim(), url: data.get('url').trim(), companyUrl: data.get('companyUrl').trim(), jobDescription: data.get('jobDescription').trim(), questions: [...form.querySelectorAll('.question-row')].map(row => ( {
-      ...(row.dataset.question ? {
-        id: row.dataset.question
-      }
-      : {
-      }), text: $('[name="questionText"]', row).value.trim(), maxWords: Number($('[name="maxWords"]', row).value) || null, maxChars: Number($('[name="maxChars"]', row).value) || null
-    }))
-  };
-}
-function draftText(a) {
-  return `${a.role} — ${a.company}\n\n${a.draft.mode==='offline'?'OFFLINE GENERIC TEMPLATE — not employer researched\n\n':''}COVER LETTER\n\n${a.draft.coverLetter}\n\n${a.questions.map(q=>`${q.text}\n\n${a.draft.answers.find(x=>x.questionId===q.id)?.text || ''}`).join('\n\n')}`;
-}
-function download(content, name, type) {
-  const url = URL.createObjectURL(new Blob([content], {
-    type
-  }));
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function memoryEditor(memory, confirmExisting = false) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'card';
-  dialog.innerHTML = `<form id="memory-editor">
-      <h2>${confirmExisting?'Edit & confirm this fact':'Propose a correction'}</h2>
-      <p class="muted">${confirmExisting?'Confirming makes this version reusable.':'The old fact stays active until you explicitly confirm the pending correction.'}</p>
-      <label>Fact<textarea name="content" rows="7" required>${esc(memory.content)}</textarea>
-      </label>
-      <div class="actions">
-      <button class="primary" type="submit">${confirmExisting?'Confirm edited fact':'Save pending correction'}</button>
-      <button type="button" data-close-dialog>Cancel</button>
-      </div>
-      </form>`;
-  document.body.append(dialog);
-  dialog.showModal();
-  $('[data-close-dialog]', dialog).onclick = () => dialog.close();
-  dialog.addEventListener('close', () => dialog.remove());
-  $('#memory-editor', dialog).onsubmit = async e => {
-    e.preventDefault();
-    const content = new FormData(e.target).get('content').trim();
-    if (!content) return;
-    dialog.close();
-    if (confirmExisting) await mutate(path(`/memories/${encodeURIComponent(memory.id)}/review`), 'POST', {
-      action: 'confirm', content
-    }, 'Edited fact confirmed. Affected drafts are stale.');
-    else await mutate(path('/memories'), 'POST', {
-      category: memory.category, label: memory.label, content, supersedes: memory.id
-    }, 'Correction proposed. Confirm it in the pending inbox to supersede the old fact.');
-  };
+// Adopts a mutation result: a full profile, or { profile } from bulk routes.
+function adopt(result) {
+  const profile = result?.memories ? result : result?.profile?.memories ? result.profile : null;
+  if (profile) state.profile = profile;
+  state.epoch++;
+  return result;
 }
-document.addEventListener('submit', async e => {
-  const form = e.target;
-  if (!(form instanceof HTMLFormElement)) return;
-  e.preventDefault();
+async function loadProfiles() {
+  state.profiles = await api('/api/profiles');
+}
+async function selectProfile(id, { makeActive = true } = {}) {
+  edits.clear(); state.rows = {}; state.newVersions.clear(); state.cv = { preview: null, selected: new Set() }; state.interview = null; state.epoch++;
+  state.profile = id ? await api(`/api/profiles/${encodeURIComponent(id)}`) : null;
+  if (state.profile) {
+    localStorage.setItem('copilot-profile', state.profile.id);
+    // The demo never becomes the profile Claude/ChatGPT use.
+    if (makeActive && !state.profile.isDemo && !state.profiles.find(p => p.id === id)?.active) await api('/api/active-profile', 'PUT', { profileId: id });
+  } else localStorage.removeItem('copilot-profile');
+  await loadProfiles();
+}
+async function ensureInterview() {
+  if (state.route.view !== 'interview' || !state.profile || state.interview) return;
+  const id = state.profile.id; const epoch = state.epoch;
+  try {
+    const result = await api(profilePath('/interview'));
+    if (state.profile?.id === id && state.epoch === epoch) { state.interview = result; paint(); }
+  } catch (error) { notify(error.message, 'error'); }
+}
+
+// ---------------------------------------------------------------------------
+// Fields: values, defaults and unsaved edits
+// ---------------------------------------------------------------------------
+
+function fieldValue(el) {
+  if (el.type === 'checkbox') return String(el.checked);
+  return el.value;
+}
+// The saved value the field was rendered with.
+function fieldDefault(el) {
+  if (el.type === 'checkbox') return String(el.defaultChecked);
+  if (el.tagName === 'SELECT') { const option = [...el.options].find(o => o.defaultSelected) ?? el.options[0]; return option ? option.value : ''; }
+  return el.defaultValue;
+}
+function setFieldValue(el, value) {
+  if (el.type === 'checkbox') el.checked = value === 'true'; else el.value = value;
+}
+function track(el) {
+  const key = el.dataset.field;
+  if (!key) return;
+  const value = fieldValue(el); const saved = fieldDefault(el);
+  if (value === saved) edits.delete(key);
+  else if (edits.has(key)) edits.get(key).value = value;
+  else edits.set(key, { base: saved, value });
+  if (!edits.has(key)) el.parentElement?.querySelector(':scope > .field-conflict')?.remove();
+  updateCounter(key, value);
+  updateDirtyNotes();
+}
+// After a re-render: put unsaved edits back and flag the ones changed elsewhere.
+function applyEdits(main) {
+  const elements = new Map(); const saved = new Map();
+  for (const el of main.querySelectorAll('[data-field]')) { elements.set(el.dataset.field, el); saved.set(el.dataset.field, fieldDefault(el)); }
+  const rendered = new Set([...main.querySelectorAll('[data-scope]')].map(el => el.dataset.scope));
+  const relevant = new Map([...edits].filter(([key]) => elements.has(key) || rendered.has(scopeOf(key))));
+  const result = L.mergeEdits(relevant, saved);
+  for (const key of [...result.clean, ...result.dropped]) edits.delete(key);
+  for (const key of result.keep) setFieldValue(elements.get(key), edits.get(key).value);
+  for (const key of result.conflicts) {
+    const el = elements.get(key);
+    const note = document.createElement('p');
+    note.className = 'field-conflict';
+    note.textContent = 'Changed elsewhere since you started editing. Your text is kept: saving replaces the other change, or discard your edits to see it.';
+    el.insertAdjacentElement('afterend', note);
+    const banner = main.querySelector(`[data-conflict-banner="${CSS.escape(scopeOf(key))}"]`);
+    if (banner) banner.hidden = false;
+  }
+  return result;
+}
+function updateCounter(key, value) {
+  const el = document.querySelector(`[data-counter="${CSS.escape(key)}"]`);
+  if (!el) return;
+  const info = L.counterInfo(value, { maxWords: Number(el.dataset.maxWords) || null, maxChars: Number(el.dataset.maxChars) || null });
+  el.textContent = L.counterText(info);
+  el.classList.toggle('over', info.over);
+}
+function updateDirtyNotes() {
+  for (const note of document.querySelectorAll('[data-dirty-note]')) note.hidden = ![...edits.keys()].some(key => scopeOf(key) === note.dataset.dirtyNote);
+}
+function discardScope(scope) {
+  for (const key of [...edits.keys()]) if (scopeOf(key) === scope) edits.delete(key);
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+// Finds the same control after a re-render: fields by data-field, then ids, then action
+// buttons by all their data attributes, then a form's submit button.
+const dataSelector = ([key, value]) => `[data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
+function focusSelector(el) {
+  if (el.dataset.field) return `[data-field="${CSS.escape(el.dataset.field)}"]`;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  if (el.dataset.action) return Object.entries(el.dataset).filter(([key]) => key !== 'busyDisabled').map(dataSelector).join('');
+  const form = el.closest('form');
+  if (form?.id && el.type === 'submit') return `#${CSS.escape(form.id)} [type="submit"]`;
+  return null;
+}
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || el === document.body || !$('#main').contains(el)) return null;
+  return { selector: focusSelector(el), start: el.selectionStart, end: el.selectionEnd, scrollTop: el.scrollTop };
+}
+function restoreFocus(saved) {
+  if (!saved) return;
+  const el = saved.selector ? document.querySelector(saved.selector) : null;
+  // The control is gone (deleted, or its form closed): keep keyboard users inside the page.
+  if (!el) { if (!document.activeElement || document.activeElement === document.body) $('#main').focus({ preventScroll: true }); return; }
+  el.focus({ preventScroll: true });
+  if (typeof saved.start === 'number' && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(saved.start, saved.end); } catch { /* Not a text field. */ } }
+  el.scrollTop = saved.scrollTop;
+}
+function paint({ routeChange = false, focus: savedFocus = null } = {}) {
+  state.today = L.localDate(); state.nowMs = Date.now();
+  const main = $('#main');
+  const focus = routeChange ? null : savedFocus ?? captureFocus();
+  const scrollY = window.scrollY;
+  $('#nav').innerHTML = V.nav(state);
+  const select = $('#profile-select');
+  select.innerHTML = V.profileOptions(state);
+  $('#profile-note').innerHTML = V.profileNote(state);
+  $('#sync').textContent = state.stopped ? 'Reload needed' : state.offline ? 'Offline' : 'Live';
+  $('#sync').className = `badge sync ${state.stopped || state.offline ? 'stale' : 'verified'}`;
+  main.innerHTML = V.main(state);
+  const merged = applyEdits(main);
+  for (const el of main.querySelectorAll('[data-counter]')) updateCounter(el.dataset.counter, fieldValue(main.querySelector(`[data-field="${CSS.escape(el.dataset.counter)}"]`) ?? { value: '' }));
+  updateDirtyNotes();
+  setBusy(state.busy);
+  if (routeChange) { window.scrollTo(0, 0); (main.querySelector('h1') ?? main).focus({ preventScroll: true }); }
+  else { window.scrollTo(0, scrollY); restoreFocus(focus); }
+  return merged;
+}
+function setBusy(busy) {
+  $('#main').setAttribute('aria-busy', String(busy));
+  $('#profile-select').disabled = busy;
+  for (const button of document.querySelectorAll('#main button')) {
+    if (busy) { if (!button.disabled) { button.disabled = true; button.dataset.busyDisabled = '1'; } }
+    else if (button.dataset.busyDisabled) { button.disabled = false; delete button.dataset.busyDisabled; }
+  }
+}
+// Runs one mutation at a time; the page re-renders afterwards either way.
+async function task(fn, { savedScopes = [] } = {}) {
+  if (state.busy) return false;
+  // Captured before buttons are disabled, which would move focus to <body>.
+  const focus = captureFocus();
+  state.busy = true; setBusy(true);
+  let ok = false;
+  try { await fn(); ok = true; for (const scope of savedScopes) discardScope(scope); }
+  catch (error) { notify(error.message, 'error'); }
+  finally { state.busy = false; paint({ focus }); }
+  return ok;
+}
+
+// ---------------------------------------------------------------------------
+// Dialogs (built with DOM APIs so stored text is never parsed as HTML)
+// ---------------------------------------------------------------------------
+
+function dialog({ title, body = [], confirmLabel = 'Confirm', danger = false, input = null }) {
+  return new Promise(resolve => {
+    const opener = document.activeElement;
+    const d = document.createElement('dialog');
+    d.className = 'card dialog';
+    d.setAttribute('aria-labelledby', 'dialog-title');
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const h = document.createElement('h2'); h.id = 'dialog-title'; h.textContent = title; form.append(h);
+    for (const part of body) {
+      if (Array.isArray(part)) { const ul = document.createElement('ul'); ul.className = 'dialog-list'; for (const item of part) { const li = document.createElement('li'); li.textContent = item; ul.append(li); } form.append(ul); }
+      else { const p = document.createElement('p'); p.textContent = part; form.append(p); }
+    }
+    let field = null;
+    if (input) {
+      const label = document.createElement('label'); label.textContent = input.label;
+      field = document.createElement('textarea'); field.rows = 7; field.required = true; field.value = input.value ?? '';
+      label.append(field); form.append(label);
+    }
+    const actions = document.createElement('div'); actions.className = 'actions';
+    const ok = document.createElement('button'); ok.type = 'submit'; ok.value = 'ok'; ok.className = danger ? 'danger' : 'primary'; ok.textContent = confirmLabel;
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => d.close('cancel'));
+    actions.append(ok, cancel); form.append(actions); d.append(form);
+    document.body.append(d);
+    d.addEventListener('close', () => {
+      const confirmed = d.returnValue === 'ok';
+      const value = field ? field.value.trim() : null;
+      d.remove();
+      if (opener && document.contains(opener)) opener.focus();
+      resolve(input ? (confirmed && value ? value : null) : confirmed);
+    });
+    d.showModal();
+    (field ?? cancel).focus();
+  });
+}
+const confirmDialog = options => dialog(options);
+
+// ---------------------------------------------------------------------------
+// Copy
+// ---------------------------------------------------------------------------
+
+async function copyText(text, button, what) {
+  let copied = false;
+  // writeText can stay pending (no focus or user activation), so give up on it after a second.
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Clipboard timed out')), 1000));
+  try { await Promise.race([navigator.clipboard.writeText(text), timeout]); copied = true; }
+  catch {
+    const area = document.createElement('textarea');
+    area.value = text; area.setAttribute('readonly', ''); area.className = 'sr-only';
+    document.body.append(area); area.select();
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+    area.remove();
+  }
+  if (!copied) { notify('Could not copy. Select the text and copy it yourself.', 'error'); return; }
+  announce(`Copied ${what}.`);
+  if (button) {
+    const label = button.textContent;
+    button.textContent = 'Copied ✓'; button.classList.add('copied');
+    setTimeout(() => { if (document.contains(button)) { button.textContent = label; button.classList.remove('copied'); } }, 2000);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Live updates
+// ---------------------------------------------------------------------------
+
+let pollTimer;
+function schedulePoll(delay = POLL_MS) {
+  clearTimeout(pollTimer);
+  if (!state.stopped && document.visibilityState === 'visible') pollTimer = setTimeout(poll, delay);
+}
+async function poll() {
+  if (state.busy || !state.status || document.querySelector('dialog[open]')) return schedulePoll();
+  const epoch = state.epoch;
+  try {
+    if (!state.profile) {
+      const profiles = await api('/api/profiles');
+      if (epoch !== state.epoch) return;
+      if (JSON.stringify(profiles) !== JSON.stringify(state.profiles)) {
+        state.profiles = profiles;
+        const id = L.defaultProfileId(profiles, localStorage.getItem('copilot-profile'));
+        if (id) { await selectProfile(id, { makeActive: false }); notify('Your profile was created from Claude or ChatGPT.', 'update'); }
+        paint();
+      }
+    } else {
+      const remote = await api(profilePath('/revision'));
+      if (epoch !== state.epoch || state.busy) return;
+      const wasOffline = state.offline; state.offline = false;
+      if (L.revisionChanged(state.profile, remote)) await refresh();
+      else if (wasOffline) paint();
+    }
+  } catch (error) {
+    if (error.gone) { notify(error.message, 'error'); paint(); return; }
+    if (error.status === 403) { state.stopped = true; notify('Lost the connection to the app and could not reconnect. Copy any unsaved text, then reload this page.', 'error'); paint(); return; }
+    if (error.status === 404 && state.profile) { notify('This profile was deleted elsewhere.', 'error'); await selectProfile(null).catch(() => {}); paint(); }
+    else if (!state.offline) { state.offline = true; paint(); }
+  } finally { schedulePoll(state.offline ? POLL_MS * 2 : POLL_MS); }
+}
+// Re-fetches after a change made elsewhere, keeping unsaved edits.
+async function refresh() {
+  const id = state.profile.id; const epoch = state.epoch;
+  const [profile, profiles] = await Promise.all([api(`/api/profiles/${encodeURIComponent(id)}`), api('/api/profiles')]);
+  if (epoch !== state.epoch || state.busy || state.profile?.id !== id || profile.revision === state.profile.revision) return;
+  const arrived = receiveProfile(profile); state.profiles = profiles; state.interview = null;
+  const merged = paint();
+  if (merged.conflicts.some(key => scopeOf(key).startsWith('draft:'))) notify('This draft was updated elsewhere — reload to see changes. Your unsaved edits are kept.', 'update');
+  else if (arrived) notify('A new version of this draft arrived. Read it again before marking it reviewed.', 'update');
+  else if (merged.conflicts.length) notify('Some fields you are editing were changed elsewhere. Your text is kept.', 'update');
+  else notify('Updated from Claude/ChatGPT or another window.', 'update');
+  if (merged.dropped.length) notify('A field you were editing was removed elsewhere, so that edit was discarded.', 'update');
+  ensureInterview();
+}
+
+// ---------------------------------------------------------------------------
+// Forms
+// ---------------------------------------------------------------------------
+
+function questionsFrom(form) {
+  return [...form.querySelectorAll('.question-row')].map(row => {
+    const value = name => row.querySelector(`[data-q="${name}"]`).value.trim();
+    const number = name => (value(name) ? Number(value(name)) : null);
+    return { id: row.dataset.row, text: value('text'), maxWords: number('maxWords'), maxChars: number('maxChars') };
+  }).filter(q => q.text);
+}
+function applicationFields(form) {
   const data = new FormData(form);
-  if (form.id === 'create-profile') {
-    await task(async() => {
-      const p = await api('/api/profiles', 'POST', {
-        name: data.get('name').trim(), sectors: data.get('sectors').split(',')
-      });
-      await loadProfiles(p.id);
-      location.hash = 'overview';
-      notify('Blank profile created. Start with your own story.');
-    });
-  } else if (form.id === 'create-application') {
-    await mutate(path('/applications'), 'POST', applicationBody(form), 'Opportunity saved. Research it before drafting.');
-  } else if (form.id === 'edit-application') {
-    await mutate(path(`/applications/${encodeURIComponent(form.dataset.id)}`), 'PATCH', applicationBody(form), 'Role inputs saved. Prior research and drafts must be refreshed.');
-  } else if (form.id === 'interview-answer') {
-    await task(async() => {
-      state.profile = await api(path('/interview/answer'), 'POST', {
-        questionId: form.dataset.question, answer: data.get('answer').trim()
-      });
-      state.interview = null;
-      notify('Answer saved. New evidence is pending your confirmation.');
-    });
-  } else if (form.id === 'add-memory') {
-    await mutate(path('/memories'), 'POST', {
-      label: data.get('label').trim(), category: data.get('category'), content: data.get('content').trim()
-    }, 'Fact proposed—please confirm it before reuse.');
-  } else if (form.id === 'settings') {
-    await task(async() => {
-      state.profile = await api(path(''), 'PATCH', {
-        name: data.get('name').trim(), sectors: data.get('sectors').split(','), writingPreferences: data.get('writingPreferences'), cloudConsent: data.has('cloudConsent')
-      });
-      await loadProfiles(state.profile.id);
-      notify('Settings saved for this profile only.');
-    });
-  } else if (form.id === 'edit-draft') {
-    const a = state.profile.applications.find(a => a.id === form.dataset.id);
-    const answers = [...form.querySelectorAll('[name="draft-answer"]')].map(el => ( {
-      questionId: el.dataset.question, text: el.value
-    }));
-    await mutate(path(`/applications/${encodeURIComponent(a.id)}`), 'PATCH', {
-      expectedDraftId: form.dataset.draft, draft: {
-        coverLetter: data.get('coverLetter'), answers
-      }
-    }, 'Edits saved as a new version. Review this version before recording submission.');
-  }
-});
-document.addEventListener('click', async e => {
-  const button = e.target.closest('[data-action]');
-  if (!button || button.disabled) return;
-  const action = button.dataset.action, id = button.dataset.id;
-  const mem = state.profile?.memories.find(m => m.id === id), a = state.profile?.applications.find(a => a.id === id);
-  if (action === 'add-question') {
-    $('#question-rows').insertAdjacentHTML('beforeend', questionRow());
-    $('#question-rows').lastElementChild.querySelector('textarea').focus();
-  } else if (action === 'add-edit-question') {
-    const target = $('.question-extra');
-    target.insertAdjacentHTML('beforeend', questionRow());
-    target.lastElementChild.querySelector('textarea').focus();
-  } else if (action === 'remove-question') {
-    button.closest('.question-row').remove();
-  } else if (action === 'demo') {
-    await task(async() => {
-      const p = await api('/api/demo', 'POST', {
-      });
-      await loadProfiles(p.id);
-      location.hash = 'overview';
-      notify('Opened a separate synthetic demo. Its facts are not real personal evidence.');
-    });
-  } else if (action === 'skip-question') {
-    await task(async() => {
-      state.profile = await api(path('/interview'), 'PATCH', {
-        skippedQuestionIds: [...new Set([...state.profile.interview.skippedQuestionIds, id])]
-      });
-      state.interview = null;
-      notify('Question skipped. You can return later.');
-    });
-  } else if (action === 'revisit-skipped') {
-    await task(async() => {
-      state.profile = await api(path('/interview'), 'PATCH', {
-        skippedQuestionIds: [], completed: false
-      });
-      state.interview = null;
-      notify('Skipped questions are available again. Saved answers remain intact.');
-    });
-  } else if (action === 'finish-interview' || action === 'resume-interview') {
-    await task(async() => {
-      state.profile = await api(path('/interview'), 'PATCH', {
-        completed: action === 'finish-interview'
-      });
-      state.interview = null;
-      notify(action === 'finish-interview' ? 'Interview saved and paused. You can continue using the workspace.': 'Interview resumed.');
-    });
-  } else if (action === 'followup') {
-    const answer = $('#interview-answer [name="answer"]').value.trim();
-    if (!answer) {
-      notify('Write an answer first so the follow-up can deepen it.', true);
-      return;
-    }
-    const profileId = state.profile.id;
-    const version = state.contextVersion;
-    const requestId = ++state.followupRequest;
-    const originForm = $('#interview-answer');
-    const stillCurrent = () => state.profile?.id === profileId
-      && state.contextVersion === version
-      && state.followupRequest === requestId
-      && $('#interview-answer') === originForm
-      && originForm.dataset.question === id;
-    button.disabled = true;
-    button.textContent = 'Preparing follow-up…';
-    try {
-      const f = await api(`/api/profiles/${encodeURIComponent(profileId)}/interview/followup`, 'POST', {
-        questionId: id, answer
-      });
-      // A delayed response belongs only to the initiating profile, question and view.
-      if (!stillCurrent()) return;
-      $('#followup-result').innerHTML = `<div class="warning">
-      <strong>Follow-up</strong>
-      <p>${esc(f.question)}</p>
-      <p class="meta">${esc(f.rationale)}</p>
-      <p class="meta">Add your response to the answer above before saving. Follow-up output is not a confirmed personal fact.</p>
-      </div>`;
-      notify('Follow-up ready. Your unsaved answer is preserved.');
-    } catch (err) {
-      if (stillCurrent()) notify(err.message, true);
-    } finally {
-      if (stillCurrent()) {
-        button.disabled = false;
-        button.textContent = 'Ask a deeper follow-up';
-      }
-    }
-  } else if (action === 'confirm-memory' || action === 'reject-memory') {
-    await mutate(path(`/memories/${encodeURIComponent(id)}/review`), 'POST', {
-      action: action === 'confirm-memory' ? 'confirm': 'reject'
-    }, action === 'confirm-memory' ? 'Fact confirmed. Affected drafts are stale.': 'Proposal rejected; it will not enter drafting context.');
-  } else if (action === 'edit-confirm-memory' || action === 'correct-memory') {
-    memoryEditor(mem, action === 'edit-confirm-memory');
-  } else if (action === 'forget-memory') {
-    if (confirm('Forget this memory? This also removes linked source answers and application-answer proposals, and clears ALL saved drafts and approved history for this profile, because edited prose may contain the forgotten fact. Other verified memories remain. Downloads, provider data and backups are not erased.')) await mutate(path(`/memories/${encodeURIComponent(id)}`), 'DELETE', undefined, 'Memory forgotten and derived drafts/history cleared within this profile.');
-  } else if (['research', 'draft', 'offline-draft'].includes(action)) {
-    notify(action === 'research' ? 'Researching public employer and role sources…': action === 'draft' ? 'Planning examples, drafting and checking quality (3–5 cloud calls)…': 'Preparing your offline template…');
-    await mutate(path(`/applications/${encodeURIComponent(id)}/${action==='research'?'research':'draft'}`), 'POST', action === 'offline-draft' ? {
-      offline: true
-    }
-    : {
-    }, action === 'research' ? 'Research request complete. Inspect status, sources, gaps and actual retrieval time.': 'Draft prepared. Inspect editorial feedback, evidence, wording and declared limits.');
-  } else if (action === 'review-application' || action === 'submit-application') {
-    if (draftChanged()) {
-      notify('Save your edits before reviewing or recording submission.', true);
-      return;
-    }
-    const submitted = action === 'submit-application';
-    if (!confirm(submitted ? 'Have you submitted this exact reviewed version yourself on the employer’s website? This only records your action—it does not submit anything.': 'Have you checked this exact saved draft, all factual claims, source support, placeholders and answer limits? New claims still require separate brain confirmation.')) return;
-    await mutate(path(`/applications/${encodeURIComponent(id)}/record`), 'POST', {
-      status: submitted ? 'submitted': 'reviewed', eventId: crypto.randomUUID(), expectedDraftId: button.dataset.draft
-    }, submitted ? 'Your external submission was recorded. No automated submission occurred.': 'Human review recorded for this exact draft version.');
-  } else if (action === 'copy-draft') {
-    try {
-      await navigator.clipboard.writeText(draftText(a));
-      notify('Saved draft copied.');
-    } catch {
-      notify('Clipboard unavailable; use Download saved .txt instead.', true);
-    }
-  } else if (action === 'download-draft') {
-    download(draftText(a), `application-${a.id}.txt`, 'text/plain;charset=utf-8');
-    notify('Saved draft downloaded.');
-  } else if (action === 'export-profile') {
-    await task(async() => {
-      const data = await api(path('/export'));
-      download(JSON.stringify(data, null, 2), `copilot-profile-${state.profile.id}.json`, 'application/json');
-      notify('Profile export downloaded. This file contains personal data.');
-    });
-  } else if (action === 'delete-profile') {
-    if (!confirm(`Permanently delete profile “${state.profile.name}” and all its app-held interviews, memories, opportunities, research, drafts and history? Other profiles, external downloads, provider data and OS backups are not deleted.`)) return;
-    await task(async() => {
-      await api(path(''), 'DELETE');
-      state.profile = null;
-      await loadProfiles();
-      location.hash = 'overview';
-      notify('Profile and its app-held records deleted.');
-    });
-  }
-});
-function draftChanged() {
-  const f = $('#edit-draft');
-  if (!f) return false;
-  const a = state.profile.applications.find(a => a.id === f.dataset.id);
-  return $('[name="coverLetter"]', f).value !== a.draft.coverLetter || [...f.querySelectorAll('[name="draft-answer"]')].some(el => el.value !== (a.draft.answers.find(x => x.questionId === el.dataset.question)?.text || ''));
+  const get = name => String(data.get(name) ?? '').trim();
+  return { company: get('company'), role: get('role'), sector: get('sector'), location: get('location'), url: get('url'), companyUrl: get('companyUrl'), jobDescription: get('jobDescription'), questions: questionsFrom(form) };
 }
-document.addEventListener('input', e => {
-  if (e.target instanceof HTMLTextAreaElement && e.target.nextElementSibling?.classList.contains('counter')) {
-    const c = e.target.nextElementSibling;
-    const q = {
-      id: c.dataset.question, maxWords: Number(c.dataset.maxWords) || null, maxChars: Number(c.dataset.maxChars) || null
-    };
-    c.outerHTML = counter(e.target.value, q);
-  }
-  if (e.target.closest('#edit-draft')) {
-    const form = $('#edit-draft');
-    const application = state.profile.applications.find(a => a.id === form.dataset.id);
-    const panel = form.parentElement.querySelector('.quality-panel');
-    if (panel && application) panel.outerHTML = qualityPanel(application, draftChanged());
-  }
-});
-document.addEventListener('change', async e => {
-  if (e.target.id === 'profile-select') {
-    state.contextVersion++;
-    state.followupRequest++;
-    notify('');
-    await task(async() => {
-      state.profile = null;
-      state.interview = null;
-      await loadProfiles(e.target.value || null);
+const val = (form, name) => form.elements.namedItem(name)?.value ?? '';
+const sectorsFrom = form => [...form.querySelectorAll('input[name="sectors"]:checked')].map(el => el.value);
+
+const submitHandlers = {
+  async 'create-profile'(form) {
+    const name = val(form, 'name').trim(); const sectors = sectorsFrom(form);
+    if (!sectors.length) { notify('Choose at least one sector.', 'error'); form.querySelector('input[name="sectors"]').focus(); return; }
+    await task(async () => {
+      const created = await api('/api/profiles', 'POST', { name, sectors });
+      await loadProfiles();
+      await selectProfile(created.id);
       location.hash = 'overview';
-      notify(state.profile ? 'Profile switched. Data stays isolated.': 'Choose or create a profile.');
+      notify('Profile created. Import your CV on the Brain page, or ask Claude or ChatGPT to set up your profile.');
+    }, { savedScopes: ['newprofile'] });
+  },
+  async 'new-application'(form) {
+    const body = { ...applicationFields(form), deadline: val(form, 'deadline'), notes: val(form, 'notes').trim() };
+    const ok = await task(async () => {
+      adopt(await api(profilePath('/applications'), 'POST', body));
+      delete state.rows.new; state.open.set('new-application', false);
+      notify(`Saved ${body.company}. Ask Claude or ChatGPT to research it and draft the answers.`);
+    }, { savedScopes: ['newapp'] });
+    if (ok) { const app = state.profile.applications.at(-1); location.hash = `applications/${encodeURIComponent(app.id)}`; }
+  },
+  // Only the fields the student changed are sent: rewriting an unchanged role field
+  // would discard the research.
+  async 'job-form'(form) {
+    const id = form.dataset.app; const before = findApp(id);
+    const changed = L.changedApplicationFields(before, applicationFields(form));
+    if (!Object.keys(changed).length) { notify('No changes to save.'); return; }
+    await task(async () => {
+      await patchApp(id, changed);
+      delete state.rows[id]; state.open.set(`edit-job:${id}`, false);
+      const after = findApp(id);
+      notify(before.research && !after?.research ? 'Job details saved. The role changed, so the research was discarded and the draft is out of date.'
+        : before.draft && after?.inputRevision !== before.inputRevision ? 'Job details saved. The draft is now out of date; the research was kept.' : 'Job details saved.');
+    }, { savedScopes: [`job:${id}`] });
+  },
+  async 'track-form'(form) {
+    const id = form.dataset.app;
+    const changed = L.changedApplicationFields(findApp(id), { deadline: val(form, 'deadline'), notes: val(form, 'notes') });
+    if (!Object.keys(changed).length) { notify('No changes to save.'); return; }
+    const what = 'deadline' in changed && 'notes' in changed ? 'Deadline and notes' : 'deadline' in changed ? 'Deadline' : 'Notes';
+    await task(async () => { await patchApp(id, changed); notify(`${what} saved.`); }, { savedScopes: [`track:${id}`] });
+  },
+  async 'policy-form'(form) {
+    const id = form.dataset.app;
+    const changed = L.changedApplicationFields(findApp(id), { aiPolicy: { status: val(form, 'status'), quote: val(form, 'quote'), url: val(form, 'url'), checkedAt: val(form, 'checkedAt') } });
+    if (!changed.aiPolicy) { notify('No changes to save.'); return; }
+    await task(async () => { await patchApp(id, changed); notify('AI policy saved.'); }, { savedScopes: [`policy:${id}`] });
+  },
+  async 'draft-form'(form) {
+    const id = form.dataset.app; const scope = `draft:${id}`;
+    const changed = [...form.querySelectorAll('[data-field]')].filter(el => edits.has(el.dataset.field));
+    if (!changed.length) { notify('No changes to save.'); return; }
+    const conflicted = changed.filter(el => el.nextElementSibling?.classList.contains('field-conflict'));
+    if (conflicted.length && !await confirmDialog({ title: 'Replace the newer version?', body: [`${conflicted.length === 1 ? 'One field you edited was' : `${conflicted.length} fields you edited were`} also changed elsewhere. Saving puts your text in place of that change.`, 'The version you replace stays under Previous versions, so you can restore it.'], confirmLabel: 'Save my edits' })) return;
+    const draft = {}; const answers = [];
+    for (const el of changed) { if (el.dataset.target === 'coverLetter') draft.coverLetter = el.value; else answers.push({ questionId: el.dataset.target, text: el.value }); }
+    if (answers.length) draft.answers = answers;
+    await task(async () => {
+      await patchApp(id, { expectedDraftId: form.dataset.draft, draft });
+      notify('Edits saved as a new version. The checks were run again.');
+    }, { savedScopes: [scope] });
+  },
+  async 'cv-parse'(form) {
+    const text = val(form, 'text');
+    await task(async () => {
+      const preview = await api(profilePath('/cv/parse'), 'POST', { text });
+      state.cv = { preview, selected: new Set(preview.facts.map((_, index) => index)) };
+      notify(`Found ${preview.facts.length} facts. Choose which to add.`);
     });
-  } else if (e.target.id === 'sector-filter') {
-    state.sector = e.target.value;
-    await render();
+    $('#cv-preview-h')?.focus();
+  },
+  async 'add-fact'(form) {
+    const item = { label: val(form, 'label').trim(), category: val(form, 'category').trim() || 'experience', content: val(form, 'content').trim() };
+    await task(async () => {
+      const result = adopt(await api(profilePath('/memories/bulk'), 'POST', { items: [item], sourceKind: 'user' }));
+      notify(result.created.length ? `Added ${result.created[0].code}. Confirm it when you're happy with it.` : `Not added: it matches ${result.skipped[0]?.existingCode ?? 'an existing fact'}.`);
+    }, { savedScopes: ['fact'] });
+  },
+  async 'voice-form'(form) {
+    const writingPreferences = val(form, 'writingPreferences'); const spelling = val(form, 'spelling');
+    await task(async () => {
+      if (edits.has('voice|writingPreferences')) adopt(await api(profilePath(''), 'PATCH', { writingPreferences }));
+      if (spelling !== state.profile.settings.spelling) adopt(await api(profilePath('/settings'), 'PATCH', { spelling }));
+      notify('Voice saved.');
+    }, { savedScopes: ['voice'] });
+  },
+  async 'sample-form'(form) {
+    const body = { label: val(form, 'label').trim(), text: val(form, 'text').trim() };
+    await task(async () => { adopt(await api(profilePath('/writing-samples'), 'POST', body)); notify('Writing sample added. Existing drafts are now marked out of date.'); }, { savedScopes: ['sample'] });
+  },
+  async 'profile-form'(form) {
+    const sectors = sectorsFrom(form);
+    if (!sectors.length) { notify('Choose at least one sector.', 'error'); return; }
+    await task(async () => {
+      adopt(await api(profilePath(''), 'PATCH', { name: val(form, 'name').trim(), sectors, cloudConsent: form.elements.namedItem('cloudConsent').checked }));
+      await loadProfiles();
+      notify('Profile saved.');
+    }, { savedScopes: ['profile'] });
+  },
+  async 'interview-answer'(form) {
+    const answer = val(form, 'answer').trim();
+    await task(async () => {
+      adopt(await api(profilePath('/interview/answer'), 'POST', { questionId: form.dataset.question, answer }));
+      state.interview = null;
+      notify('Answer saved. It is waiting on the Brain page for you to confirm.');
+    }, { savedScopes: ['interview'] });
+    ensureInterview();
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Click actions
+// ---------------------------------------------------------------------------
+
+const fact = id => state.profile?.memories.find(m => m.id === id);
+const findApp = id => state.profile?.applications.find(a => a.id === id);
+// After a decision the reviewed fact leaves the queue, so focus moves to the next one.
+async function review(decisions, message) {
+  const ok = await task(async () => { adopt(await api(profilePath('/memories/review'), 'POST', { decisions })); notify(message); });
+  if (ok) ($('#main .fact.pending [data-action="confirm-fact"]') ?? $('#pending-h') ?? $('#main h1'))?.focus();
+}
+// The question rows the student added and removed in a form ('new' or an application id).
+// Views merge them into the saved questions on every render, so a question list changed
+// elsewhere keeps both the new saved questions and the student's own changes.
+const rowsState = form => (state.rows[form] ??= { added: [], removed: [] });
+const newRowId = () => `q-${crypto.randomUUID().slice(0, 8)}`;
+
+const actions = {
+  async demo() {
+    await task(async () => {
+      const demo = await api('/api/demo', 'POST', {});
+      await loadProfiles();
+      await selectProfile(demo.id, { makeActive: false });
+      location.hash = 'overview';
+      notify('Opened the synthetic demo. None of it is real, and Claude and ChatGPT keep using your own profile.');
+    });
+  },
+  jump(button) {
+    const target = document.getElementById(button.dataset.target);
+    if (!target) return;
+    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    target.querySelector('h2')?.setAttribute('tabindex', '-1');
+    target.querySelector('h2')?.focus({ preventScroll: true });
+  },
+  'copy-field'(button) {
+    const el = document.querySelector(`[data-field="${CSS.escape(button.dataset.target)}"]`);
+    if (el) copyText(el.value, button, button.dataset.what || 'text');
+  },
+  'copy-text'(button) { copyText(button.dataset.text, button, button.dataset.what || 'text'); },
+  'filter-apps'(button) { state.appFilter = button.dataset.filter; paint(); $(`[data-filter="${button.dataset.filter}"]`)?.focus(); },
+  'add-question'(button) {
+    const form = button.dataset.form;
+    rowsState(form).added.push(newRowId());
+    paint();
+    const rows = document.querySelectorAll(`[data-form="${CSS.escape(form)}"] .question-row textarea`);
+    rows[rows.length - 1]?.focus();
+  },
+  'remove-question'(button) {
+    const { form, row } = button.dataset;
+    const rows = rowsState(form);
+    if (rows.added.includes(row)) rows.added = rows.added.filter(id => id !== row); else rows.removed.push(row);
+    const scope = form === 'new' ? 'newapp' : `job:${form}`;
+    for (const key of [...edits.keys()]) if (key.startsWith(`${scope}|q:${row}:`)) edits.delete(key);
+    paint();
+  },
+  'confirm-fact'(button) { const m = fact(button.dataset.id); return review([{ memoryId: m.id, action: 'confirm' }], `${m.code} confirmed. Drafts can now use it.`); },
+  'reject-fact'(button) { const m = fact(button.dataset.id); return review([{ memoryId: m.id, action: 'reject' }], `${m.code} rejected. It will not be used.`); },
+  async 'edit-confirm-fact'(button) {
+    const m = fact(button.dataset.id);
+    const content = await dialog({ title: `Edit, then confirm ${m.code}`, body: ['Make it accurate and in your own words. Confirming makes this exact text usable in drafts.'], input: { label: 'Fact', value: m.content }, confirmLabel: 'Confirm edited fact' });
+    if (content) await review([{ memoryId: m.id, action: 'confirm', content }], `${m.code} edited and confirmed.`);
+  },
+  async 'confirm-all'() {
+    const pending = L.filterFacts(state.profile.memories.filter(m => m.status === 'pending'), state.factFilter);
+    if (!pending.length) return;
+    const ok = await confirmDialog({ title: `Confirm all ${pending.length} facts shown?`, body: ['Each one becomes usable in drafts. Only continue if every one is accurate:', pending.map(m => `${m.code} · ${m.label}: ${m.content}`)], confirmLabel: `Confirm ${pending.length} facts` });
+    if (ok) await review(pending.map(m => ({ memoryId: m.id, action: 'confirm' })), `${pending.length} facts confirmed.`);
+  },
+  async 'correct-fact'(button) {
+    const m = fact(button.dataset.id);
+    const content = await dialog({ title: `Propose a correction to ${m.code}`, body: ['The current fact stays in use until you confirm the correction.'], input: { label: 'Corrected fact', value: m.content }, confirmLabel: 'Save correction to confirm' });
+    if (content) await task(async () => { adopt(await api(profilePath('/memories'), 'POST', { category: m.category, label: m.label, content, supersedes: m.id })); notify('Correction added to To confirm.'); });
+  },
+  async 'forget-fact'(button) {
+    const m = fact(button.dataset.id);
+    const clears = L.forgetClearsDrafts(m);
+    const ok = await confirmDialog({
+      title: `Forget ${m.code}?`,
+      body: [clears ? `“${m.label}” will be removed. Because edited drafts may contain it, this also clears every saved draft, earlier version and review history in this profile. Other facts stay.` : `“${m.label}” will be removed. It was never confirmed, so no draft used it: your drafts and review history stay. Other facts stay.`,
+        `Files already exported to ${L.exportsFolder(state.status?.dataDir)} are not deleted, and neither are downloads, backups or anything already sent to an AI provider.`],
+      confirmLabel: clears ? 'Forget fact and clear drafts' : 'Forget fact', danger: true
+    });
+    if (ok) await task(async () => { adopt(await api(profilePath(`/memories/${encodeURIComponent(m.id)}`), 'DELETE')); notify(clears ? `${m.code} forgotten and drafts cleared.` : `${m.code} forgotten. Your drafts were kept.`); });
+  },
+  'cv-select'(button) {
+    const all = button.dataset.all === 'true';
+    state.cv.selected = new Set(all ? state.cv.preview.facts.map((_, index) => index) : []);
+    paint();
+  },
+  async 'cv-add'() {
+    const items = state.cv.preview.facts.filter((_, index) => state.cv.selected.has(index));
+    await task(async () => {
+      const result = adopt(await api(profilePath('/memories/bulk'), 'POST', { items, sourceKind: 'cv' }));
+      state.cv = { preview: null, selected: new Set() }; discardScope('cv');
+      notify(`Added ${result.created.length} facts to confirm${result.skipped.length ? `; skipped ${result.skipped.length} you already have` : ''}.`);
+    });
+    $('#pending-h')?.focus();
+  },
+  'cv-clear'() { state.cv = { preview: null, selected: new Set() }; paint(); },
+  async 'delete-sample'(button) {
+    const sample = state.profile.writingSamples.find(s => s.id === button.dataset.id);
+    if (!await confirmDialog({ title: `Delete “${sample.label}”?`, body: ['Existing drafts will be marked out of date.'], confirmLabel: 'Delete sample', danger: true })) return;
+    await task(async () => { adopt(await api(profilePath(`/writing-samples/${encodeURIComponent(sample.id)}`), 'DELETE')); notify('Writing sample deleted.'); });
+    $('#samples-h')?.focus();
+  },
+  async 'restore-draft'(button) {
+    const id = button.dataset.id;
+    if ([...edits.keys()].some(key => scopeOf(key) === `draft:${id}`) && !await confirmDialog({ title: 'Discard your unsaved edits?', body: ['Restoring replaces the draft on screen. Your unsaved edits will be lost.'], confirmLabel: 'Discard and restore', danger: true })) return;
+    discardScope(`draft:${id}`);
+    await task(async () => { adopt(await api(appPath(id, '/restore'), 'POST', { draftId: button.dataset.draft })); notify('Earlier version restored. The version it replaced is now under Previous versions.'); });
+  },
+  'reload-draft'(button) { discardScope(`draft:${button.dataset.id}`); paint(); notify('Draft reloaded with the latest saved version.'); $('#draft-h')?.focus(); },
+  // Drops one research citation from an answer or the cover letter. It saves that target's
+  // text as it is on screen (so a rewrite and the removal go together) with its other
+  // citations; the store re-runs the checks. A 409 keeps the edits, like Save edits.
+  async 'remove-citation'(button) {
+    const { app: id, target, claim, draft: draftId } = button.dataset;
+    const app = findApp(id); const d = app?.draft;
+    if (!d) return;
+    const key = `draft:${id}|${target === 'coverLetter' ? 'coverLetter' : `answer:${target}`}`;
+    const field = document.querySelector(`[data-field="${CSS.escape(key)}"]`);
+    const saved = target === 'coverLetter' ? d.coverLetter : d.answers.find(a => a.questionId === target)?.text ?? '';
+    const text = field ? field.value : saved;
+    const where = target === 'coverLetter' ? 'the cover letter' : L.targetLabel(app, target).replace(/^Q/, 'q');
+    if (field?.nextElementSibling?.classList.contains('field-conflict') && !await confirmDialog({ title: 'Replace the newer version?', body: [`The text of ${where} was also changed elsewhere. Removing ${claim} saves your text in its place; the version it replaces stays under Previous versions.`], confirmLabel: 'Save my text' })) return;
+    const ok = await task(async () => {
+      await patchApp(id, { expectedDraftId: draftId, draft: L.citationRemoval(d, target, claim, text) });
+      edits.delete(key); // that text is now saved
+      notify(`${claim} removed from ${where}${text !== saved ? ', with your edits to it' : ''}. Saved as a new version; the checks were run again.`);
+    });
+    if (ok) document.querySelector(`[data-field="${CSS.escape(key)}"]`)?.focus();
+  },
+  async 'discard-draft'(button) {
+    const scope = `draft:${button.dataset.id}`;
+    if (![...edits.keys()].some(key => scopeOf(key) === scope)) { notify('No unsaved edits.'); return; }
+    if (await confirmDialog({ title: 'Discard your unsaved edits?', body: ['The draft goes back to the last saved version.'], confirmLabel: 'Discard edits', danger: true })) { discardScope(scope); paint(); notify('Edits discarded.'); }
+  },
+  'dismiss-version'(button) {
+    state.newVersions.delete(button.dataset.id);
+    paint();
+    announce('Notice dismissed.');
+    ($('#main [data-action="review-application"]:not([disabled])') ?? $('#main h1'))?.focus();
+  },
+  async 'review-application'(button) { await record(button, 'reviewed'); },
+  async 'submit-application'(button) { await record(button, 'submitted'); },
+  async export(button) {
+    try { const name = await downloadExport(button.dataset.id, button.dataset.format); notify(`Downloaded ${name}.`); }
+    catch (error) { notify(error.message, 'error'); }
+  },
+  async 'delete-application'(button) {
+    const app = state.profile.applications.find(a => a.id === button.dataset.id);
+    if (!await confirmDialog({ title: `Delete ${app.company} — ${app.role}?`, body: ['This removes the job, its research, drafts and history from this computer. Facts you confirmed stay. This cannot be undone.'], confirmLabel: 'Delete application', danger: true })) return;
+    const ok = await task(async () => { adopt(await api(appPath(app.id), 'DELETE')); discardScope(`draft:${app.id}`); notify(`Deleted ${app.company} — ${app.role}.`); });
+    if (ok) location.hash = 'applications';
+  },
+  async research(button) {
+    notify('Researching with in-app AI…');
+    await task(async () => { adopt(await api(appPath(button.dataset.id, '/research'), 'POST', {})); notify('Research finished. Check the sources and gaps.'); });
+  },
+  async draft(button) {
+    notify('Drafting with in-app AI (3 to 5 model calls)…');
+    await task(async () => { adopt(await api(appPath(button.dataset.id, '/draft'), 'POST', {})); notify('Draft ready. Check every claim and the checks.'); });
+  },
+  async 'offline-draft'(button) {
+    await task(async () => { adopt(await api(appPath(button.dataset.id, '/draft'), 'POST', { offline: true })); notify('Offline template created. Replace every placeholder with your own words.'); });
+  },
+  async 'export-profile'() {
+    await task(async () => {
+      const data = await api(profilePath('/export'));
+      saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `copilot-profile-${L.localDate()}.json`);
+      notify('Profile downloaded. The file contains personal data.');
+    });
+  },
+  async 'delete-profile'() {
+    const p = state.profile;
+    if (!await confirmDialog({ title: `Delete the profile “${p.name}”?`, body: ['All its facts, interview answers, applications, research, drafts and history are removed from this computer. Other profiles, downloads, backups and anything already sent to an AI provider are not affected.'], confirmLabel: 'Delete profile', danger: true })) return;
+    await task(async () => {
+      await api(profilePath(''), 'DELETE');
+      await loadProfiles();
+      await selectProfile(L.defaultProfileId(state.profiles, null), { makeActive: false });
+      location.hash = 'overview';
+      notify('Profile deleted.');
+    });
+  },
+  async 'skip-question'(button) {
+    await task(async () => { adopt(await api(profilePath('/interview'), 'PATCH', { skippedQuestionIds: [...new Set([...state.profile.interview.skippedQuestionIds, button.dataset.id])] })); state.interview = null; notify('Skipped. You can come back to it.'); });
+    ensureInterview();
+  },
+  async 'revisit-skipped'() {
+    await task(async () => { adopt(await api(profilePath('/interview'), 'PATCH', { skippedQuestionIds: [], completed: false })); state.interview = null; notify('Skipped questions are back.'); });
+    ensureInterview();
+  },
+  async 'finish-interview'() {
+    await task(async () => { adopt(await api(profilePath('/interview'), 'PATCH', { completed: true })); state.interview = null; notify('Interview paused. Resume any time.'); });
+    ensureInterview();
+  },
+  async 'resume-interview'() {
+    await task(async () => { adopt(await api(profilePath('/interview'), 'PATCH', { completed: false })); state.interview = null; notify('Interview resumed.'); });
+    ensureInterview();
+  },
+  async followup(button) {
+    const answer = $('#interview-answer textarea').value.trim();
+    if (!answer) { notify('Write an answer first so the follow-up can build on it.', 'error'); return; }
+    const epoch = state.epoch; const id = button.dataset.id;
+    button.disabled = true;
+    try {
+      const result = await api(profilePath('/interview/followup'), 'POST', { questionId: id, answer });
+      const box = $('#followup-result');
+      if (state.epoch !== epoch || !box || $('#interview-answer')?.dataset.question !== id) return;
+      box.replaceChildren();
+      const wrap = document.createElement('div'); wrap.className = 'warning';
+      for (const [tag, text] of [['strong', 'Follow-up question'], ['p', result.question], ['p', result.rationale]]) { const el = document.createElement(tag); el.textContent = text; wrap.append(el); }
+      box.append(wrap);
+    } catch (error) { notify(error.message, 'error'); }
+    finally { if (document.contains(button)) button.disabled = false; }
+  }
+};
+async function record(button, status) {
+  const id = button.dataset.id;
+  if ([...edits.keys()].some(key => scopeOf(key) === `draft:${id}`)) { notify('Save or discard your edits first, so you record the version you checked.', 'error'); return; }
+  const submitted = status === 'submitted';
+  const app = findApp(id); const d = app?.draft;
+  const ok = await confirmDialog({
+    title: submitted ? 'Mark as submitted?' : 'Mark this version as reviewed?',
+    body: [d ? `This version was saved ${L.formatDateTime(d.createdAt)} by ${L.draftAuthor(d)}.` : '', submitted ? 'Only do this after you have sent this exact version yourself on the employer\'s website. Nothing is sent for you.' : 'You have checked every claim, the placeholders and the limits in this exact saved version.'].filter(Boolean),
+    confirmLabel: submitted ? 'Mark submitted' : 'Mark reviewed'
+  });
+  if (!ok) return;
+  await task(async () => {
+    try { adopt(await api(appPath(id, '/record'), 'POST', { status, eventId: crypto.randomUUID(), expectedDraftId: button.dataset.draft })); }
+    catch (error) {
+      const blocking = error.details?.blockingChecks;
+      if (error.status === 422 && Array.isArray(blocking) && blocking.length) {
+        // The page refreshes too: the store may have found something this page had not shown yet.
+        receiveProfile(await api(profilePath('')));
+        throw new Error(`Not marked ${submitted ? 'submitted' : 'reviewed'}. ${L.blockerMessage(findApp(id) ?? app, blocking)} Edit or re-draft those answers, then try again.`);
+      }
+      if (error.status === 409) { receiveProfile(await api(profilePath(''))); throw new Error('The draft changed elsewhere before you marked it, so nothing was recorded. Read the version now shown, then try again.'); }
+      throw error;
+    }
+    notify(submitted ? 'Marked as submitted.' : 'Marked as reviewed.');
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Event wiring
+// ---------------------------------------------------------------------------
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-action]');
+  if (!button || button.disabled || !actions[button.dataset.action]) return;
+  event.preventDefault();
+  await actions[button.dataset.action](button);
+});
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.method === 'dialog') return;
+  event.preventDefault();
+  if (state.busy || state.stopped) return;
+  await submitHandlers[form.id]?.(form);
+});
+document.addEventListener('input', event => {
+  const el = event.target;
+  if (el.id === 'fact-query') { state.factFilter.query = el.value; paint(); return; }
+  if (el.dataset?.field) track(el);
+});
+document.addEventListener('change', async event => {
+  const el = event.target;
+  if (el.dataset?.field && (el.type === 'checkbox' || el.tagName === 'SELECT')) track(el);
+  if (el.id === 'profile-select') {
+    if (edits.size && !await confirmDialog({ title: 'Switch profile and discard unsaved edits?', body: [`You have ${edits.size} unsaved edit${edits.size === 1 ? '' : 's'} in this profile.`], confirmLabel: 'Switch and discard', danger: true })) { el.value = state.profile?.id ?? ''; return; }
+    await task(async () => {
+      await selectProfile(el.value || null);
+      location.hash = 'overview';
+      notify(state.profile ? (state.profile.isDemo ? 'Switched to the synthetic demo. Claude and ChatGPT keep using your own profile.' : `Switched to ${state.profile.name}. Claude and ChatGPT now use this profile.`) : 'Choose or create a profile.');
+    });
+    ensureInterview();
+  } else if (el.id === 'outcome-select') {
+    const id = el.dataset.app; const outcome = el.value;
+    await task(async () => { await patchApp(id, { outcome }); notify(`Outcome set to ${L.OUTCOME_LABELS[outcome].toLowerCase()}.`); });
+  } else if (el.id === 'chat-confirmation') {
+    const on = el.checked;
+    if (on && !await confirmDialog({ title: 'Turn on chat confirmation?', body: ['Claude or ChatGPT will be able to confirm facts after showing you the exact text and getting your yes in chat.'], confirmLabel: 'Turn on' })) { el.checked = false; return; }
+    await task(async () => { adopt(await api(profilePath('/settings'), 'PATCH', { chatConfirmation: on })); notify(on ? 'Chat confirmation is on.' : 'Chat confirmation is off. Facts are confirmed only here.'); });
+  } else if (el.id === 'fact-source' || el.id === 'fact-category') {
+    state.factFilter[el.id === 'fact-source' ? 'source' : 'category'] = el.value; paint();
+  } else if (el.dataset?.cvIndex !== undefined) {
+    const index = Number(el.dataset.cvIndex);
+    if (el.checked) state.cv.selected.add(index); else state.cv.selected.delete(index);
+    paint();
   }
 });
+document.addEventListener('toggle', event => {
+  const key = event.target.dataset?.key;
+  if (key) state.open.set(key, event.target.open);
+}, true);
 window.addEventListener('hashchange', () => {
-  state.contextVersion++;
-  state.followupRequest++;
-  render().then(() => $('#main').focus( {
-    preventScroll: true
-  }));
+  state.route = L.parseHash(location.hash);
+  // A notice belongs to the page it was shown on; keep one set by the action that navigated.
+  if (Date.now() - noticeAt > 1500) notify('');
+  if (state.route.newApplication) { state.open.set('new-application', true); history.replaceState(null, '', '#applications'); }
+  paint({ routeChange: true });
+  ensureInterview();
 });
+window.addEventListener('beforeunload', event => { if (edits.size) { event.preventDefault(); event.returnValue = ''; } });
+let keepAliveTimer;
+document.addEventListener('visibilitychange', () => {
+  clearInterval(keepAliveTimer);
+  if (document.visibilityState === 'visible') schedulePoll(0);
+  else { clearTimeout(pollTimer); keepAliveTimer = setInterval(() => { fetch('/api/status', { cache: 'no-store' }).catch(() => {}); }, KEEP_ALIVE_MS); }
+});
+
 async function boot() {
   try {
     state.status = await api('/api/status');
     await loadProfiles();
-    await render();
-  } catch (e) {
-    notify(`Cannot connect to the local server: ${e.message}`, true);
-    $('#main').innerHTML = '<h1>Workspace unavailable</h1><p>Start the local Application Copilot server, then reload this page. Existing saved data has not been replaced.</p>';
+    const id = L.defaultProfileId(state.profiles, localStorage.getItem('copilot-profile'));
+    if (id) state.profile = await api(`/api/profiles/${encodeURIComponent(id)}`);
+    if (state.route.newApplication) { state.open.set('new-application', true); history.replaceState(null, '', '#applications'); }
+    paint({ routeChange: true });
+    ensureInterview();
+    schedulePoll();
+  } catch (error) {
+    notify(`Cannot reach the local app: ${error.message}`, 'error');
+    $('#main').innerHTML = '<h1>Workspace unavailable</h1><p>Start Application Copilot (<code>npm start</code>), then reload this page. Your saved data is untouched.</p>';
   }
 }
 boot();

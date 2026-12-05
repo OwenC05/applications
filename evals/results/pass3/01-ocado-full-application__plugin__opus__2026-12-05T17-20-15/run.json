@@ -1,0 +1,27 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "plugin",
+  "model": "opus",
+  "label": "pass3",
+  "host": "claude",
+  "runName": "01-ocado-full-application__plugin__opus__2026-12-05T17-20-15",
+  "port": 50734,
+  "git": {
+    "head": "bb82031",
+    "dirty": false
+  },
+  "skillsHash": "aac810f7ae17",
+  "startedAt": "2026-12-05T17:20:16.440Z",
+  "endedAt": "2026-12-05T17:22:11.544Z",
+  "seconds": 115,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [
+    {
+      "pid": 63516,
+      "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" <home>\\AppData\\Local\\Temp\\copilot-evals\\runs\\01-ocado-full-application__plugin__opus__2026-12-05T17-20-15\\plugin\\src\\server.mjs"
+    }
+  ],
+  "exportsMade": [],
+  "stderrTail": ""
+}

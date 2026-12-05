@@ -1,0 +1,1 @@
+Quick check before I start applying: what does my profile look like at the moment (how many confirmed facts, any writing samples)? And when a form gives no word limit, how long does the apply-to-job skill say a motivation answer should be? Look it up in the skill's question playbooks rather than guessing.

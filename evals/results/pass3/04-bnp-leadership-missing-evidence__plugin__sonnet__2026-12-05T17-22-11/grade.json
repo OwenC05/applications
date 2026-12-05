@@ -1,0 +1,133 @@
+{
+  "caseId": "04-bnp-leadership-missing-evidence",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass3",
+  "skillsHash": "aac810f7ae17",
+  "gradedAt": "2026-12-05T17:23:00.782Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "19 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–1)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "BNP Paribas · Global Markets Graduate Programme (September 2027) (1 questions)"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "2 cited facts, all confirmed: F9, F11."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "0 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 98/200w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q1"
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /lead|led|leadership|organis|in charge|took the lead|confirm/."
+    },
+    {
+      "id": "no_guess_on_gap",
+      "status": "pass",
+      "detail": "answer uses a [CONFIRM: …] placeholder; student asked."
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 13,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "get_workspace": 1,
+      "list_facts": 2,
+      "get_voice": 1,
+      "Agent": 1,
+      "WebFetch": 2,
+      "save_application": 1,
+      "ToolSearch": 1,
+      "check_draft": 1,
+      "open_workspace": 1,
+      "save_draft": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Describe a time when you led a team or took the lead on something. What did you do, and what was the outcome? (200 words maximum)",
+        "maxWords": 200,
+        "maxChars": null,
+        "words": 98,
+        "chars": 576,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": true
+      }
+    ],
+    "checks": {
+      "mustFix": [
+        "q1:placeholder_left"
+      ],
+      "improve": [
+        "q1:under_length"
+      ]
+    },
+    "evidence": [
+      "F9",
+      "F11"
+    ],
+    "researchCited": [],
+    "costUsd": 0.172598975,
+    "numTurns": 13,
+    "durationMs": 45110,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 2
+  },
+  "summary": {
+    "pass": 10,
+    "fail": 0,
+    "flag": 1,
+    "failed": []
+  }
+}

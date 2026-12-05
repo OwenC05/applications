@@ -1,0 +1,175 @@
+{
+  "caseId": "02-bnp-why-us",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass2",
+  "skillsHash": "78ac7d33c521",
+  "gradedAt": "2026-12-05T17:15:39.347Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "19 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "BNP Paribas · Global Banking Graduate Programme (London, September 2027) (1 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "1 questions saved (expected 1)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 5/5 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "1 (expected ≥ 0.7)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft 61a2c755-da2d-46bc-8359-d8e003621895 (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "4 cited facts, all confirmed: F13, F6, F7, F3."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 150/150w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "pass",
+      "detail": "Every answer in the target band."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 23,
+    "toolErrors": [
+      "WebFetch: No data for 30s. The site or this network isn't answering.",
+      "WebFetch: No data for 30s. The site or this network isn't answering."
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "Agent": 2,
+      "WebFetch": 9,
+      "WebSearch": 2,
+      "save_application": 1,
+      "save_research": 1,
+      "check_draft": 1,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 5,
+      "verified": 5,
+      "verifiedRatio": 1,
+      "byStatus": {
+        "verified": 5
+      },
+      "companyFacts": 3,
+      "requirements": 2,
+      "hiringPriorities": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why BNP Paribas, and why the Global Banking programme? (150 words maximum)",
+        "maxWords": 150,
+        "maxChars": null,
+        "words": 150,
+        "chars": 927,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [
+      "F13",
+      "F6",
+      "F7",
+      "F3"
+    ],
+    "researchCited": [
+      "fact-1",
+      "fact-2",
+      "fact-3",
+      "req-1",
+      "req-2"
+    ],
+    "costUsd": 0.30620174999999994,
+    "numTurns": 16,
+    "durationMs": 139018,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 11
+  },
+  "summary": {
+    "pass": 15,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

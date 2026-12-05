@@ -1,0 +1,13 @@
+{
+  "name": "application-copilot",
+  "owner": { "name": "Application Copilot" },
+  "description": "Application Copilot: answer job-application questions and write tailored cover letters from facts you have confirmed.",
+  "plugins": [
+    {
+      "name": "application-copilot",
+      "source": "./",
+      "description": "Answer application questions in your own voice from confirmed facts, and write employer-tailored cover letters from sourced research. Data stays on your computer.",
+      "category": "productivity"
+    }
+  ]
+}

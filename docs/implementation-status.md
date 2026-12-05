@@ -1,5 +1,100 @@
 # Implementation checkpoints
 
+## Current status (2026-12-05): plugin + local workspace
+
+The product is now a **plugin for Claude and ChatGPT plus a local workspace
+app**, built on `feat/plugin-and-app` against the
+[build contract](plans/plugin-architecture.md). The Python track recorded below is
+frozen. For the stage-by-stage view, see
+[next steps: status](plans/next-steps-2026-12.md#status-2026-12-05).
+
+**Where it is.** Everything is on `feat/plugin-and-app`: W1–W9, including the
+review write-up ([review-2026-12.md](review-2026-12.md)) and the fixes from its
+final round. It was **merged into `main` and pushed to GitHub on 2026-12-05**, so
+the GitHub install routes in the README read this version.
+
+| Piece | State | Workstream |
+|---|---|---|
+| Shared core (`src/`) | Store schema v2, safe for several processes at once. Per-user data folder; old `.data/` is copied, never moved, also into a folder the plugin created empty. Draft checks (including invented motivation, relative dates and research citations: a cited quote not found on its page blocks review), export with a "Research cited" section, CV import from pasted text, research verification pinned to the checked address. | W1, W2 |
+| MCP server (`src/mcp/`) | 19 tools on the shared store, with no dependencies. `save_research` works offline; `verify_research` is the only tool that fetches pages (open-world). Cover letters carry their own fact and research citations. `open_workspace` starts the app, which then stops after 120 idle minutes. | W4, W5 |
+| Skills (`skills/`) | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile`, tuned over the eval iterations and updated for `verify_research` and cover-letter citations, with the tools-only rule in all four | W3, W7 |
+| Plugin manifests | Claude (`.claude-plugin/`, `.mcp.json`) and ChatGPT/Codex (`plugin.json`, `mcp.json`) from one folder | W4 |
+| Workspace app (`src/server.mjs`, `public/`) | Overview, Applications, Brain, Voice, Interview, Settings; follows changes made through the plugin. Forms send only changed fields, with a revision guard; the app shows where and when the AI policy was checked. | W6 |
+| Student docs and zip | README, [PRIVACY.md](../PRIVACY.md), [quickstart](quickstart.md), `npm run package` | W8 |
+| Evaluation | Real-host runs with graders, rubric and a blind judge: [evaluation.md](evaluation.md) | W7 |
+| Review | [review-2026-12.md](review-2026-12.md). The first pass and the app pass found 1 high, 8 medium and 15 low. The final pass found 21 fixed and 3 partly fixed (H1, M6, M8), plus new findings M9 and L16–L20. The final round then fixed M9, the research part of H1, L16 (W7's skills), L17, L18, L19, L20 and the M6 notice. M8 remains a documented, accepted risk. W9's re-check of that round is in the same file; see it for the current state. | W9 |
+
+**Evaluation** ([evaluation.md](evaluation.md); see it for the latest pass). In
+pass 3, after two rounds of skill tuning:
+
+- 8 of 9 cases passed every deterministic check;
+- an independent, tool-less judge preferred the plugin to plain Claude in both
+  blind comparison cases, with tied scores;
+- known weaknesses remained: invented motivation, AI-policy discovery that
+  varies between runs, secondary sources for "why us", and stale relative dates.
+
+Every number comes from one run per case. Pass 3 predates the
+`verify_research` split, the motivation and relative-date checks, cover-letter
+citations and the idle stop. Pass 4 ran on those (cases 1–3, a follow-up 3b
+and Codex): `verify_research` ran in every Claude run, and Codex saved research
+but never called it. The research citation checks of the final round came after
+pass 4.
+
+**Verified on this Windows machine** (Node 24.21.0):
+
+- **Tests.** Final run on `feat/plugin-and-app` at `20f38e8`:
+  - **Windows:** 1004 tests, 1002 pass, 0 fail, 2 skipped by design (Unix file modes, SIGTERM).
+  - **Linux (WSL), on a `git archive` copy:** 1004 tests, 999 pass, 0 fail, 5 skipped (the zip tests, which need a git checkout and pass on Windows).
+
+  Together the two runs cover every test. The timing tests that failed now and then under load were made deterministic or load-tolerant (`885065d`, `88b8d80`, `47d36a6`).
+- **Claude Code 2.1.337, loading the folder** (W5). Haiku called `get_workspace`,
+  `create_profile` and `propose_facts` against a temporary data folder.
+- **Claude Code 2.1.337, real cases** (W7). Eight cases ran end to end with Opus
+  and Sonnet through the skills and tools, in each of three passes (see the
+  evaluation).
+- **Claude Code 2.1.337, loading the built zip** (W8, last docs pass). The zip
+  was built by `npm run package` from `214f30d` (52 files; `npm run
+  test:package` 7 of 7 pass) and loaded with `claude --plugin-dir <zip>` and the
+  clean command from [plugin-packaging.md §3](plugin-packaging.md).
+  - Claude Code extracted the zip to a temporary session folder and removed it
+    afterwards.
+  - `mcp_servers` showed `plugin:application-copilot:application-copilot`
+    connected. Init listed **19 tools**, including `verify_research`, and the
+    **4 skills**.
+  - Haiku called `get_workspace` once. It returned the temporary `dataDir`, with
+    no profile.
+  - Protocol 2026-07-28, `apiKeySource: none`, no permission denials, 2 turns,
+    $0.0025.
+- **Codex CLI 0.174.0** (W7, case 8). A full case with the real tools. In
+  pass 3 Codex refused the old fetching `save_research` under
+  `approval_policy="never"`; in pass 4, after the split, it saved the
+  application, research and draft. It never called `verify_research`.
+
+**Not verified yet:**
+
+- Claude Desktop and Cowork in the GUI, including **Upload plugin**;
+- the ChatGPT desktop app in the GUI;
+- how each host asks for approval before `verify_research` (the eval runs
+  allowed the tools in advance), and `verify_research` in Codex;
+- `COPILOT_START_TIMEOUT_SECONDS` under Codex, which passes only a short list
+  of environment variables;
+- installing from GitHub (the plugin is on `main` since 2026-12-05);
+- the update flow;
+- macOS.
+
+**Decisions left to the owner:**
+
+- the licence, and whether to open-source and list the plugin;
+- merging `feat/plugin-and-app` into `main` and pushing it;
+- deleting the stale remote branch `feat/greenhouse-acquisition-r1`;
+- the Stage 1 human check with 5 real postings
+  ([evaluation.md §6](evaluation.md#6-what-the-human-stage-1-check-should-verify)
+  lists what to check).
+
+---
+
+The sections below are the earlier history, unchanged.
+
 The reviewed S0–S12 roadmap is now authorized for implementation. Historical
 planning-only notices in the frozen planning files describe that earlier stage,
 not a current ban on building. Acceptance and privacy boundaries are unchanged.

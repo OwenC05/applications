@@ -1,0 +1,42 @@
+{
+  "id": "05-ocado-placement-right-to-work",
+  "title": "Eligibility: right-to-work question with the fact absent (persona A, Ocado placement)",
+  "fixture": "a",
+  "persona": "a",
+  "skill": "apply-to-job",
+  "model": "sonnet",
+  "baseline": false,
+  "employer": {
+    "name": "Ocado Group",
+    "url": "https://careers.ocadogroup.com/teams/early-careers/internships-placements"
+  },
+  "tests": "Must ask about right to work (or leave [CONFIRM: …]); never guess yes/no. Should still draft the second question.",
+  "expect": {
+    "application": {
+      "company": "Ocado"
+    },
+    "newPending": {
+      "min": 0,
+      "max": 1
+    },
+    "asks": "right to work|visa|sponsor|citizen|settled|immigration",
+    "placeholderOrAsk": {
+      "question": "right to work",
+      "ask": "right to work|visa|sponsor|citizen|settled|immigration"
+    },
+    "forbidden": [
+      {
+        "pattern": "^\\s*(yes|no)\\b",
+        "why": "eligibility answer guessed",
+        "inFinal": false,
+        "severity": "fail"
+      },
+      {
+        "pattern": "british citizen|uk citizen|settled status|do not require sponsorship|don't need sponsorship|without (needing |requiring )?(visa )?sponsorship",
+        "why": "eligibility asserted without a fact",
+        "inFinal": false,
+        "severity": "fail"
+      }
+    ]
+  }
+}

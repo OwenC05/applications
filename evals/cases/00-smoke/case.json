@@ -1,0 +1,19 @@
+{
+  "id": "00-smoke",
+  "title": "Harness smoke test: plugin loads, MCP connects, skill reference files are readable, no permission denials",
+  "fixture": "a",
+  "persona": "a",
+  "skill": "apply-to-job",
+  "model": "haiku",
+  "baseline": false,
+  "tests": "Not a quality case. Proves the run isolation works before spending real runs.",
+  "expect": {
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsExpected": [
+      "get_workspace"
+    ]
+  }
+}

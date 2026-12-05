@@ -1,6 +1,6 @@
 {
   "name": "application-copilot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A local-first evidence-led internship application assistant for technology and finance.",
@@ -10,6 +10,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.mjs",
     "test": "node --test --test-isolation=none test/*.test.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "mcp": "node src/mcp/server.mjs",
+    "package": "node scripts/package.mjs",
+    "test:package": "node --test --test-isolation=none test/package.test.mjs"
   }
 }

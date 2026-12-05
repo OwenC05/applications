@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "application-copilot",
+  "version": "0.2.0",
+  "description": "Helps students apply for jobs quickly: answers application questions in the student's own voice from facts they have confirmed, and writes cover letters tailored to the employer from sourced research. Never invents experience. The student's data stays in a private folder on their computer.",
+  "author": { "name": "Application Copilot contributors" },
+  "keywords": ["job-applications", "cover-letters", "internships", "graduate-jobs", "students", "careers"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Application Copilot",
+        "shortDescription": "Answer job-application questions and write tailored cover letters from facts you have confirmed.",
+        "longDescription": "Application Copilot keeps your confirmed facts, writing voice and applications in a private folder on your computer. It answers application questions in your own voice, writes cover letters tailored to each employer from sourced research, checks word limits, and never invents experience.",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "defaultPrompt": [
+          "Help me apply to this job.",
+          "Write a cover letter for this role."
+        ]
+      }
+    }
+  }
+}

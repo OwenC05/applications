@@ -20,6 +20,8 @@ chroma_data/
 *.log
 test-results/
 screenshots/
+# Built plugin zips (npm run package)
+dist/
 
 evidence-data/
 backend/.venv/
