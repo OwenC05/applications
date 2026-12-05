@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SECTORS } from './store.mjs';
+import { parseCv } from './cv.mjs';
+import { exportApplication, exportFileName } from './export.mjs';
 import { openStore } from './open-store.mjs';
 import { LEGACY_DATA_DIR, resolvePort } from './paths.mjs';
 import { getInterviewQuestions, getInterviewProgress, getNextQuestion } from './interview.mjs';
@@ -58,8 +60,52 @@ function applicationInput(input, partial = false) {
   }
   for (const key of ['url', 'companyUrl']) if (!partial || key in input) result[key] = publicUrl(input[key], key);
   if (!partial || 'questions' in input) result.questions = questions(input.questions);
+  // Tracking fields: optional on create, and changing them never stales research or drafts.
+  // The store checks their formats (YYYY-MM-DD deadline, known outcome, policy status).
+  if ('deadline' in input) {
+    if (typeof input.deadline !== 'string' || input.deadline.length > 10) fail(400, 'Deadline must be a date (YYYY-MM-DD) or empty.');
+    result.deadline = input.deadline.trim();
+  }
+  if ('notes' in input) result.notes = text(input.notes ?? '', 'Notes', 10000, false);
+  if ('outcome' in input) {
+    if (typeof input.outcome !== 'string') fail(400, 'Outcome must be one of: none, interview, offer, rejected, withdrawn.');
+    result.outcome = input.outcome;
+  }
+  if ('aiPolicy' in input) result.aiPolicy = aiPolicyInput(input.aiPolicy);
   return result;
 }
+function aiPolicyInput(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(400, 'AI policy must be an object with a status.');
+  const policy = { status: typeof value.status === 'string' ? value.status : '' };
+  policy.quote = text(value.quote ?? '', 'AI policy quote', 1000, false);
+  policy.url = value.url ? publicUrl(value.url, 'AI policy URL') : '';
+  if (value.checkedAt !== undefined && value.checkedAt !== '') {
+    if (typeof value.checkedAt !== 'string' || value.checkedAt.length > 40) fail(400, 'AI policy check date must be YYYY-MM-DD.');
+    policy.checkedAt = value.checkedAt.trim();
+  } else policy.checkedAt = '';
+  return policy;
+}
+const SOURCE_KINDS = ['cv', 'document', 'user'];
+function factItems(value) {
+  if (!Array.isArray(value) || !value.length || value.length > 100) fail(400, 'Add between 1 and 100 facts at a time.');
+  return value.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) fail(400, 'Fact ' + (index + 1) + ' must be an object.');
+    return { category: text(item.category || 'experience', 'Fact ' + (index + 1) + ' category', 100), label: text(item.label, 'Fact ' + (index + 1) + ' label', 300), content: text(item.content, 'Fact ' + (index + 1) + ' text', 20000) };
+  });
+}
+function reviewDecisions(value) {
+  if (!Array.isArray(value) || !value.length || value.length > 200) fail(400, 'Review between 1 and 200 facts at a time.');
+  return value.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) fail(400, 'Decision ' + (index + 1) + ' must be an object.');
+    if (!['confirm', 'reject'].includes(item.action)) fail(400, 'Decision ' + (index + 1) + ': choose confirm or reject.');
+    const decision = { memoryId: text(item.memoryId, 'Fact ID', 200), action: item.action };
+    if ('content' in item && item.content !== undefined) decision.content = text(item.content, 'Fact text', 20000);
+    return decision;
+  });
+}
+// A download response (application export). The filename comes from exportFileName,
+// which allows only ASCII letters, digits and hyphens before the extension.
+class Download { constructor(body, filename, type) { this.body = body; this.filename = filename; this.type = type; } }
 async function readJson(req) {
   if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) fail(415, 'Use application/json.');
   if (Number(req.headers['content-length'] || 0) > MAX_BODY) { req.resume(); fail(413, 'Request is too large.'); }
@@ -110,13 +156,19 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
         if (!new Set([...hosts].map(host => 'http://' + host)).has(origin)) fail(403, 'Cross-origin requests are not permitted.');
       }
       if (req.headers['sec-fetch-site'] === 'cross-site') fail(403, 'Cross-site requests are not permitted.');
-      const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+      const url = new URL(req.url, 'http://127.0.0.1');
+      let path; try { path = decodeURIComponent(url.pathname); } catch { fail(400, 'Invalid path.'); }
       if (path === '/api/status' && req.method === 'GET') return send(res, 200, { app: 'application-copilot', token, provider: provider.status(), version: VERSION, dataDir });
       if (path.startsWith('/api/')) {
         const given = req.headers['x-copilot-token'];
         if (typeof given !== 'string' || Buffer.byteLength(given) !== Buffer.byteLength(token) || !timingSafeEqual(Buffer.from(given), Buffer.from(token))) fail(403, 'Local session token required. Refresh this page.');
-        const body = ['POST', 'PATCH', 'DELETE'].includes(req.method) ? await readJson(req) : {};
-        return send(res, 200, await dispatch(req.method, path, body));
+        const body = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) ? await readJson(req) : {};
+        const result = await dispatch(req.method, path, body, url.searchParams);
+        if (result instanceof Download) {
+          res.writeHead(200, { 'Content-Type': result.type, 'Content-Disposition': 'attachment; filename="' + result.filename + '"', 'Cache-Control': 'no-store' });
+          return res.end(result.body);
+        }
+        return send(res, 200, result);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'Method not allowed.');
       const file = resolve(PUBLIC, '.' + (path === '/' ? '/index.html' : path));
@@ -159,15 +211,25 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
       if (!previous.cloudConsent || !current.cloudConsent) fail(403, 'Explicit profile consent is required before cloud processing.');
     };
   }
-  async function dispatch(method, path, body) {
+  async function dispatch(method, path, body, query) {
     if (path === '/api/profiles') {
       if (method === 'GET') return store.listProfiles();
       if (method === 'POST') return store.createProfile({ name: text(body.name, 'Name', 100), sectors: sectors(body.sectors) });
     }
     if (path === '/api/demo' && method === 'POST') return createDemo();
+    if (path === '/api/active-profile' && method === 'PUT') {
+      const chosen = store.setActiveProfile(text(body.profileId, 'Profile ID', 200));
+      return { activeProfileId: chosen.id };
+    }
     const match = /^\/api\/profiles\/([^/]+)(?:\/(.*))?$/.exec(path);
     if (!match) fail(404, 'API route not found.');
     const [, profileId, tail = ''] = match;
+    // Polled every few seconds by the workspace: answer from profile metadata only.
+    if (tail === 'revision' && method === 'GET') {
+      const meta = store.listProfiles().find(item => item.id === profileId);
+      if (!meta) fail(404, 'Profile not found.');
+      return { revision: meta.revision, brainRevision: meta.brainRevision, updatedAt: meta.updatedAt };
+    }
     const profile = store.getProfile(profileId);
     if (!tail) {
       if (method === 'GET') return profile;
@@ -177,10 +239,27 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
         if ('name' in body) patch.name = text(body.name, 'Name', 100);
         if ('sectors' in body) patch.sectors = sectors(body.sectors);
         if ('cloudConsent' in body) { if (typeof body.cloudConsent !== 'boolean') fail(400, 'Consent must be a boolean.'); patch.cloudConsent = body.cloudConsent; }
-        if ('writingPreferences' in body) patch.writingPreferences = text(body.writingPreferences, 'Writing preferences', 3000, false);
+        if ('writingPreferences' in body) patch.writingPreferences = text(body.writingPreferences, 'Writing preferences', 10000, false);
         return store.updateProfile(profileId, patch);
       }
     }
+    if (tail === 'settings' && method === 'PATCH') {
+      const patch = {};
+      if ('chatConfirmation' in body) { if (typeof body.chatConfirmation !== 'boolean') fail(400, 'Chat confirmation must be true or false.'); patch.chatConfirmation = body.chatConfirmation; }
+      if ('spelling' in body) { if (!['auto', 'en-GB', 'en-US'].includes(body.spelling)) fail(400, 'Spelling must be auto, en-GB or en-US.'); patch.spelling = body.spelling; }
+      return store.updateSettings(profileId, patch);
+    }
+    if (tail === 'writing-samples' && method === 'POST') return store.addWritingSample(profileId, { label: text(body.label, 'Sample label', 200), text: text(body.text, 'Sample text', 20000) });
+    const sampleMatch = /^writing-samples\/([^/]+)$/.exec(tail);
+    if (sampleMatch && method === 'DELETE') return store.deleteWritingSample(profileId, sampleMatch[1]);
+    if (tail === 'cv/parse' && method === 'POST') return parseCv(text(body.text, 'CV text', 200000));
+    if (tail === 'memories/bulk' && method === 'POST') {
+      const kind = body.sourceKind ?? 'user';
+      if (!SOURCE_KINDS.includes(kind)) fail(400, 'sourceKind must be one of: ' + SOURCE_KINDS.join(', ') + '.');
+      const label = kind === 'cv' ? 'Imported from a pasted CV in the workspace' : kind === 'document' ? 'Imported from a document in the workspace' : 'Entered explicitly by this profile';
+      return store.proposeMemories(profileId, factItems(body.items).map(item => ({ ...item, source: { kind, label } })));
+    }
+    if (tail === 'memories/review' && method === 'POST') return store.reviewMemories(profileId, reviewDecisions(body.decisions), { via: 'app' });
     if (tail === 'export' && method === 'GET') return profile;
     if (tail === 'interview') {
       if (method === 'GET') return { questions: getInterviewQuestions(profile.sectors), progress: getInterviewProgress(profile), nextQuestion: getNextQuestion(profile) };
@@ -220,10 +299,17 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
       }
     }
     if (tail === 'applications' && method === 'POST') return store.createApplication(profileId, applicationInput(body));
-    const appMatch = /^applications\/([^/]+)(?:\/(research|draft|record))?$/.exec(tail);
+    const appMatch = /^applications\/([^/]+)(?:\/(research|draft|record|export|restore))?$/.exec(tail);
     if (appMatch) {
       const [, appId, action] = appMatch;
       const application = findApplication(profile, appId);
+      if (!action && method === 'DELETE') return store.deleteApplication(profileId, appId);
+      if (action === 'export' && method === 'GET') {
+        const format = query?.get('format') || 'markdown';
+        if (!['markdown', 'text'].includes(format)) fail(400, 'Export format must be markdown or text.');
+        return new Download(exportApplication({ profile, application, format }), exportFileName(application, format), format === 'markdown' ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8');
+      }
+      if (action === 'restore' && method === 'POST') return store.restoreDraft(profileId, appId, text(body.draftId, 'Draft ID', 200));
       if (!action && method === 'PATCH') {
         const patch = applicationInput(body, true);
         if ('draft' in body) {
@@ -254,22 +340,65 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
     }
     fail(404, 'API route not found.');
   }
+  // The synthetic demo: clearly labelled, never the default profile for Claude/ChatGPT,
+  // and built only through store methods. Research verification statuses are set as data;
+  // nothing is fetched. Deadlines are relative to today so the due badges show.
   function createDemo() {
-    let profile = store.createProfile({ name: 'Demo candidate — synthetic', sectors: ['tech', 'finance'], isDemo: true });
-    for (const item of [
-      { category: 'project', label: 'Synthetic engineering example', content: 'In a synthetic university project, I built a Python data pipeline and added automated validation tests.' },
-      { category: 'teamwork', label: 'Synthetic collaboration example', content: 'In a synthetic student team, I coordinated weekly progress updates and resolved conflicting priorities.' },
-      { category: 'finance', label: 'Synthetic finance example', content: 'In a synthetic investment society exercise, I compared company earnings and explained valuation assumptions.' }
-    ]) {
-      profile = store.addMemory(profile.id, { ...item, source: { kind: 'demo', label: 'Synthetic fixture; not real experience' } });
-      const memory = profile.memories.at(-1);
-      profile = store.reviewMemory(profile.id, memory.id, { action: 'confirm' });
-    }
-    for (const role of [
-      { company: 'Example Technology — synthetic', role: 'Software Engineering Summer Intern', sector: 'tech', jobDescription: 'Synthetic role: collaborate on a software team, write reliable Python code, test changes, and explain technical decisions.' },
-      { company: 'Example Capital — synthetic', role: 'Investment Research Summer Intern', sector: 'finance', jobDescription: 'Synthetic role: analyze company performance, communicate valuation assumptions, collaborate with analysts, and demonstrate genuine interest in financial markets.' }
-    ]) profile = store.createApplication(profile.id, { ...role, location: 'London', url: '', companyUrl: '', questions: [{ id: 'motivation', text: 'Why are you interested in this role?', maxWords: 200, maxChars: null }, { id: 'teamwork', text: 'Describe a time you worked effectively in a team.', maxWords: 250, maxChars: null }] });
-    return profile;
+    const synthetic = { kind: 'demo', label: 'Synthetic fixture; not real experience' };
+    const day = offset => { const date = new Date(); date.setDate(date.getDate() + offset); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); };
+    const nowIso = new Date().toISOString();
+    const created = store.createProfile({ name: 'Demo candidate — synthetic', sectors: ['tech', 'finance'], isDemo: true });
+    const id = created.id;
+    const confirmed = store.proposeMemories(id, [
+      { category: 'project', label: 'Synthetic engineering example', content: 'In a synthetic university project, I built a Python data pipeline and added automated validation tests.', source: synthetic },
+      { category: 'teamwork', label: 'Synthetic collaboration example', content: 'In a synthetic student team, I coordinated weekly progress updates and resolved conflicting priorities.', source: synthetic },
+      { category: 'finance', label: 'Synthetic finance example', content: 'In a synthetic investment society exercise, I compared company earnings and explained valuation assumptions.', source: synthetic },
+      { category: 'education', label: 'Synthetic degree', content: 'Synthetic example: BSc Computer Science, Example University, expected 2028.', source: synthetic }
+    ]).created;
+    store.reviewMemories(id, confirmed.map(fact => ({ memoryId: fact.id, action: 'confirm' })), { via: 'app' });
+    const [project, teamwork] = confirmed.map(fact => fact.code);
+    store.proposeMemories(id, [
+      { category: 'skills', label: 'Synthetic CV skills line', content: 'Synthetic example: Python, SQL, Git and Excel.', source: { kind: 'demo', label: 'Synthetic CV import; not real experience' } },
+      { category: 'leadership', label: 'Synthetic society role', content: 'Synthetic example: treasurer of a student coding society, managing a small events budget.', source: { kind: 'demo', label: 'Synthetic CV import; not real experience' } }
+    ]);
+    store.updateProfile(id, { writingPreferences: 'Synthetic preference: plain, direct sentences. Short paragraphs. No buzzwords or exaggerated enthusiasm.' });
+    store.updateSettings(id, { spelling: 'en-GB' });
+    store.addWritingSample(id, { label: 'Synthetic sample — society newsletter', text: 'Synthetic writing sample. This term our society ran six workshops. I organised the first one, on testing, after noticing that most of our projects broke the week before hand-in. Twelve people came, which was more than we had chairs for.' });
+    const questions = [{ id: 'motivation', text: 'Why are you interested in this role?', maxWords: 200, maxChars: null }, { id: 'teamwork', text: 'Describe a time you worked effectively in a team.', maxWords: 250, maxChars: 1500 }];
+    let profile = store.createApplication(id, { company: 'Example Technology — synthetic', role: 'Software Engineering Summer Intern', sector: 'tech', location: 'London', url: 'https://example.com/careers/software-intern', companyUrl: 'https://example.com/', deadline: day(2), notes: 'Synthetic note: online test follows within a week of applying.', jobDescription: 'Synthetic role: collaborate on a software team, write reliable Python code, test changes, and explain technical decisions.', questions });
+    const tech = profile.applications.at(-1).id;
+    store.createApplication(id, { company: 'Example Capital — synthetic', role: 'Investment Research Summer Intern', sector: 'finance', location: 'London', url: '', companyUrl: '', deadline: day(9), jobDescription: 'Synthetic role: analyse company performance, communicate valuation assumptions, collaborate with analysts, and demonstrate genuine interest in financial markets.', questions, aiPolicy: { status: 'banned', quote: 'Synthetic policy text: applications must be written by the candidate without generative AI tools.', url: '', checkedAt: day(0) } });
+    store.createApplication(id, { company: 'Example Consulting — synthetic', role: 'Spring Insight Programme', sector: 'consulting', location: 'Remote', url: '', companyUrl: '', deadline: day(-1), jobDescription: 'Synthetic role: a two-day insight programme for first-year students interested in consulting.', questions: [{ id: 'why-consulting', text: 'Why consulting?', maxWords: 150, maxChars: null }] });
+    const verification = (status, url, detail) => ({ status, checkedAt: nowIso, url, detail: 'Synthetic demo: status set as data, nothing was fetched. ' + detail });
+    store.saveHostResearch(id, tech, {
+      host: 'Synthetic demo (no model)',
+      summary: 'Synthetic research summary: Example Technology builds data tools for small charities and asks interns to ship tested Python in a small team.',
+      companyFacts: [
+        { id: 'fact-1', text: 'Example Technology builds open data tools for small charities (synthetic).', sourceUrls: ['https://example.com/about'], supportExcerpt: 'We build open data tools for small charities.', verification: verification('verified', 'https://example.com/about', 'Excerpt found on the page.') },
+        { id: 'fact-2', text: 'It launched a volunteer-mentoring scheme this autumn (synthetic).', sourceUrls: ['https://example.com/news/mentoring'], supportExcerpt: 'Our new mentoring scheme pairs every intern with a volunteer engineer.', publishedAt: day(-20), verification: verification('not_found', 'https://example.com/news/mentoring', 'The page loaded but the excerpt was not on it.') }
+      ],
+      requirements: [
+        { id: 'req-1', text: 'Writes reliable Python and tests changes (synthetic).', sourceUrls: ['posting'], supportExcerpt: 'write reliable Python code, test changes', verification: verification('verified', 'posting', 'Excerpt found in the saved job posting.') },
+        { id: 'req-2', text: 'Explains technical decisions clearly (synthetic).', sourceUrls: ['https://example.com/careers/software-intern'], supportExcerpt: 'explain technical decisions', verification: verification('unreachable', 'https://example.com/careers/software-intern', 'The page could not be loaded.') }
+      ],
+      hiringPriorities: [
+        { id: 'pri-1', text: 'Likely values interns who test their own work (inferred, synthetic).', supportingClaimIds: ['req-1', 'fact-1'] }
+      ],
+      unknowns: ['Synthetic gap: team size and tech stack are not published.']
+    });
+    profile = store.getProfile(id);
+    store.saveHostDraft(id, tech, {
+      baseDraftId: profile.applications.find(app => app.id === tech).draft?.id ?? null,
+      host: 'Synthetic demo (no model)',
+      coverLetter: 'Synthetic cover letter for the demo.\n\nI would like to join Example Technology as a software engineering intern because your open data tools for small charities are the kind of software I want to build. In a university project I built a Python data pipeline and added automated validation tests, which taught me that tests are what let a small team change code with confidence.\n\nIn a student team I coordinated weekly progress updates and resolved conflicting priorities. I would bring the same habits to your team.',
+      answers: [
+        { questionId: 'motivation', text: 'Synthetic answer. I want to work at Example Technology because it builds open data tools for small charities, and its job posting asks interns to write reliable Python and test their changes. In a university project I built a Python data pipeline with automated validation tests, so I know how much tests matter when real users depend on the data.', evidenceIds: [project], researchIds: ['fact-1', 'req-1'] },
+        { questionId: 'teamwork', text: 'Synthetic answer. In a student team of [CONFIRM how many] people I coordinated weekly progress updates. When two members wanted to prioritise different features, I set out the deadline and the marking criteria, and we agreed to finish the core feature first. We submitted on time and I kept a shared task list so everyone could see what was left.', evidenceIds: [teamwork], researchIds: [] }
+      ],
+      missingFacts: ['Synthetic gap: how many people were in the student team?'],
+      critique: { summary: 'Synthetic self-review: the motivation answer is specific; the teamwork answer needs the team size and a clearer result.', issues: [{ target: 'teamwork', category: 'specificity', severity: 'improve', detail: 'Say what changed because of your coordination, for example a deadline met or a feature shipped.' }] }
+    });
+    return store.getProfile(id);
   }
   return { server, store, provider, dataDir, migrated, close: () => new Promise((ok, reject) => { if (!server.listening) { if (!closed) store.close(); closed = true; ok(); } else server.close(error => error ? reject(error) : ok()); }) };
 }
