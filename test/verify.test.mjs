@@ -1,19 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPublicHttpUrl, htmlToText, excerptMatches, verifyClaims, USER_AGENT } from '../src/verify.mjs';
+import { EventEmitter } from 'node:events';
+import http from 'node:http';
+import zlib from 'node:zlib';
+import { isPublicHttpUrl, htmlToText, excerptMatches, excerptProblem, verifyClaims, httpTransport, USER_AGENT } from '../src/verify.mjs';
 
-const PUBLIC = [{ address: '93.184.215.14', family: 4 }];
+const PUBLIC_IP = '93.184.215.14';
+const PUBLIC = [{ address: PUBLIC_IP, family: 4 }];
 const html = body => () => new Response(`<!doctype html><html><head><title>Acme</title></head><body>${body}</body></html>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
 const redirect = location => () => new Response(null, { status: 302, headers: { location } });
 const FIXED_NOW = () => new Date('2026-12-05T10:00:00.000Z');
 
-/** A fake network: routes map URL → response factory; addresses map host → DNS answer. */
+/** Resolves a host through the guarded lookup verifyClaims hands its transport, as a socket would. */
+const connectThrough = (lookup, url) => new Promise((resolve, reject) => lookup(new URL(url).hostname, { all: true }, (error, addresses) => (error ? reject(error) : resolve(addresses))));
+
+/**
+ * A fake network on the `request` seam: routes map URL → Response factory; addresses map
+ * host → DNS answer. Each request first resolves through the lookup it is given, like a socket.
+ */
 function fakeNet(routes, addresses = {}) {
   const calls = []; const lookups = [];
   return {
     calls, lookups,
     lookup: async (host, options) => { lookups.push({ host, options }); if (addresses[host] instanceof Error) throw addresses[host]; return addresses[host] ?? PUBLIC; },
-    fetchImpl: async (url, init) => { calls.push({ url, init }); const route = routes[url]; return route ? route(init) : new Response('missing', { status: 404 }); },
+    request: async (url, init) => {
+      await connectThrough(init.lookup, url);
+      calls.push({ url, init });
+      const route = routes[url];
+      const response = route ? await route(init) : new Response('missing', { status: 404 });
+      return { status: response.status, headers: Object.fromEntries(response.headers), body: response.body };
+    },
   };
 }
 const claim = (id, url, excerpt) => ({ id, text: 'claim', sourceUrls: Array.isArray(url) ? url : [url], supportExcerpt: excerpt });
@@ -51,14 +67,37 @@ test('excerptMatches tolerates quotes, dashes, case, whitespace and ellipses', (
   assert.ok(excerptMatches(page, 'payments platform - and we hire "curious" graduates'));
   assert.ok(excerptMatches(page, 'payments platform – and we hire'));
   assert.ok(excerptMatches(page, 'PAYMENTS   platform\n—\tand WE hire'));
-  assert.ok(excerptMatches(page, 'At Acme … graduates every September'));
-  assert.ok(excerptMatches(page, 'At Acme ... payments platform [...] Training lasts two years.'));
+  assert.ok(excerptMatches(page, "we're building the UK's fastest-growing payments platform … graduates every September"));
+  assert.ok(excerptMatches(page, "At Acme, we're building the UK's ... payments platform [...] Training lasts two years."), 'a 2-word part of 15+ characters is enough');
   assert.ok(excerptMatches(page, '“we hire curious graduates”') === false, 'words must be present');
   assert.ok(excerptMatches(page, '"Training lasts two years."'), 'edge quotes and punctuation are ignored');
-  assert.ok(!excerptMatches(page, 'Training lasts … At Acme'), 'ellipsis fragments must appear in order');
+  assert.ok(!excerptMatches(page, "Training lasts two years … At Acme, we're building the UK's"), 'ellipsis fragments must appear in order');
   assert.ok(!excerptMatches(page, 'payments platform for banks'));
   assert.ok(excerptMatches(`Hours:${String.fromCharCode(0xA0)}nine to five`, 'Hours: nine to five'), 'non-breaking spaces count as spaces');
   for (const empty of ['', '   ', '…', '...', null, undefined]) assert.equal(excerptMatches(page, empty), false);
+});
+
+test('weak ellipsis excerpts are never matched and are skipped by verifyClaims (review L3)', async () => {
+  const page = htmlToText('<p>We are a software team. This is a place for the curious. Our team ships software to the world today.</p><p>We are hiring for the platform team in London.</p>');
+  const weak = ['We are … the … team', 'is a … for the', 'software … the … today', 'We are hiring … team in London', 'We are hiring for … the platform team'];
+  for (const excerpt of weak) {
+    assert.equal(excerptMatches(page, excerpt), false, excerpt);
+    assert.match(excerptProblem(excerpt), /^Excerpt too weak to verify: /u, excerpt);
+  }
+  // Each part has 3 words or 15 characters, and one part has 6 words: strong enough.
+  assert.equal(excerptProblem('We are hiring for the platform team … in London'), 'Excerpt too weak to verify: with ellipses, each part needs at least 3 words (or 15 characters) and one part needs at least 6 words. Quote a longer passage.');
+  assert.equal(excerptProblem('We are hiring for the platform team … team in London'), null);
+  assert.equal(excerptMatches(page, 'We are hiring for the platform team … team in London'), false, 'strong but not on the page in that order');
+  assert.equal(excerptMatches(page, 'This is a place for the curious … ships software to the world'), true);
+  assert.equal(excerptProblem('London'), 'Excerpt is too short to verify (under 10 characters).');
+  assert.equal(excerptProblem('Training lasts two years'), null, 'a single passage needs only 10 characters');
+  assert.equal(excerptProblem(''), 'No supporting excerpt to look for.');
+
+  const net = fakeNet({ 'https://www.example.com/': () => new Response(page, { status: 200, headers: { 'content-type': 'text/plain' } }) });
+  const results = await verifyClaims(weak.map((excerpt, i) => claim(`w${i}`, 'https://www.example.com/', excerpt)), net);
+  assert.deepEqual([...new Set(statuses(results))], ['skipped']);
+  assert.match(results[0].detail, /too weak to verify/u);
+  assert.equal(net.calls.length, 0, 'weak excerpts are not fetched');
 });
 
 test('verifyClaims verifies and reports not_found, with safe request options', async () => {
@@ -74,9 +113,9 @@ test('verifyClaims verifies and reports not_found, with safe request options', a
   assert.equal(net.calls.length, 1, 'one fetch for the shared URL');
   const init = net.calls[0].init;
   assert.equal(init.method, 'GET');
-  assert.equal(init.redirect, 'manual');
-  assert.equal(init.credentials, 'omit');
-  assert.deepEqual(Object.keys(init.headers).sort(), ['Accept', 'User-Agent']);
+  assert.equal(typeof init.lookup, 'function', 'the transport is handed the guarded lookup');
+  assert.deepEqual(Object.keys(init.headers).sort(), ['Accept', 'Accept-Encoding', 'User-Agent']);
+  assert.equal(init.headers['Accept-Encoding'], 'gzip, deflate, br');
   assert.equal(init.headers['User-Agent'], 'Application-Copilot/0.2 (+local research verification)');
   assert.equal(USER_AGENT, init.headers['User-Agent']);
   assert.ok(init.signal instanceof AbortSignal);
@@ -296,4 +335,179 @@ test('verifyClaims never throws, whatever the input or the network does', async 
   assert.equal(results[1].detail, 'Could not fetch the page (TypeError).');
   for (const bad of [null, undefined, 'x', 5, {}]) assert.deepEqual(await verifyClaims(bad, net), []);
   assert.deepEqual(statuses(await verifyClaims([claim('x', 'https://good.example.com/', 'Good page with the expected words')], { ...net, timeoutMs: 'soon', concurrency: -3, maxBytes: NaN })), ['verified']);
+});
+
+// --- Real sockets: node:http transport against a loopback server ------------------------------
+
+/** An HTTP server on 127.0.0.1 that records every connection and request. */
+async function loopbackServer(handler) {
+  const requests = []; let connections = 0;
+  const server = http.createServer((req, res) => { requests.push({ url: req.url, headers: req.headers }); handler(req, res); });
+  server.on('connection', () => { connections++; });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return {
+    port: server.address().port, requests,
+    get connections() { return connections; },
+    close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }),
+  };
+}
+
+/**
+ * The real httpTransport, with the test's "public internet" wired up after verify's guarded
+ * lookup has approved an answer: PUBLIC_IP is sent to `publicTo` (the loopback server), or
+ * refused when `publicTo` is null. Other addresses pass through unchanged, so any private
+ * address the guard let through would reach the loopback server. `handed` records every
+ * address the guard gave the socket.
+ */
+function natTransport({ publicTo = '127.0.0.1', handed = [] } = {}) {
+  return (url, init) => httpTransport(url, {
+    ...init,
+    lookup: (host, options, callback) => init.lookup(host, options, (error, address, family) => {
+      if (error) return callback(error);
+      const list = Array.isArray(address) ? address : [{ address, family }];
+      handed.push(...list.map(entry => entry.address));
+      if (publicTo === null && list.some(entry => entry.address === PUBLIC_IP)) return callback(Object.assign(new Error(`connect ECONNREFUSED ${PUBLIC_IP} (test: no internet)`), { code: 'ECONNREFUSED' }));
+      const mapped = list.map(entry => (entry.address === PUBLIC_IP ? { address: publicTo, family: 4 } : entry));
+      return options?.all ? callback(null, mapped) : callback(null, mapped[0].address, mapped[0].family);
+    }),
+  });
+}
+
+test('DNS rebinding: a name that answers public, then private, never reaches the private address (review M4)', async () => {
+  const internal = await loopbackServer((req, res) => res.end('<p>Internal admin page with the secret words.</p>'));
+  try {
+    let answers = 0;
+    const rebinding = async () => (answers++ === 0 ? PUBLIC : [{ address: '127.0.0.1', family: 4 }]);
+    const handed = [];
+    const url = `http://rebind.example.com:${internal.port}/admin`;
+    const [result] = await verifyClaims([claim('c', url, 'Internal admin page with the secret words')], { lookup: rebinding, request: natTransport({ publicTo: null, handed }), timeoutMs: 3000 });
+    assert.equal(internal.requests.length, 0, 'the loopback server receives no request');
+    assert.equal(internal.connections, 0, 'nor any connection');
+    assert.deepEqual(handed, [PUBLIC_IP], 'the socket only ever gets the address that was checked');
+    assert.equal(answers, 1, 'one resolution per connection: no separate check that a second answer could contradict');
+    assert.equal(result.status, 'unreachable');
+
+    const [blocked] = await verifyClaims([claim('d', url, 'Internal admin page with the secret words')], { lookup: async () => [{ address: '127.0.0.1', family: 4 }], request: natTransport({ publicTo: null }) });
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.detail, 'rebind.example.com resolves to a private or local network address, so it was not fetched.');
+    assert.equal(internal.connections, 0);
+  } finally {
+    await internal.close();
+  }
+});
+
+test('DNS rebinding across a redirect: the second hop resolves again, is checked again and is blocked', async () => {
+  const server = await loopbackServer((req, res) => {
+    if (req.url === '/start') { res.writeHead(302, { location: '/admin' }); res.end(); } else res.end('<p>Internal admin page with the secret words.</p>');
+  });
+  try {
+    let answers = 0;
+    const rebinding = async () => (answers++ === 0 ? PUBLIC : [{ address: '127.0.0.1', family: 4 }]);
+    const [result] = await verifyClaims([claim('c', `http://rebind.example.com:${server.port}/start`, 'Internal admin page with the secret words')], { lookup: rebinding, request: natTransport() });
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.detail, 'rebind.example.com resolves to a private or local network address (after a redirect), so it was not fetched.');
+    assert.deepEqual(server.requests.map(request => request.url), ['/start'], '/admin is never requested');
+  } finally {
+    await server.close();
+  }
+});
+
+test('production default: the built-in fetch is ignored in favour of a pinned node:http connection', async () => {
+  const realFetch = globalThis.fetch; const realRequest = http.request;
+  let fetched = 0; const seen = [];
+  globalThis.fetch = async () => { fetched++; throw new Error('fetch must not be used'); };
+  http.request = (url, options) => {
+    seen.push(options);
+    const req = new EventEmitter();
+    req.end = () => process.nextTick(() => req.emit('error', Object.assign(new Error('stubbed'), { code: 'ESTUB' })));
+    return req;
+  };
+  try {
+    // tools.mjs passes the built-in fetch as fetchImpl in production: it must not be used.
+    const [result] = await verifyClaims([claim('c', 'http://www.example.com/', 'Some excerpt text here')], { fetchImpl: globalThis.fetch, lookup: async () => PUBLIC });
+    assert.equal(fetched, 0);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].agent, false, 'no pooled connections');
+    assert.equal(typeof seen[0].lookup, 'function', 'the connection resolves only through the guarded lookup');
+    assert.equal(seen[0].headers['User-Agent'], USER_AGENT);
+    assert.equal(result.detail, 'Could not fetch the page (ESTUB).');
+  } finally {
+    globalThis.fetch = realFetch; http.request = realRequest;
+  }
+});
+
+test('real sockets: gzip, deflate and br are decoded; safe headers; one fresh connection per request', async () => {
+  const page = Buffer.from('<!doctype html><p>Graduates join one of four engineering teams in Leeds.</p>');
+  const server = await loopbackServer((req, res) => {
+    const encode = { '/gzip': ['gzip', zlib.gzipSync], '/deflate': ['deflate', zlib.deflateSync], '/br': ['br', zlib.brotliCompressSync] }[req.url];
+    if (req.url === '/corrupt') { res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }); res.end('definitely not gzip'); return; }
+    if (req.url === '/compress') { res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'compress' }); res.end('x'); return; }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...(encode ? { 'content-encoding': encode[0] } : {}) });
+    res.end(encode ? encode[1](page) : page);
+  });
+  try {
+    const base = `http://site.example.com:${server.port}`;
+    const paths = ['/plain', '/gzip', '/deflate', '/br', '/corrupt', '/compress'];
+    const results = await verifyClaims(paths.map(path => claim(path, `${base}${path}`, 'Graduates join one of four engineering teams')), { lookup: async () => PUBLIC, request: natTransport(), concurrency: 2 });
+    assert.deepEqual(statuses(results), ['verified', 'verified', 'verified', 'verified', 'unreachable', 'skipped']);
+    assert.match(results[4].detail, /^Could not fetch the page \(Z_DATA_ERROR\)\.$/u);
+    assert.equal(results[5].detail, 'The page uses an unsupported content encoding (compress), so the excerpt was not checked.');
+    assert.equal(server.requests.length, paths.length);
+    assert.equal(server.connections, paths.length, 'agent: false, so no connection is reused');
+    for (const { headers } of server.requests) {
+      assert.equal(headers['user-agent'], USER_AGENT);
+      assert.equal(headers['accept-encoding'], 'gzip, deflate, br');
+      assert.equal(headers.host, `site.example.com:${server.port}`);
+      assert.equal(headers.cookie, undefined);
+      assert.equal(headers.authorization, undefined);
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('real sockets: the byte cap stops the download and the timeout drops a silent server', async () => {
+  let bigClosed; const bigDone = new Promise(resolve => { bigClosed = resolve; });
+  let hangClosed; const hangDone = new Promise(resolve => { hangClosed = resolve; });
+  const server = await loopbackServer((req, res) => {
+    if (req.url === '/big') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.write('<p>The excerpt is right at the start of this endless page.</p>');
+      const timer = setInterval(() => res.write(`<p>${'filler '.repeat(200)}</p>`), 5);
+      res.on('close', () => { clearInterval(timer); bigClosed(); });
+    } else req.on('close', hangClosed); // /hang: never answers
+  });
+  try {
+    const base = `http://site.example.com:${server.port}`;
+    const started = Date.now();
+    const results = await verifyClaims([
+      claim('big', `${base}/big`, 'The excerpt is right at the start of this endless page'),
+      claim('hang', `${base}/hang`, 'Some excerpt text here'),
+    ], { lookup: async () => PUBLIC, request: natTransport(), maxBytes: 4096, timeoutMs: 300 });
+    assert.deepEqual(statuses(results), ['verified', 'unreachable']);
+    assert.equal(results[1].detail, 'Timed out after 300 ms.');
+    assert.ok(Date.now() - started < 3000);
+    await bigDone; // the server saw the client hang up after maxBytes
+    await hangDone; // and the timed-out request was torn down
+  } finally {
+    await server.close();
+  }
+});
+
+test('the whole call has a time budget; URLs not checked by then are skipped (review L10)', async () => {
+  const hang = () => new Promise(() => {});
+  const net = fakeNet({
+    'https://a.example.com/': html('<p>Shared words on every page.</p>'), 'https://b.example.com/': html('<p>Shared words on every page.</p>'),
+    'https://c.example.com/': hang, 'https://d.example.com/': hang, 'https://e.example.com/': hang, 'https://f.example.com/': hang,
+  });
+  const started = Date.now();
+  const results = await verifyClaims(['a', 'b', 'c', 'd', 'e', 'f'].map(host => claim(host, `https://${host}.example.com/`, 'Shared words on every page')), { ...net, concurrency: 2, totalTimeoutMs: 150 });
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1500, `returned after ${elapsed} ms`);
+  assert.deepEqual(statuses(results), ['verified', 'verified', 'skipped', 'skipped', 'skipped', 'skipped']);
+  for (const result of results.slice(2)) assert.equal(result.detail, 'Not checked: the verification time limit was reached.');
+  assert.deepEqual(net.calls.map(call => call.url), ['https://a.example.com/', 'https://b.example.com/', 'https://c.example.com/', 'https://d.example.com/'], 'e and f are never requested');
+  // The per-URL timeout still applies inside the budget.
+  const [slow] = await verifyClaims([claim('c', 'https://c.example.com/', 'Shared words on every page')], { ...net, timeoutMs: 50, totalTimeoutMs: 5000 });
+  assert.equal(slow.detail, 'Timed out after 50 ms.');
 });

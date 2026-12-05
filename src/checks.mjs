@@ -16,6 +16,13 @@ const SEVERITY = Object.freeze({
   generic_opening: 'improve', carried_over: 'improve',
 });
 
+/**
+ * The codes `checkDraft` itself produces. Any other code on a saved draft was added by the
+ * store (`carried_over`, `ai_policy_banned`, `evidence_withdrawn`, `role_changed`, …) and
+ * cannot be recomputed from the draft text.
+ */
+export const DRAFT_CHECK_CODES = Object.freeze(Object.keys(SEVERITY).filter(code => code !== 'carried_over'));
+
 /** Number of whitespace-separated words, exactly as the contract defines it. */
 export function countWords(text) {
   if (typeof text !== 'string') return 0;
@@ -25,8 +32,15 @@ export function countWords(text) {
 /** Number of Unicode code points (an emoji or accented letter counts once, as forms usually count it). */
 export function countChars(text) {
   if (typeof text !== 'string') return 0;
-  let count = 0;
-  for (const _ of text) count++;
+  // UTF-16 length minus one per surrogate pair: same as counting code points, without an iterator.
+  let count = text.length;
+  for (let i = 0; i < text.length - 1; i++) {
+    const high = text.charCodeAt(i);
+    if (high >= 0xD800 && high <= 0xDBFF) {
+      const low = text.charCodeAt(i + 1);
+      if (low >= 0xDC00 && low <= 0xDFFF) { count--; i++; }
+    }
+  }
   return count;
 }
 
@@ -428,7 +442,9 @@ const quote = text => `"${String(text).replace(/\s+/gu, ' ').trim()}"`;
 /** Blanks out URLs, email addresses and `code spans` (same length) so word checks ignore them. */
 function maskNonProse(text) {
   const blank = match => ' '.repeat(match.length);
-  return text.replace(/`[^`\n]*`/gu, blank).replace(/\b(?:https?:\/\/|www\.)\S+/giu, blank).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu, blank);
+  // The email pattern starts only at the beginning of a token: without the lookbehind it
+  // retries from every character of a long word and goes quadratic.
+  return text.replace(/`[^`\n]*`/gu, blank).replace(/\b(?:https?:\/\/|www\.)\S+/giu, blank).replace(/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu, blank);
 }
 
 const PLACEHOLDERS = [
@@ -545,10 +561,14 @@ const FIRST_PERSON = /(?<![\p{L}\p{N}_])(?:i|me|my|mine|myself|i['’](?:m|ve|d|
 const LEGAL_SUFFIX = /\s*(?:,\s*)?\b(?:ltd|limited|plc|llp|llc|inc|incorporated|corp|corporation|co|company|group|holdings|international|uk|gmbh|s\.?a|ag|n\.?v|lp)\.?$/iu;
 const GENERIC_FIRST_WORDS = new Set(['bank', 'banks', 'group', 'capital', 'global', 'international', 'the', 'british', 'national', 'first', 'royal', 'united', 'general', 'american', 'european', 'london', 'new', 'standard', 'central', 'state', 'city', 'great', 'north', 'south', 'east', 'west', 'university', 'department', 'ministry', 'office', 'health', 'digital', 'data', 'tech', 'technology', 'software', 'systems', 'partners', 'associates', 'consulting', 'advisory', 'law', 'legal', 'energy', 'financial', 'investment', 'investments', 'asset', 'management', 'insurance', 'securities', 'media', 'home', 'world', 'open', 'smart', 'blue', 'green', 'red', 'black', 'white', 'one', 'all']);
 
+const MAX_COMPANY_CHARS = 100;
+
 /** Name forms that count as "naming the company": full name, without legal suffix, initials, distinctive first word. */
 function companyNameForms(company) {
   const forms = new Set();
   let name = company.replace(/\s+/gu, ' ').trim();
+  // Real names are short; a pathological one is cut at a word boundary to bound the work.
+  if (name.length > MAX_COMPANY_CHARS) name = name.slice(0, MAX_COMPANY_CHARS).replace(/\s+\S*$/u, '') || name.slice(0, MAX_COMPANY_CHARS);
   if (!name) return [];
   forms.add(name);
   for (let i = 0; i < 3; i++) { const stripped = name.replace(LEGAL_SUFFIX, '').trim(); if (!stripped || stripped === name) break; name = stripped; forms.add(name); }
@@ -562,16 +582,41 @@ function companyNameForms(company) {
   }
   return [...forms];
 }
+// Word characters | combining marks (ignored, e.g. the dot "İ" keeps when lower-cased) |
+// joiners (spaces, dots, hyphens, ampersands, apostrophes) | anything else, which ends a run.
+const NAME_TOKEN = /([\p{L}\p{N}_]+)|(\p{M}+)|([\s.&'’-]+)|[^\p{L}\p{N}_\p{M}\s.&'’-]+/gu;
+/**
+ * Splits text into runs of word characters joined only by spaces, dots, hyphens, ampersands
+ * or apostrophes. Each run keeps its lower-case letters and digits with the joiners removed
+ * (`text`), plus the offsets where its words start and end. One linear pass.
+ */
+function compactRuns(text) {
+  const runs = [];
+  let run = null; let gap = true;
+  const close = () => { if (run) { run.ends.add(run.length); run.text = run.parts.join(''); run = null; } gap = true; };
+  for (const [, word, mark, joiner] of text.normalize('NFKC').toLowerCase().matchAll(NAME_TOKEN)) {
+    if (word) {
+      if (!run) { run = { parts: [], length: 0, starts: [], ends: new Set() }; runs.push(run); }
+      if (gap) { if (run.length) run.ends.add(run.length); run.starts.push(run.length); }
+      run.parts.push(word); run.length += word.length; gap = false;
+    } else if (mark) continue;
+    else if (joiner) gap = true;
+    else close();
+  }
+  close();
+  return runs;
+}
+/**
+ * Whether the text names the company in any of its forms. Letters must appear in order;
+ * spaces, dots, hyphens, ampersands and apostrophes between them are optional, so
+ * "J.P. Morgan", "JP Morgan" and "JPMorgan" all match; a match must start and end on word
+ * boundaries. Linear in the text: each form is compared only at word starts.
+ */
 function namesCompany(text, company) {
-  const compactText = text.normalize('NFKC');
-  return companyNameForms(company.normalize('NFKC')).some(form => {
-    // Letters must appear in order; spaces, dots, hyphens, ampersands and apostrophes
-    // between them are optional, so "J.P. Morgan", "JP Morgan" and "JPMorgan" all match.
-    const letters = [...form.replace(/[^\p{L}\p{N}]/gu, '')];
-    if (!letters.length) return false;
-    const source = letters.map(char => char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("[\\s.&'’-]*");
-    return new RegExp(`${BOUND_START}${source}${BOUND_END}`, 'iu').test(compactText);
-  });
+  const forms = [...new Set(companyNameForms(company.normalize('NFKC')).map(form => form.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean))];
+  if (!forms.length) return false;
+  const runs = compactRuns(text);
+  return forms.some(form => runs.some(run => run.starts.some(start => run.ends.has(start + form.length) && run.text.startsWith(form, start))));
 }
 
 function wordLabel(n, unit) { return `${n} ${unit}${n === 1 ? '' : 's'}`; }

@@ -158,3 +158,41 @@ test('exportFileName builds a safe, dated slug', () => {
   assert.match(long, /^[a-z0-9-]+\.md$/u);
   assert.match(exportFileName({ company: 'Acme', role: 'Intern' }), /^acme-intern-\d{4}-\d{2}-\d{2}\.md$/u, 'defaults to markdown and today');
 });
+
+test('open items keep the store-added checks and always show an AI-policy ban (review L2)', () => {
+  const openItems = output => (output.split('## Open items\n\n')[1] ?? '').split('\n\n## ')[0].trim().split('\n').filter(Boolean);
+  const BAN = 'AI policy: This employer says applications must not be written with AI. Use your own words; the assistant can only give feedback.';
+
+  // The reviewer's repro: banned policy, plain-text export.
+  const banned = fullApplication();
+  banned.aiPolicy = { status: 'banned' };
+  banned.draft.missingFacts = [];
+  banned.draft.checks = [{ target: 'draft', code: 'ai_policy_banned', severity: 'must_fix', detail: 'This employer says applications must not be written with AI. Use your own words; the assistant can only give feedback.' }];
+  assert.ok(exportApplication({ application: banned, format: 'text' }).includes(`\nOPEN ITEMS\n==========\n\n- ${BAN}\n`));
+  banned.draft.checks = [];
+  assert.deepEqual(openItems(exportApplication({ application: banned })), [`- ${BAN}`], 'the ban shows even when the stored checks lack it');
+  assert.deepEqual(openItems(exportApplication({ application: { ...banned, draft: null } })), [`- ${BAN}`, '- No draft yet.']);
+
+  // Store-only checks are kept (any severity, de-duplicated); codes checkDraft produces are recomputed instead.
+  const app = fullApplication();
+  app.draft.missingFacts = [];
+  const carried = { target: 'team', code: 'carried_over', severity: 'improve', detail: 'Carried over unchanged from a draft that was out of date. Check it against the current facts, role and research.' };
+  app.draft.checks = [
+    carried, { ...carried },
+    { target: 'why', code: 'evidence_withdrawn', severity: 'must_fix', detail: 'Cites F3, which you have since withdrawn.' },
+    { target: 'draft', code: 'role_changed', severity: 'must_fix', detail: 'The role changed after this draft was written.' },
+    { target: 'why', code: 'over_word_limit', severity: 'must_fix', detail: 'Stale: 500 words; the limit is 100.' },
+    { target: 'why', code: 'ai_phrase', severity: 'improve', detail: 'Stale improvement.' },
+    null, 'junk', { code: 42 },
+  ];
+  assert.deepEqual(openItems(exportApplication({ application: app })), [
+    `- Question 2: ${carried.detail}`,
+    '- Question 1: Cites F3, which you have since withdrawn.',
+    '- Draft: The role changed after this draft was written.',
+  ]);
+
+  // A stored ban is dropped once the application's policy is no longer "banned"; with no policy recorded it is kept.
+  app.draft.checks = [{ target: 'draft', code: 'ai_policy_banned', severity: 'must_fix', detail: 'Old ban.' }];
+  assert.deepEqual(openItems(exportApplication({ application: { ...app, aiPolicy: { status: 'allowed' } } })), []);
+  assert.deepEqual(openItems(exportApplication({ application: app })), ['- AI policy: Old ban.']);
+});
