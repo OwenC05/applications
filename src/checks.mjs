@@ -501,8 +501,7 @@ const AI_PHRASE_GLOBAL = AI_PHRASES.map(entry => new RegExp(entry.pattern.source
  * Matches inside an already-flagged generic opening are skipped, and so are entries the
  * student uses in their own writing samples (`voice.phrases`).
  */
-function phraseHits(text, opening, voice) {
-  const masked = maskNonProse(text);
+function phraseHits(text, opening, voice, masked = maskNonProse(text)) {
   const spans = [];
   const counted = [];
   AI_PHRASES.forEach((entry, index) => {
@@ -537,10 +536,9 @@ function matchCase(model, word) {
   if (model[0] === model[0].toUpperCase()) return word[0].toUpperCase() + word.slice(1);
   return word;
 }
-function spellingHits(text, spelling, voice) {
+function spellingHits(text, spelling, voice, masked = maskNonProse(text)) {
   const index = SPELLING_INDEX[spelling];
   if (!index) return [];
-  const masked = maskNonProse(text);
   const seen = new Map();
   for (const match of masked.matchAll(index.regex)) {
     const found = text.slice(match.index, match.index + match[0].length);
@@ -582,29 +580,56 @@ function companyNameForms(company) {
   }
   return [...forms];
 }
-// Word characters | combining marks (ignored, e.g. the dot "İ" keeps when lower-cased) |
-// joiners (spaces, dots, hyphens, ampersands, apostrophes) | anything else, which ends a run.
-const NAME_TOKEN = /([\p{L}\p{N}_]+)|(\p{M}+)|([\s.&'’-]+)|[^\p{L}\p{N}_\p{M}\s.&'’-]+/gu;
-/**
- * Splits text into runs of word characters joined only by spaces, dots, hyphens, ampersands
- * or apostrophes. Each run keeps its lower-case letters and digits with the joiners removed
- * (`text`), plus the offsets where its words start and end. One linear pass.
- */
-function compactRuns(text) {
-  const runs = [];
-  let run = null; let gap = true;
-  const close = () => { if (run) { run.ends.add(run.length); run.text = run.parts.join(''); run = null; } gap = true; };
-  for (const [, word, mark, joiner] of text.normalize('NFKC').toLowerCase().matchAll(NAME_TOKEN)) {
-    if (word) {
-      if (!run) { run = { parts: [], length: 0, starts: [], ends: new Set() }; runs.push(run); }
-      if (gap) { if (run.length) run.ends.add(run.length); run.starts.push(run.length); }
-      run.parts.push(word); run.length += word.length; gap = false;
-    } else if (mark) continue;
-    else if (joiner) gap = true;
-    else close();
+// Character kinds for name matching: word characters; combining marks (ignored, e.g. the dot
+// "İ" keeps when lower-cased); joiners (spaces, dots, hyphens, ampersands, apostrophes); and
+// anything else, which ends a run. ASCII is classified by code; other characters by property.
+const WORD = 1; const MARK = 2; const JOINER = 3; const OTHER = 0;
+const WORD_CHAR = /^[\p{L}\p{N}_]$/u; const MARK_CHAR = /^\p{M}$/u; const JOINER_CHAR = /^[\s.&'’-]$/u;
+function charKind(source, index, code, width) {
+  if (code < 128) {
+    if ((code >= 97 && code <= 122) || (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || code === 95) return WORD;
+    return code === 32 || (code >= 9 && code <= 13) || code === 46 || code === 38 || code === 39 || code === 45 ? JOINER : OTHER;
   }
-  close();
-  return runs;
+  const char = source.slice(index, index + width);
+  return WORD_CHAR.test(char) ? WORD : MARK_CHAR.test(char) ? MARK : JOINER_CHAR.test(char) ? JOINER : OTHER;
+}
+/**
+ * The text lower-cased and compacted in one linear pass: runs of word characters joined only
+ * by spaces, dots, hyphens, ampersands or apostrophes lose their joiners ("J.P. Morgan" →
+ * "jpmorgan"), and any other character ends a run, which shows as "|" so nothing can match
+ * across it. `starts` lists the offsets where words start; `isEnd` flags where they end.
+ * A plain character loop with flat arrays, so text that is mostly punctuation, with tens of
+ * thousands of tiny runs, stays cheap.
+ */
+function compactText(text) {
+  const source = text.normalize('NFKC').toLowerCase();
+  const parts = []; const starts = []; const ends = [];
+  let length = 0; let inRun = false; let gap = true; let segment = -1;
+  const flush = at => { if (segment !== -1) { parts.push(source.slice(segment, at)); length += at - segment; segment = -1; } };
+  for (let i = 0; i < source.length;) {
+    const code = source.codePointAt(i); const width = code > 0xFFFF ? 2 : 1;
+    const kind = charKind(source, i, code, width);
+    if (kind === WORD) {
+      if (segment === -1) {
+        if (gap) { if (inRun) ends.push(length); starts.push(length); }
+        segment = i;
+      }
+      gap = false; inRun = true;
+    } else {
+      flush(i);
+      if (kind === JOINER) gap = true;
+      else if (kind === OTHER) {
+        if (inRun) { ends.push(length); parts.push('|'); length += 1; inRun = false; }
+        gap = true;
+      }
+    }
+    i += width;
+  }
+  flush(source.length);
+  if (inRun) ends.push(length);
+  const isEnd = new Uint8Array(length + 1);
+  for (const end of ends) isEnd[end] = 1;
+  return { text: parts.join(''), starts, isEnd };
 }
 /**
  * Whether the text names the company in any of its forms. Letters must appear in order;
@@ -615,15 +640,33 @@ function compactRuns(text) {
 function namesCompany(text, company) {
   const forms = [...new Set(companyNameForms(company.normalize('NFKC')).map(form => form.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean))];
   if (!forms.length) return false;
-  const runs = compactRuns(text);
-  return forms.some(form => runs.some(run => run.starts.some(start => run.ends.has(start + form.length) && run.text.startsWith(form, start))));
+  const compact = compactText(text);
+  return forms.some(form => compact.starts.some(start => compact.isEnd[start + form.length] === 1 && compact.text.startsWith(form, start)));
 }
 
 // Fact categories that hold the student's own reasons: "motivation" and "interest" (the
 // profile skill's categories, singular or plural) and "Career direction", the interview
 // section whose motivation, direction and values answers are saved under that name.
 const MOTIVATION_CATEGORIES = new Set(['motivation', 'motivations', 'interest', 'interests', 'career direction']);
-const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim());
+// Students often file their key reason under another category ("A session at an insight day
+// made me realise I'm more interested in advising companies than in trading" is an
+// experience). These first-person cues mark a fact's content as a reason of their own. Each
+// needs "I", "me" or "my" next to the verb, so third-person or negated wording ("I'm not
+// interested in") does not count. Fixed words and single optional adverbs: linear in the text.
+const APOS = "['’]";
+const MOTIVATION_CUE = new RegExp(`${BOUND_START}(?:${[
+  'made\\s+me\\s+(?:more\\s+)?(?:realise|realize|want|decide|choose|keen|interested)',
+  `I(?:${APOS}m|\\s+am|(?:${APOS}ve|\\s+have)(?:\\s+always)?\\s+been|\\s+(?:became|got|grew|was|feel|felt))?(?:\\s+(?:really|more|most|particularly|especially|genuinely|very|increasingly|now|also|always))?\\s+(?:interested|drawn|keen|passionate|fascinated)\\s+(?:in|to|on|about|by)`,
+  'I(?:\\s+(?:really|also|still|now|eventually|ultimately))?\\s+(?:want|hope|aim|plan|intend)\\s+to',
+  `I(?:${APOS}ve|\\s+have)?\\s+always\\s+wanted\\s+to`, // plain "I wanted to" is usually a story ("I wanted to cut the bug count, so...")
+  `I(?:${APOS}d|\\s+would)\\s+(?:really\\s+)?(?:like|love)\\s+to`,
+  'I(?:\\s+(?:really|also|particularly|especially|genuinely))?\\s+(?:enjoy|enjoyed|love|loved)',
+  'my\\s+(?:(?:long[\\s-]term|main|ultimate|career)\\s+)?(?:goal|aim|ambition)\\s+is',
+  'what\\s+(?:excites|excited|interests|interested|motivates|motivated|drives|drew|draws|attracts|attracted)\\s+me',
+].join('|')})${BOUND_END}`, 'iu');
+/** A cited fact counts as the student's reason when its category says so or its content holds a first-person motivation cue. */
+const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim())
+  || (typeof memory?.content === 'string' && MOTIVATION_CUE.test(memory.content));
 const MOTIVATION_WITHOUT_FACT = 'Nothing cited says why the student wants this. Ask them for their reasons (a sentence in their own words is enough), or cite a motivation or interest fact. Never write reasons for them.';
 
 // Relative time words go stale: "last summer" is wrong a year later, and a recruiter can't place it.
@@ -641,8 +684,7 @@ function notAPointInTime(masked, start, phrase) {
   return false;
 }
 /** The distinct relative time phrases in a text, as written, in order of first use. */
-function relativeDates(text) {
-  const masked = maskNonProse(text);
+function relativeDates(text, masked = maskNonProse(text)) {
   const seen = new Map();
   for (const match of masked.matchAll(RELATIVE_DATE)) {
     if (notAPointInTime(masked, match.index, match[0])) continue;
@@ -682,13 +724,14 @@ export function checkDraft({ application, draft, profile } = {}) {
   const proseChecks = (target, text, { kind = 'other', isCoverLetter = false } = {}) => {
     const opening = genericOpening(text);
     if (opening) add(target, 'generic_opening', `Opens with a stock phrase (${quote(opening.text)}). Start with something specific about you or ${company || 'the employer'} instead.`);
-    for (const hit of phraseHits(text, opening, voice)) {
+    const masked = maskNonProse(text); // once per text, shared by the phrase, spelling and date checks
+    for (const hit of phraseHits(text, opening, voice, masked)) {
       if (hit.entry.minCount) add(target, 'ai_phrase', `Uses ${hit.count} em dashes (—). Three or more in one ${isCoverLetter ? 'letter' : 'answer'} reads as machine-written; use commas, full stops or brackets for some of them.`);
       else add(target, 'ai_phrase', `Generic or AI-sounding phrase ${quote(hit.text)}${hit.count > 1 ? ` (used ${hit.count} times)` : ''}. Replace it with something specific and plain.`);
     }
-    for (const hit of spellingHits(text, spelling, voice)) add(target, 'spelling_variant', `${hit.wrongName} spelling ${quote(hit.found)}; your profile is set to ${hit.rightName}, which uses ${quote(hit.suggestion)}.`);
+    for (const hit of spellingHits(text, spelling, voice, masked)) add(target, 'spelling_variant', `${hit.wrongName} spelling ${quote(hit.found)}; your profile is set to ${hit.rightName}, which uses ${quote(hit.suggestion)}.`);
     if ((kind === 'motivation' || isCoverLetter) && company && !namesCompany(text, company)) add(target, 'company_not_named', `Never names ${company}. Say why this employer specifically.`);
-    const relative = relativeDates(text);
+    const relative = relativeDates(text, masked);
     if (relative.length) add(target, 'relative_date', relativeDateDetail(relative));
   };
   // A motivation answer or cover letter must rest on the student's own reasons. Cited ids
