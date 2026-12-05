@@ -161,9 +161,12 @@ function findApplication(profile, id) {
 // copying legacy .data/ once); an explicit `directory` wins.
 // With idleExitMs, onIdle runs once no request has arrived (and none is running) for
 // that long. An open workspace page polls every few seconds, which keeps the app up.
-// `idleTimers` ({ setTimeout, clearTimeout }) exists so tests can fire the timer themselves.
-export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle, idleTimers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout } } = {}) {
-  const { store, dataDir, migrated } = openStore({ directory, checkDraft });
+// `idleTimers` ({ setTimeout, clearTimeout }) exists so tests can fire the timer themselves,
+// and `openStore` so they can stub what the store reports (such as legacySkipped).
+export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle, idleTimers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }, openStore: open = openStore } = {}) {
+  const opened = open({ directory, checkDraft });
+  const { store, dataDir, migrated } = opened;
+  const legacySkipped = legacySkippedNotice(opened.legacySkipped);
   const provider = ai || createAI({ apiKey, model });
   const token = randomBytes(32).toString('hex');
   const busy = new Set();
@@ -450,7 +453,7 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
     });
     return store.getProfile(id);
   }
-  return { server, store, provider, dataDir, migrated, close: () => new Promise((ok, reject) => { if (!server.listening) { if (!closed) store.close(); closed = true; ok(); } else server.close(error => error ? reject(error) : ok()); }) };
+  return { server, store, provider, dataDir, migrated, legacySkipped, close: () => new Promise((ok, reject) => { if (!server.listening) { if (!closed) store.close(); closed = true; ok(); } else server.close(error => error ? reject(error) : ok()); }) };
 }
 
 export async function startServer(options = {}) {
@@ -471,13 +474,20 @@ export function idleExitMinutes(env = process.env) {
   if (!Number.isFinite(minutes) || minutes <= 0) return { minutes: 0, warning: 'COPILOT_IDLE_EXIT_MINUTES is not a positive number of minutes, so the app keeps running until you stop it.' };
   return { minutes };
 }
-export function startupLines({ port, dataDir, migrated = false, env = process.env }) {
+// openStore's legacySkipped: null, or { from } when an older data folder holds profiles but
+// was not copied because the data folder already had data. Anything else counts as null.
+export function legacySkippedNotice(value) {
+  return value && typeof value === 'object' && typeof value.from === 'string' && value.from.trim() !== '' ? { from: value.from } : null;
+}
+export function startupLines({ port, dataDir, migrated = false, legacySkipped = null, env = process.env }) {
   const lines = ['Application Copilot is running at http://localhost:' + port, 'Data folder: ' + dataDir, 'Port: ' + port];
   const idle = idleExitMinutes(env);
   if (idle.minutes) lines.push('It stops after ' + idle.minutes + ' minute' + (idle.minutes === 1 ? '' : 's') + ' without requests; an open workspace page keeps it running.');
   if (idle.warning) lines.push(idle.warning);
   if (['COPILOT_DATA_DIR', 'COPILOT_PORT', 'PORT'].some(name => typeof env[name] === 'string' && env[name].trim() !== '')) lines.push('Claude/ChatGPT use the default folder and port unless the same variables are set where they run.');
   if (migrated) lines.push('Copied your existing data from ' + LEGACY_DATA_DIR + ' into the data folder. The original was left in place.');
+  const skipped = legacySkippedNotice(legacySkipped);
+  if (skipped) lines.push('Found older data in ' + skipped.from + '. It was not copied because this data folder already has data. Both were left as they are.');
   lines.push('Local data only by default. Cloud AI requires a server-side key and per-profile opt-in.');
   return lines;
 }
@@ -491,7 +501,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   };
   startServer({ idleExitMs: idle.minutes * 60000, onIdle }).then(app => {
     running = app;
-    for (const line of startupLines({ port: app.server.address().port, dataDir: app.dataDir, migrated: app.migrated })) console.log(line);
+    for (const line of startupLines({ port: app.server.address().port, dataDir: app.dataDir, migrated: app.migrated, legacySkipped: app.legacySkipped })) console.log(line);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => { await app.close(); process.exit(0); });
   }).catch(error => { console.error('Startup failed: ' + safeError(error, process.env.OPENAI_API_KEY)); process.exitCode = 1; });
 }

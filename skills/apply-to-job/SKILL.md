@@ -82,9 +82,10 @@ If facts are missing, draft now with placeholders and ask the batched questions 
 1. `get_voice`. Build a voice profile from the samples (see `references/voice-and-style.md`).
 2. Draft each answer with the playbook for its type in `references/question-playbooks.md`. Worked examples: `references/examples.md`.
 3. Self-critique every answer against the checklist (section 4). Rewrite once.
-4. `check_draft` with `applicationId` and `answers: [{questionId, text, evidenceIds, researchIds}]` (plus `coverLetter` with its `coverLetterEvidenceIds` and `coverLetterResearchIds`, if there is one), always before `save_draft`. Fix every `must_fix`. Fix `improve` items unless the fix would be untrue or clumsy; say which you left and why. Two need care:
+4. `check_draft` with `applicationId` and `answers: [{questionId, text, evidenceIds, researchIds}]` (plus `coverLetter` with its `coverLetterEvidenceIds` and `coverLetterResearchIds`, if there is one), always before `save_draft`. Fix every `must_fix`. Fix `improve` items unless the fix would be untrue or clumsy; say which you left and why. These need care:
    - `relative_date` ("last summer", "this year"…): replace the phrase with the date, or a phrase true today, worked out from the cited fact's dates (Truth 2). Never just delete the time if the answer needs it.
    - `motivation_without_fact` (a motivation answer citing no motivation or interest fact): cite the fact that holds the reason, or use the reason placeholder and question from Step 4 (Motivation). Never fix it by adding a reason the student didn't give. If the reason comes from what they said in this chat, leave the check, say why, and offer to save their words as a fact.
+   - `research_not_found` (must-fix, blocks `reviewed`; it can also appear on a saved draft after `verify_research`): the text cites a claim whose excerpt wasn't found on its page. Rewrite that part without the claim, or cite a verified claim, then check and save again. Fix `research_withdrawn` (cited research no longer in the application) the same way, against the current research. `research_unverified` (improve): name those claims under Unchecked research (Step 7).
 5. Only after step 4 has run on the exact text you are saving: `save_draft` with `baseDraftId` = the current draft id from `get_application` (`null` if none), the answers you wrote (and a cover letter with `coverLetterEvidenceIds` and `coverLetterResearchIds`, if you wrote one; show those on the line under the letter, as for answers), `missingFacts` (your open questions), `critique` (`{summary, issues:[{target, category, severity, detail}]}`, category one of truthfulness, specificity, role_fit, question_coverage, clarity, format, voice) and `host` (e.g. `claude`, `chatgpt`, `codex`).
    - Saves may be partial: send only the answers you changed; the rest carry over.
    - `evidenceIds` must name confirmed facts (codes like `F12` are fine) and `researchIds` claims in the current research. A 422 lists the bad references: fix the citation, or remove the claim it was meant to support. Never keep a claim with nothing behind it.
@@ -104,7 +105,7 @@ Fact codes and research ids go on the line under the answer, never inside the te
 Then:
 - **To make this stronger** (at most 5 bullets): targeted questions or gaps, e.g. "How many tickets a week did you handle? A number would sharpen q3."
 - **AI policy:** what you found and where, one line.
-- **Unchecked research:** if any employer claim you cited is still `unchecked` or couldn't be verified (including `skipped` PDFs), name it so the student can check it.
+- **Unchecked research:** name every employer claim you cited that isn't verified (`unchecked`, `unreachable`, `blocked` or `skipped`, e.g. a PDF; the `research_unverified` check lists them), so the student can check it.
 - **Saved:** draft id, must-fix count, workspace link (`workspaceUrl` from `get_workspace`, or `open_workspace` with `open: false` if that is empty). Without tools: "Nothing is saved here."
 - Remind them: read every line aloud, change anything that doesn't sound like them, and only submit what they can talk about at interview.
 

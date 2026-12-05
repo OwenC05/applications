@@ -28,12 +28,11 @@ PLUGIN_WIN="$(cygpath -w "$PLUGIN")"
 APPDATA_TMP="$(cygpath -w "$APPDATA_TMP_U")"
 CACHE_DIR="$HOME/.codex/plugins/cache/application-copilot"
 
-# Baseline of what §3's install touches, so cleanup removes only what this run created.
-BEFORE_CONFIG_HITS="$(grep -c application-copilot "$HOME/.codex/config.toml" || true)"
-BEFORE_DATA_EXISTS=0; [ -d "$HOME/.codex/plugins/data" ] && BEFORE_DATA_EXISTS=1
-BEFORE_AGENT_PLUGINS="$(ls "$HOME/.codex/plugins/data/agent-plugins" 2>/dev/null | sort | tr '\n' ' ')"
-echo "before: config hits=$BEFORE_CONFIG_HITS plugins/data exists=$BEFORE_DATA_EXISTS"
-if [ "$BEFORE_CONFIG_HITS" != "0" ]; then echo "config.toml already mentions application-copilot; refusing to run"; exit 1; fi
+# What §3's install touches, so cleanup removes only what this run created (review L17).
+. "$HERE/lib/codex-cleanup.sh"
+codex_config_guard || exit 1
+agent_plugins_snapshot
+echo "before: plugins/data exists=$BEFORE_DATA_EXISTS, agent-plugins:$BEFORE_AGENT_PLUGINS"
 
 node "$HERE/codex-helper.mjs" prepare "$CASE" "$PLUGIN" "$DATA" "$OUT" "$T/prompt.txt" "$LABEL" "$RUN" || exit 1
 
@@ -42,13 +41,8 @@ uninstall() {
   clean codex plugin remove application-copilot@application-copilot --json
   clean codex plugin marketplace remove application-copilot --json
   echo "config.toml mentions after uninstall: $(grep -c application-copilot "$HOME/.codex/config.toml" || true) (expect 0)"
-  # The empty cache folder, and the agent-plugins/<sha256> folder this run created (or plugins/data if it did not exist).
-  if [ -d "$CACHE_DIR" ] && [ -z "$(find "$CACHE_DIR" -type f | head -1)" ]; then rm -rf "$CACHE_DIR" && echo "removed empty $CACHE_DIR"; elif [ -d "$CACHE_DIR" ]; then echo "KEPT $CACHE_DIR (has files)"; fi
-  if [ "$BEFORE_DATA_EXISTS" = "0" ] && [ -d "$HOME/.codex/plugins/data" ]; then rm -rf "$HOME/.codex/plugins/data" && echo "removed ~/.codex/plugins/data (created by this run)"; else
-    for d in $(ls "$HOME/.codex/plugins/data/agent-plugins" 2>/dev/null); do
-      case " $BEFORE_AGENT_PLUGINS " in *" $d "*) ;; *) rm -rf "$HOME/.codex/plugins/data/agent-plugins/$d" && echo "removed agent-plugins/$d";; esac
-    done
-  fi
+  # The empty cache folder and the one agent-plugins/<id> folder recorded below; nothing else.
+  codex_cleanup
 }
 trap uninstall EXIT
 
@@ -56,6 +50,7 @@ trap uninstall EXIT
 echo "--- install"
 clean codex plugin marketplace add "$PLUGIN" --json || exit 1
 clean codex plugin add application-copilot@application-copilot --json || exit 1
+record_agent_plugin "after install"
 
 # 2. run, isolated (the §3 command; prompt from the case)
 echo "--- run $RUN"
@@ -66,6 +61,7 @@ cd "$WORK" && clean APPDATA="$APPDATA_TMP" codex exec --json --ephemeral --ignor
   -c 'plugins={"application-copilot@application-copilot"={enabled=true}}' \
   -C "$WORK" "$(cat "$T/prompt.txt")" < /dev/null > "$T/events.jsonl" 2> "$T/stderr.txt"
 echo "codex exit $?"
+record_agent_plugin "after the run"
 cd "$REPO"
 
 if grep -i -E "usage limit|rate limit|quota" "$T/events.jsonl" "$T/stderr.txt" >/dev/null; then

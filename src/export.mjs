@@ -3,7 +3,7 @@
  * read, keep or paste from. Pure: the caller decides where the string is written.
  */
 import { checkDraft, countWords, countChars, DRAFT_CHECK_CODES } from './checks.mjs';
-import { AI_POLICY_BANNED_CHECK } from './store.mjs';
+import { AI_POLICY_BANNED_CHECK, POSTING_SOURCE } from './store.mjs';
 
 const FORMATS = { markdown: '.md', text: '.txt' };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -24,6 +24,30 @@ function httpUrl(value) {
     const url = new URL(str(value).trim());
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
   } catch { return null; }
+}
+
+const sentence = text => (/[.!?…]["'”’)]?$/u.test(text) ? text : `${text}.`);
+// "Not checked: the verification time limit was reached." → "the verification time limit was reached"
+function skipReason(detail) {
+  const reason = oneLine(detail).replace(/^not checked\s*[:.]?\s*/iu, '').replace(/\.$/u, '');
+  return /^\p{Lu}\p{Ll}/u.test(reason) ? reason[0].toLowerCase() + reason.slice(1) : reason;
+}
+/** A cited claim's verification in plain words, and the page it was checked on (null for the posting). */
+function researchStatus(claim) {
+  const check = isObject(claim.verification) ? claim.verification : {};
+  const sources = asArray(claim.sourceUrls);
+  const posting = check.url === POSTING_SOURCE || (!httpUrl(check.url) && sources.length > 0 && sources.every(url => url === POSTING_SOURCE));
+  const url = posting ? null : httpUrl(check.url) ?? sources.map(httpUrl).find(Boolean) ?? null;
+  if (check.status === 'verified') return { status: posting ? 'Verified in the job posting' : 'Verified on the page', url };
+  if (check.status === 'not_found') return { status: posting ? 'Not found in the job posting' : 'Not found on the page', url };
+  if (check.status === 'unreachable' || check.status === 'blocked') return { status: "Couldn't be fetched", url };
+  // Hiring priorities are inferences from other claims, never checked against a page themselves.
+  if (claim.inference === true) {
+    const from = asArray(claim.supportingClaimIds).filter(id => typeof id === 'string' && id.trim());
+    return { status: `An inference${from.length ? ` from ${from.join(', ')}` : ''}, not a quote from a page`, url: null };
+  }
+  if (check.status === 'skipped') { const reason = skipReason(check.detail); return { status: reason ? `Not checked: ${reason}` : 'Not checked', url: null }; }
+  return { status: 'Not checked yet', url: null };
 }
 
 function countsLine(question, text) {
@@ -55,10 +79,12 @@ function collect(profile, application) {
   });
 
   // The store adds checks that cannot be recomputed from the text (an AI-policy ban,
-  // carried-over answers, withdrawn evidence, a changed role): keep those from the saved
-  // draft, whatever their severity. The ban follows the application's current AI policy
-  // when it has one, so it shows even with no draft, and an old ban is dropped once lifted.
-  const storeOnly = asArray(draft?.checks).filter(check => isObject(check) && typeof check.code === 'string' && !DRAFT_CHECK_CODES.includes(check.code));
+  // carried-over answers, withdrawn evidence or research, research not found on its page, a
+  // changed role): keep those from the saved draft, must-fix first. The ban follows the
+  // application's current AI policy when it has one, so it shows even with no draft, and an
+  // old ban is dropped once lifted. research_unverified is left out: "Research cited" gives
+  // each claim's status in plain words, and its detail is written for the assistant.
+  const storeOnly = asArray(draft?.checks).filter(check => isObject(check) && typeof check.code === 'string' && !DRAFT_CHECK_CODES.includes(check.code) && check.code !== 'research_unverified');
   const policyStatus = isObject(app.aiPolicy) && typeof app.aiPolicy.status === 'string' ? app.aiPolicy.status : null;
   const ban = policyStatus === 'banned' ? (storeOnly.find(check => check.code === AI_POLICY_BANNED_CHECK.code) ?? AI_POLICY_BANNED_CHECK)
     : policyStatus === null ? storeOnly.find(check => check.code === AI_POLICY_BANNED_CHECK.code) ?? null : null;
@@ -81,12 +107,42 @@ function collect(profile, application) {
     for (const check of checkDraft({ application: app, draft, profile })) {
       if (check.severity === 'must_fix') addCheck(labels.get(check.target) ?? check.target, check);
     }
-    for (const check of storeOnly) {
-      if (check.code !== AI_POLICY_BANNED_CHECK.code) addCheck(labels.get(String(check.target)) ?? (oneLine(check.target) || 'Draft'), check);
+    const kept = storeOnly.filter(check => check.code !== AI_POLICY_BANNED_CHECK.code);
+    for (const check of [...kept.filter(check => check.severity === 'must_fix'), ...kept.filter(check => check.severity !== 'must_fix')]) {
+      addCheck(labels.get(String(check.target)) ?? (oneLine(check.target) || 'Draft'), check);
     }
   }
 
   const research = isObject(app.research) ? app.research : null;
+  // Every claim the draft cites, in the order the export prints them (letter, then questions),
+  // with where it is cited and its verification status.
+  const claims = new Map();
+  for (const key of ['companyFacts', 'requirements', 'hiringPriorities']) {
+    for (const claim of asArray(research?.[key])) if (isObject(claim) && typeof claim.id === 'string' && !claims.has(claim.id)) claims.set(claim.id, claim);
+  }
+  const citedIn = new Map();
+  const cite = (ids, label) => {
+    for (const id of asArray(ids)) {
+      if (typeof id !== 'string' || !id.trim()) continue;
+      const where = citedIn.get(id) ?? [];
+      if (label && !where.includes(label)) where.push(label);
+      citedIn.set(id, where);
+    }
+  };
+  if (draft) {
+    if (str(draft.coverLetter).trim()) cite(draft.coverLetterResearchIds, 'Cover letter');
+    questions.forEach((question, index) => {
+      const id = question.id === undefined || question.id === null ? `q${index + 1}` : String(question.id);
+      const answer = answers.get(id);
+      if (str(answer?.text).trim()) cite(answer.researchIds, `Question ${index + 1}`);
+    });
+    cite(draft.researchIds, null); // older drafts list their citations only here
+  }
+  const cited = [...citedIn].map(([id, where]) => {
+    const claim = claims.get(id);
+    if (!claim) return { id, text: '', status: "No longer in this application's research", url: null, where };
+    return { id, text: oneLine(claim.text), ...researchStatus(claim), where };
+  });
   const sources = new Map();
   for (const source of asArray(research?.sources)) {
     const url = httpUrl(isObject(source) ? source.url : source);
@@ -99,8 +155,9 @@ function collect(profile, application) {
     }
   }
   const retrieved = /^\d{4}-\d{2}-\d{2}/u.exec(str(research?.retrievedAt))?.[0] ?? null;
-  return { title, fields, coverLetter: str(draft?.coverLetter).trim(), items, openItems, sources: [...sources].map(([url, label]) => ({ url, label })), retrieved };
+  return { title, fields, coverLetter: str(draft?.coverLetter).trim(), items, openItems, cited, sources: [...sources].map(([url, label]) => ({ url, label })), retrieved };
 }
+const citedWhere = item => (item.where.length ? ` Cited in ${item.where.join(', ')}.` : '');
 
 // Markdown safety without needless escaping: text stays as written, except that raw HTML
 // tags/comments are neutralised (`<` before a letter, `/`, `!` or `?` becomes `&lt;`) and
@@ -125,6 +182,9 @@ function renderMarkdown(data) {
     for (const item of data.items) out.push('', `### ${item.number}. ${mdInline(item.question)}`, '', `_${item.counts}_`, '', item.text ? mdSafe(item.text) : '_No answer yet._');
   }
   if (data.openItems.length) out.push('', '## Open items', '', ...data.openItems.map(item => `- ${mdInline(item)}`));
+  if (data.cited.length) {
+    out.push('', '## Research cited', '', ...data.cited.map(item => `- ${mdInline(item.id)}: ${item.text ? `${mdInline(sentence(item.text))} ` : ''}**${mdInline(item.status)}**${item.url ? ` (<${item.url}>)` : ''}.${citedWhere(item)}`));
+  }
   if (data.sources.length) {
     out.push('', '## Research sources', '');
     if (data.retrieved) out.push(`Researched ${data.retrieved}.`, '');
@@ -142,6 +202,9 @@ function renderText(data) {
     for (const item of data.items) out.push('', `${item.number}. ${item.question}`, `(${item.counts})`, '', item.text ?? '(No answer yet.)');
   }
   if (data.openItems.length) out.push('', '', ...heading('OPEN ITEMS'), '', ...data.openItems.map(item => `- ${item}`));
+  if (data.cited.length) {
+    out.push('', '', ...heading('RESEARCH CITED'), '', ...data.cited.map(item => `- ${item.id}: ${item.text ? `${sentence(item.text)} ` : ''}${item.status}${item.url ? ` (${item.url})` : ''}.${citedWhere(item)}`));
+  }
   if (data.sources.length) {
     out.push('', '', ...heading('RESEARCH SOURCES'), '');
     if (data.retrieved) out.push(`Researched ${data.retrieved}.`);
@@ -153,8 +216,8 @@ function renderText(data) {
 /**
  * Renders an application: header (company, role, deadline, job URL), cover letter, each
  * question with its answer and word/character counts against limits, open items (no
- * draft, stale draft, missing facts, must-fix checks) and research sources. Empty
- * sections are omitted. Plain text is never hard-wrapped.
+ * draft, stale draft, missing facts, must-fix checks), the research the draft cites with
+ * each claim's verification status, and research sources. Empty sections are omitted. Plain text is never hard-wrapped.
  * @param {{ profile?: object, application: object, format?: 'markdown'|'text' }} input
  * @returns {string}
  */
