@@ -2,7 +2,8 @@
  * Application export (contract §4): one application as Markdown or plain text, ready to
  * read, keep or paste from. Pure: the caller decides where the string is written.
  */
-import { checkDraft, countWords, countChars } from './checks.mjs';
+import { checkDraft, countWords, countChars, DRAFT_CHECK_CODES } from './checks.mjs';
+import { AI_POLICY_BANNED_CHECK } from './store.mjs';
 
 const FORMATS = { markdown: '.md', text: '.txt' };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -53,7 +54,24 @@ function collect(profile, application) {
     return { number: index + 1, question: oneLine(question.text) || `Question ${index + 1}`, text: text.trim() ? text.trim() : null, counts: countsLine(question, text) };
   });
 
+  // The store adds checks that cannot be recomputed from the text (an AI-policy ban,
+  // carried-over answers, withdrawn evidence, a changed role): keep those from the saved
+  // draft, whatever their severity. The ban follows the application's current AI policy
+  // when it has one, so it shows even with no draft, and an old ban is dropped once lifted.
+  const storeOnly = asArray(draft?.checks).filter(check => isObject(check) && typeof check.code === 'string' && !DRAFT_CHECK_CODES.includes(check.code));
+  const policyStatus = isObject(app.aiPolicy) && typeof app.aiPolicy.status === 'string' ? app.aiPolicy.status : null;
+  const ban = policyStatus === 'banned' ? (storeOnly.find(check => check.code === AI_POLICY_BANNED_CHECK.code) ?? AI_POLICY_BANNED_CHECK)
+    : policyStatus === null ? storeOnly.find(check => check.code === AI_POLICY_BANNED_CHECK.code) ?? null : null;
+
   const openItems = [];
+  const seen = new Set();
+  const addCheck = (label, check) => {
+    const key = JSON.stringify([check.target ?? null, check.code, oneLine(check.detail)]);
+    if (!oneLine(check.detail) || seen.has(key)) return;
+    seen.add(key);
+    openItems.push(`${label}: ${oneLine(check.detail)}`);
+  };
+  if (ban) addCheck('AI policy', ban);
   if (!draft) openItems.push('No draft yet.');
   else {
     if (draft.stale === true) openItems.push('This draft is out of date: your facts, the job details or the research changed after it was written. Review it or write a new one.');
@@ -61,7 +79,10 @@ function collect(profile, application) {
     // Recomputed rather than read from draft.checks, so the export reflects the current
     // questions, limits and spelling setting even for drafts saved before a change.
     for (const check of checkDraft({ application: app, draft, profile })) {
-      if (check.severity === 'must_fix') openItems.push(`${labels.get(check.target) ?? check.target}: ${check.detail}`);
+      if (check.severity === 'must_fix') addCheck(labels.get(check.target) ?? check.target, check);
+    }
+    for (const check of storeOnly) {
+      if (check.code !== AI_POLICY_BANNED_CHECK.code) addCheck(labels.get(String(check.target)) ?? (oneLine(check.target) || 'Draft'), check);
     }
   }
 
