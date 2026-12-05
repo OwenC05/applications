@@ -350,22 +350,28 @@ function checkList(checks) {
 }
 // Each cited research claim says how it stands in words as well as colour: verified, not
 // found on the page (must fix, like a withdrawn fact), not checked yet, couldn't be fetched,
-// or skipped with its reason. Opening the chip shows the claim and when it was checked.
-function claimChip(id, claim) {
+// or skipped with its reason. Opening the chip shows the claim and when it was checked and,
+// unless it was verified, a "Remove citation" button: it saves the text on screen with the
+// target's other citations, so after rewriting that part the student can drop the claim.
+function claimChip(id, claim, { app, target, draftId } = {}) {
   const s = L.citationStatus(claim);
   const v = claim?.verification;
   const why = s.reason || (s.key !== 'verified' && s.key !== 'inferred' ? String(v?.detail ?? '') : '');
   const when = v?.checkedAt && s.key !== 'unchecked' ? ` Checked ${L.formatDateTime(v.checkedAt)}.` : '';
   const text = claim ? claim.text : 'This claim is no longer in the research for this application. Check the text against the current research and cite it again.';
-  return `<details class="cite"><summary class="chip claim-chip ${esc(s.kind)}${s.mustFix ? ' must' : ''}" title="${esc(`${id}: ${s.short}`)}">${esc(id)}<span class="cite-status"><span aria-hidden="true">${esc(s.icon)}</span> ${esc(s.short)}</span></summary><div class="cite-body"><p>${esc(text)}</p>${claim ? `<p class="meta">${esc(s.label)}${why ? ` — ${esc(why)}` : '.'}${esc(when)}</p>` : ''}</div></details>`;
+  const where = target ? (target === 'coverLetter' ? 'the cover letter' : L.targetLabel(app, target).replace(/^Q/, 'q')) : '';
+  const remove = target && draftId && L.citationRemovable(claim)
+    ? `<p class="cite-actions">${button('Remove citation', 'remove-citation', { cls: 'small', data: { app: app.id, target, claim: id, draft: draftId }, aria: `Remove citation ${id} from ${where}` })} <span class="meta">Saves the text above as it is now, without ${esc(id)}. Rewrite that part first if it relies on this claim.</span></p>`
+    : '';
+  return `<details class="cite"><summary class="chip claim-chip ${esc(s.kind)}${s.mustFix ? ' must' : ''}" title="${esc(`${id}: ${s.short}`)}">${esc(id)}<span class="cite-status"><span aria-hidden="true">${esc(s.icon)}</span> ${esc(s.short)}</span></summary><div class="cite-body"><p>${esc(text)}</p>${claim ? `<p class="meta">${esc(s.label)}${why ? ` — ${esc(why)}` : '.'}${esc(when)}</p>` : ''}${remove}</div></details>`;
 }
-function citations(state, app, answer, { quietWhenEmpty = false } = {}) {
+function citations(state, app, answer, { quietWhenEmpty = false, target = '', draftId = '' } = {}) {
   const facts = (answer?.evidenceIds ?? []).map(ref => L.findFact(state.profile.memories, ref) ?? { code: ref, label: 'No longer available', content: 'This fact was removed or replaced.', status: 'missing' });
   const claims = L.researchClaims(app.research);
   const research = (answer?.researchIds ?? []).map(id => [id, claims.find(c => c.id === id)]);
   if (!facts.length && !research.length) return quietWhenEmpty ? '' : '<p class="meta">Cites no confirmed facts or research.</p>';
   const factChip = m => `<details class="cite"><summary class="chip fact-chip" title="${esc(`${m.label}: ${m.content}`)}">${esc(m.code || '?')}</summary><div class="cite-body"><strong>${esc(m.label)}</strong><p>${esc(m.content)}</p>${m.status !== 'verified' ? `<p class="meta">${esc(L.MEMORY_STATUS_LABELS[m.status] ?? 'No longer confirmed')}</p>` : ''}</div></details>`;
-  return `<div class="citations">${facts.length ? `<span class="meta">Facts</span>${facts.map(factChip).join('')}` : ''}${research.length ? `<span class="meta">Research</span>${research.map(([id, claim]) => claimChip(id, claim)).join('')}` : ''}</div>`;
+  return `<div class="citations">${facts.length ? `<span class="meta">Facts</span>${facts.map(factChip).join('')}` : ''}${research.length ? `<span class="meta">Research</span>${research.map(([id, claim]) => claimChip(id, claim, { app, target, draftId })).join('')}` : ''}</div>`;
 }
 const counter = (key, q) => `<p class="counter" data-counter="${esc(key)}" data-max-words="${esc(q?.maxWords ?? '')}" data-max-chars="${esc(q?.maxChars ?? '')}" aria-live="off"></p>`;
 function draftModeLine(d) {
@@ -385,6 +391,8 @@ function draftSection(state, app) {
   const checks = L.draftChecks(app);
   const counts = L.checkCounts(checks);
   const draftWide = L.checksFor(checks, 'draft');
+  // The store lets the student remove research citations only from drafts the assistant saved.
+  const removableIn = d.mode === 'host' ? d.id : '';
   const block = (target, label, text, q, answerExists = true) => {
     const key = `${scope}|${target === 'coverLetter' ? 'coverLetter' : 'answer:' + target}`;
     const limitText = q ? [q.maxWords ? `up to ${q.maxWords} words` : '', q.maxChars ? `up to ${q.maxChars} characters` : ''].filter(Boolean).join(', ') : 'aim for 200–450 words';
@@ -395,7 +403,7 @@ function draftSection(state, app) {
       <textarea id="${esc(id)}" rows="${target === 'coverLetter' ? 12 : 7}" data-field="${esc(key)}" data-target="${esc(target)}">${esc(text)}</textarea>
       <div class="answer-tools">${counter(key, q)}${copyButton(key, target === 'coverLetter' ? 'cover letter' : `answer to question ${app.questions.findIndex(item => item.id === target) + 1}`)}</div>
       ${checkList(L.checksFor(checks, target))}
-      ${target === 'coverLetter' ? citations(state, app, { evidenceIds: d.coverLetterEvidenceIds, researchIds: d.coverLetterResearchIds }, { quietWhenEmpty: true }) : citations(state, app, d.answers.find(a => a.questionId === target))}
+      ${target === 'coverLetter' ? citations(state, app, { evidenceIds: d.coverLetterEvidenceIds, researchIds: d.coverLetterResearchIds }, { quietWhenEmpty: true, target, draftId: removableIn }) : citations(state, app, d.answers.find(a => a.questionId === target), { target, draftId: removableIn })}
     </div>`;
   };
   return `<section class="card section-gap" id="draft" aria-labelledby="draft-h" data-scope="${esc(scope)}">
@@ -432,7 +440,7 @@ function statusSection(state, app) {
     : state.newVersions?.has(app.id) ? 'A new version arrived. Read it, then choose “I\'ve read it” at the top of this page.'
     : stale ? 'The draft is out of date.'
     : L.checkCounts(L.draftChecks(app).filter(c => ['missing_question', 'empty_answer', 'over_word_limit', 'over_char_limit'].includes(c.code))).mustFix ? 'Every answer must be filled in and within its limit.'
-    : blockers.length ? `Fix these first: ${L.blockerList(app, blockers)}.` : '';
+    : blockers.length ? L.blockerMessage(app, blockers) : '';
   const canSubmit = !blocking && app.status === 'reviewed';
   return `<section class="card section-gap" id="status" aria-labelledby="status-h"><h2 id="status-h">Status and export</h2>
     <p>Status: ${badge(L.STATUS_LABELS[app.status], app.status)} <span class="meta">Reviewed means you checked this exact version. Submitted means you sent it yourself on the employer's site; nothing is sent for you.</span></p>

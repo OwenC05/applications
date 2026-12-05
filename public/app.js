@@ -648,6 +648,26 @@ const actions = {
     await task(async () => { adopt(await api(appPath(id, '/restore'), 'POST', { draftId: button.dataset.draft })); notify('Earlier version restored. The version it replaced is now under Previous versions.'); });
   },
   'reload-draft'(button) { discardScope(`draft:${button.dataset.id}`); paint(); notify('Draft reloaded with the latest saved version.'); $('#draft-h')?.focus(); },
+  // Drops one research citation from an answer or the cover letter. It saves that target's
+  // text as it is on screen (so a rewrite and the removal go together) with its other
+  // citations; the store re-runs the checks. A 409 keeps the edits, like Save edits.
+  async 'remove-citation'(button) {
+    const { app: id, target, claim, draft: draftId } = button.dataset;
+    const app = findApp(id); const d = app?.draft;
+    if (!d) return;
+    const key = `draft:${id}|${target === 'coverLetter' ? 'coverLetter' : `answer:${target}`}`;
+    const field = document.querySelector(`[data-field="${CSS.escape(key)}"]`);
+    const saved = target === 'coverLetter' ? d.coverLetter : d.answers.find(a => a.questionId === target)?.text ?? '';
+    const text = field ? field.value : saved;
+    const where = target === 'coverLetter' ? 'the cover letter' : L.targetLabel(app, target).replace(/^Q/, 'q');
+    if (field?.nextElementSibling?.classList.contains('field-conflict') && !await confirmDialog({ title: 'Replace the newer version?', body: [`The text of ${where} was also changed elsewhere. Removing ${claim} saves your text in its place; the version it replaces stays under Previous versions.`], confirmLabel: 'Save my text' })) return;
+    const ok = await task(async () => {
+      await patchApp(id, { expectedDraftId: draftId, draft: L.citationRemoval(d, target, claim, text) });
+      edits.delete(key); // that text is now saved
+      notify(`${claim} removed from ${where}${text !== saved ? ', with your edits to it' : ''}. Saved as a new version; the checks were run again.`);
+    });
+    if (ok) document.querySelector(`[data-field="${CSS.escape(key)}"]`)?.focus();
+  },
   async 'discard-draft'(button) {
     const scope = `draft:${button.dataset.id}`;
     if (![...edits.keys()].some(key => scopeOf(key) === scope)) { notify('No unsaved edits.'); return; }
@@ -748,7 +768,11 @@ async function record(button, status) {
     try { adopt(await api(appPath(id, '/record'), 'POST', { status, eventId: crypto.randomUUID(), expectedDraftId: button.dataset.draft })); }
     catch (error) {
       const blocking = error.details?.blockingChecks;
-      if (error.status === 422 && Array.isArray(blocking) && blocking.length) throw new Error(`Not marked reviewed. Fix these first: ${L.blockerList(app, blocking)}. Edit or re-draft those answers, then mark it reviewed.`);
+      if (error.status === 422 && Array.isArray(blocking) && blocking.length) {
+        // The page refreshes too: the store may have found something this page had not shown yet.
+        receiveProfile(await api(profilePath('')));
+        throw new Error(`Not marked ${submitted ? 'submitted' : 'reviewed'}. ${L.blockerMessage(findApp(id) ?? app, blocking)} Edit or re-draft those answers, then try again.`);
+      }
       if (error.status === 409) { receiveProfile(await api(profilePath(''))); throw new Error('The draft changed elsewhere before you marked it, so nothing was recorded. Read the version now shown, then try again.'); }
       throw error;
     }

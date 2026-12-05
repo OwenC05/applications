@@ -31,7 +31,7 @@ export const CHECK_LABELS = Object.freeze({
   evidence_withdrawn: 'Uses a fact that was corrected or removed — re-draft it',
   role_changed: 'Written for an earlier version of this role',
   motivation_without_fact: 'No reason from you — say why you want this', relative_date: 'Use a real date',
-  research_not_found: "Uses a research claim that wasn't found on its source page — rewrite or cite a verified claim",
+  research_not_found: "Uses a research claim that wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim",
   research_withdrawn: 'Cites research that is no longer saved for this application — check the text and cite it again',
   research_unverified: 'Cites research not yet confirmed on its source page'
 });
@@ -221,6 +221,12 @@ export function blockerList(app, checks) {
   return list(checks).filter(c => { const key = `${c?.target}|${c?.code}`; if (seen.has(key)) return false; seen.add(key); return true; })
     .map(c => { const label = checkLabel(c.code); return `${targetLabel(app, c.target)} (${label.charAt(0).toLowerCase()}${label.slice(1)})`; }).join('; ');
 }
+// What the page and a refused review say: the answers to fix and, when research blocks,
+// where the Remove citation control is.
+export function blockerMessage(app, checks) {
+  const research = list(checks).some(c => c?.code === 'research_not_found' || c?.code === 'research_withdrawn');
+  return `Fix these first: ${blockerList(app, checks)}.${research ? ' To remove a citation, open its chip under that answer and choose Remove citation.' : ''}`;
+}
 // Who wrote a draft version: the assistant, in-app AI or the offline template.
 export function draftWriter(d) {
   if (d?.mode === 'host') return HOST_LABELS[d.host] ?? (str(d.host) || 'Claude or ChatGPT');
@@ -362,6 +368,16 @@ export function citationStatus(claim) {
   const known = CITATION_STATUS[key] ?? { label: humanise(key), kind: 'neutral', icon: '?' };
   const reason = key === 'skipped' ? str(claim.verification?.detail).trim() : '';
   return { key, mustFix: false, ...known, reason, short: reason ? `${known.label}: ${shortReason(reason)}` : known.label };
+}
+// A citation the student can remove in the app: anything not confirmed on its page
+// (not found, not checked yet, couldn't be fetched, skipped, or gone from the research).
+export const citationRemovable = claim => !['verified', 'inferred'].includes(citationStatus(claim).key);
+// The draft edit that removes one research citation from an answer or the cover letter,
+// keeping `text` (what the student sees there) and the target's other citations.
+export function citationRemoval(draft, target, claimId, text) {
+  if (target === 'coverLetter') return { coverLetter: text, coverLetterResearchIds: list(draft?.coverLetterResearchIds).filter(id => id !== claimId) };
+  const answer = list(draft?.answers).find(a => a?.questionId === target);
+  return { answers: [{ questionId: target, text, researchIds: list(answer?.researchIds).filter(id => id !== claimId) }] };
 }
 // Source links for a claim. The literal 'posting' means the saved job description.
 export function claimSources(claim) {
