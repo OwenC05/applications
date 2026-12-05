@@ -147,6 +147,9 @@ test('needsJavaScript: the signals, and linear on pathological markup', () => {
     [`<p>${words} JavaScript is required to view this page.</p>`, true],
     [`<p>${words} Experience with JavaScript required. The role requires JavaScript.</p>`, false],
     [`<script></script><p>${words.repeat(20)}</p><noscript>Enable JavaScript</noscript>`, false], // long page: its text is there
+    // Review L24: ordinary static pages with real text and a JavaScript notice are not shells.
+    [`<script src="/comments.js"></script><p>${words.repeat(10)}</p><noscript>Please enable JavaScript to view the comments.</noscript>`, false], // ~3,000-character article
+    [`<p>${words.repeat(6)}</p><div class="banner">JavaScript is disabled in your browser.</div>`, false], // ~2,000-character page with a banner
   ];
   for (const [html, expected] of cases) assert.equal(needsJavaScript(html), expected, html.slice(-80));
   assert.equal(needsJavaScript(undefined), false);

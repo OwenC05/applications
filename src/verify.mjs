@@ -202,9 +202,10 @@ export const NEEDS_JAVASCRIPT_DETAIL = "The page needs JavaScript to show its te
 const SHELL_CHARS = 200;
 const LOADS_SCRIPTS = /<(?:no)?script(?![\p{L}\p{N}_-])/iu;
 // A "please enable JavaScript" message marks a page as script-rendered only while its text is
-// short enough to be the shell's chrome: a long page that says so somewhere (a comments widget)
-// has its text in the HTML, and a missing excerpt there is still `not_found`.
-const MESSAGE_PAGE_CHARS = 5000;
+// short enough to be the shell's chrome: a page with real text that says so somewhere (a
+// comments widget, a banner) has its text in the HTML, and a missing excerpt there is still
+// `not_found` (review L24: 5,000 characters let a short article's comments notice through).
+const MESSAGE_PAGE_CHARS = 1000;
 const WORD_JAVASCRIPT = /(?<![\p{L}\p{N}_])javascript(?![\p{L}\p{N}_])/iu;
 // Visible text speaking to the browser, never about the skill: "JavaScript required" or "This
 // role requires JavaScript" in a job posting does not count.
