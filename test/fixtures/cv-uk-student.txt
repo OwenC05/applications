@@ -1,0 +1,48 @@
+ALEX EXAMPLE
+London | alex.example@example.com | 07700 900123 | linkedin.com/in/alex-example
+
+PROFILE
+Second-year Computer Science student seeking a summer internship in software engineering.
+
+EDUCATION
+University of Bristol — BSc Computer Science                    Sep 2024 – Jun 2027
+Predicted: First Class Honours (year 1 average 74%)
+Relevant modules: Algorithms, Databases, Software Engineering, Machine Learning
+
+Example Sixth Form College, London                              Sep 2022 – Jun 2024
+A-Levels: Mathematics (A*), Further Mathematics (A), Physics (A)
+
+EXPERIENCE
+Software Engineering Intern, Northwind Analytics, London        Jun 2025 – Aug 2025
+• Built a Python service that cleaned supplier data and cut manual reporting time by 40%
+• Wrote 120 unit tests with pytest, raising coverage of the billing module from 55% to
+  81%
+• Presented findings to the head of data and four analysts at the end of the internship
+
+Sales Assistant, Example Books Ltd, Bristol                     Oct 2024 – Present
+• Serve around 60 customers per weekend shift and handle cash reconciliation
+• Trained three new starters on the till system
+
+PROJECTS
+Timetable Planner (Python, Flask, PostgreSQL)
+• Led a team of four to build a web app that lets students compare module timetables
+• Designed the database schema and wrote the API endpoints
+Budget Bot
+- Built a Telegram bot that tracks shared household spending for six housemates
+
+SKILLS
+Programming: Python, Java, SQL, JavaScript (React)
+Tools: Git, Docker, Linux, Excel (pivot tables, VLOOKUP)
+Languages: English (native), Spanish (conversational)
+
+POSITIONS OF RESPONSIBILITY
+Treasurer, University of Bristol Computing Society              Sep 2025 – Present
+• Manage a £4,000 annual budget and sponsorship invoices
+Student Ambassador, University of Bristol                       2024 – 2025
+• Led campus tours for groups of up to 25 prospective students
+
+INTERESTS
+Rowing (college novice crew), chess, film photography
+
+REFERENCES
+Available on request.

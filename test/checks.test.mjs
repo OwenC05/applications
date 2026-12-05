@@ -1,0 +1,422 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { countWords, countChars, classifyQuestion, checkDraft, AI_PHRASES, SPELLING_PAIRS } from '../src/checks.mjs';
+
+// Synthetic UK application questions across sectors, labelled by hand. Labels follow the
+// product meaning of each kind: factual = direct fact; motivation = why this employer/role,
+// goals or fit; behavioral = a real past example or personal qualities shown by one;
+// technical = explain or apply technical knowledge; commercial = deals, news, markets and
+// sector trends; other = optional or personal free text.
+const LABELLED = [
+  // Technology
+  ['Why do you want to work at Google?', 'motivation'],
+  ['Describe a time when you had to debug a difficult problem.', 'behavioral'],
+  ['Explain the difference between a process and a thread.', 'technical'],
+  ['Which programming languages are you most comfortable with?', 'factual'],
+  ['How would you design a URL shortening service?', 'technical'],
+  ['Tell us about a technical project you are proud of.', 'technical'],
+  ['What interests you about our engineering graduate scheme?', 'motivation'],
+  ['Give an example of a time you worked in a team to deliver a project.', 'behavioral'],
+  ['What is your expected degree classification?', 'factual'],
+  ['When are you available to start?', 'factual'],
+  // Finance
+  ['Why investment banking?', 'motivation'],
+  ['Describe a recent deal and why it interested you', 'commercial'],
+  ['Walk me through a discounted cash flow valuation.', 'technical'],
+  ['What is a recent news story that has affected financial markets?', 'commercial'],
+  ['Which division are you interested in and why?', 'motivation'],
+  ['Why have you applied to our Spring Insight programme?', 'motivation'],
+  ['Tell us about a time you had to work under pressure to meet a deadline.', 'behavioral'],
+  ['Pitch us a stock you would invest in.', 'commercial'],
+  ['How would interest rate rises affect a bank’s profitability?', 'commercial'],
+  ['Do you require visa sponsorship to work in the UK?', 'factual'],
+  ['Why do you want to work in M&A?', 'motivation'],
+  // Consulting
+  ['Why do you want to pursue a career in consulting?', 'motivation'],
+  ['Tell us about a time you had to influence others', 'behavioral'],
+  ['Describe a situation where you used data to solve a problem.', 'behavioral'],
+  ['What are the biggest challenges facing the retail sector?', 'commercial'],
+  ['Estimate the market size for electric scooters in London.', 'commercial'],
+  ['What attracts you to our firm?', 'motivation'],
+  ['What is your greatest achievement to date?', 'behavioral'],
+  ['How did you hear about this opportunity?', 'factual'],
+  // Law
+  ['Why do you want to become a solicitor?', 'motivation'],
+  ['Why our firm rather than other City firms?', 'motivation'],
+  ['Describe a recent commercial development that will affect our clients.', 'commercial'],
+  ['How will artificial intelligence change the legal profession?', 'commercial'],
+  ['Which practice areas interest you most and why?', 'motivation'],
+  ['Tell us about a time you made a mistake and what you learned.', 'behavioral'],
+  ['Do you have any unspent criminal convictions?', 'factual'],
+  ['What are your A-level grades?', 'factual'],
+  // General graduate schemes, engineering, public sector, healthcare
+  ['What are your career goals for the next five years?', 'motivation'],
+  ['What are your greatest strengths?', 'behavioral'],
+  ["Anything else you'd like us to know?", 'other'],
+  ['Tell us about yourself.', 'other'],
+  ['What is your right to work status?', 'factual'],
+  ['What do you do in your spare time?', 'other'],
+  ['Describe a challenge you faced and how you overcame it.', 'behavioral'],
+  ['What do you hope to gain from this internship?', 'motivation'],
+  ['Please provide any additional information in support of your application.', 'other'],
+  ['Are you willing to relocate?', 'factual'],
+  ['Why should we hire you?', 'motivation'],
+  ['Give an example of when you showed leadership.', 'behavioral'],
+  ['Which office would you like to be based in?', 'factual'],
+  ['How do you prioritise competing deadlines?', 'behavioral'],
+  ['Explain how a PID controller works.', 'technical'],
+  ['Why do you want to work in the Civil Service?', 'motivation'],
+  ['Describe a time you showed empathy towards a patient or customer.', 'behavioral'],
+];
+
+// Written at the same time as LABELLED but never used to tune the rules. Reported
+// separately so the accuracy figure is not only measured on the tuning set.
+const HOLDOUT = [
+  ['What draws you to a career in asset management?', 'motivation'],
+  ['Talk us through a time you led a group.', 'behavioral'],
+  ['Explain what a hash map is and when you would use one.', 'technical'],
+  ['What are your predicted grades?', 'factual'],
+  ['Which current affairs story has interested you recently?', 'commercial'],
+  ['Why Barclays?', 'motivation'],
+  ['How would you value a company with negative earnings?', 'technical'],
+  ['Describe an occasion when you went above and beyond for a customer.', 'behavioral'],
+  ['What is your nationality?', 'factual'],
+  ['What do you know about our clients and the work we do?', 'motivation'],
+  ['Is there anything else you would like to tell us?', 'other'],
+  ['What impact will rising energy prices have on UK manufacturing?', 'commercial'],
+  ['How do you handle criticism?', 'behavioral'],
+  ['What would you bring to our team?', 'motivation'],
+  ['When do you graduate?', 'factual'],
+  ['Tell us about a book you have read recently.', 'other'],
+  ['Why are you applying for a role in our Technology division?', 'motivation'],
+  ['Describe your experience with SQL.', 'technical'],
+  ['What would you do if a colleague was not pulling their weight?', 'behavioral'],
+  ['Which sectors do you think will grow over the next decade and why?', 'commercial'],
+];
+
+function accuracy(set) {
+  const misses = set.filter(([question, label]) => classifyQuestion(question) !== label).map(([question, label]) => `${label} ≠ ${classifyQuestion(question)}: ${question}`);
+  return { correct: set.length - misses.length, total: set.length, rate: (set.length - misses.length) / set.length, misses };
+}
+
+test('countWords and countChars follow the contract definitions', () => {
+  assert.equal(countWords('  one two\nthree\tfour  '), 4);
+  assert.equal(countWords(''), 0);
+  assert.equal(countWords('   '), 0);
+  assert.equal(countWords(undefined), 0);
+  assert.equal(countChars('café'), 4);
+  assert.equal(countChars('a😀b'), 3, 'an astral emoji is one code point');
+  assert.equal(countChars(null), 0);
+});
+
+test('classifyQuestion is accurate on at least 40 labelled UK application questions', t => {
+  assert.ok(LABELLED.length >= 40);
+  const result = accuracy(LABELLED);
+  const holdout = accuracy(HOLDOUT);
+  t.diagnostic(`labelled accuracy ${result.correct}/${result.total} (${(result.rate * 100).toFixed(1)}%)`);
+  t.diagnostic(`holdout accuracy ${holdout.correct}/${holdout.total} (${(holdout.rate * 100).toFixed(1)}%)`);
+  for (const miss of [...result.misses, ...holdout.misses]) t.diagnostic(`miss: ${miss}`);
+  assert.ok(result.rate >= 0.95, `labelled accuracy too low:\n${result.misses.join('\n')}`);
+  assert.ok(holdout.rate >= 0.8, `holdout accuracy too low:\n${holdout.misses.join('\n')}`);
+});
+
+test('the brief’s tricky questions are classified as labelled', () => {
+  assert.equal(classifyQuestion('Why have you applied to our Spring Insight programme?'), 'motivation');
+  assert.equal(classifyQuestion('Tell us about a time you had to influence others'), 'behavioral');
+  assert.equal(classifyQuestion('What is your right to work status?'), 'factual');
+  assert.equal(classifyQuestion('Describe a recent deal and why it interested you'), 'commercial');
+  assert.equal(classifyQuestion('Which division are you interested in and why?'), 'motivation');
+  assert.equal(classifyQuestion("Anything else you'd like us to know?"), 'other');
+});
+
+test('classifyQuestion tolerates odd input', () => {
+  for (const value of [undefined, null, '', '   ', 42, {}]) assert.equal(classifyQuestion(value), 'other');
+  assert.equal(classifyQuestion('WHY DO YOU WANT TO JOIN US?'), 'motivation');
+});
+
+// ---------------------------------------------------------------------------
+
+const APP = {
+  company: 'Acme Software Ltd',
+  role: 'Software Engineering Intern',
+  questions: [
+    { id: 'why', text: 'Why do you want to join Acme?', maxWords: 150, maxChars: null },
+    { id: 'team', text: 'Tell us about a time you worked in a team.', maxWords: 200, maxChars: null },
+    { id: 'rtw', text: 'What is your right to work status?', maxWords: 100, maxChars: 600 },
+  ],
+};
+const words = n => Array.from({ length: n }, (_, i) => (i === 0 ? 'I' : 'word')).join(' ');
+const codes = checks => checks.map(check => `${check.target}:${check.code}`);
+
+const MOTIVATION_GOOD = 'I want to join Acme because its payments platform team publishes its design reviews, and I learned to write clear technical proposals while leading my university hackathon team. I enjoy turning messy requirements into small, testable steps. Last summer I built a booking tool for a local charity that cut double bookings, and I would like to bring that habit of measuring results to a product used by millions of customers. Acme’s graduate scheme rotates through three teams, which suits how I learn best: by shipping real work and getting fast feedback from experienced engineers who review my code.';
+const TEAM_GOOD = 'In my second year I worked with three classmates on a timetable app for our department. I noticed we kept duplicating work, so I set up a shared task board and a fifteen-minute check-in every Monday. I took on the database layer and paired with a teammate who was new to SQL. We delivered a week early, the department adopted the app for the following term, and my teammate later told me the pairing sessions gave her the confidence to lead the next project. I learned that a little structure early saves a lot of rework later, and I now set up the same routine whenever I join a new group or start a new piece of coursework with other people.';
+
+const clean = () => ({
+  coverLetter: '',
+  answers: [
+    { questionId: 'why', text: MOTIVATION_GOOD, evidenceIds: ['m1'], researchIds: ['fact-1'] },
+    { questionId: 'team', text: TEAM_GOOD, evidenceIds: ['m2'], researchIds: [] },
+    { questionId: 'rtw', text: 'I am a British citizen with the unrestricted right to work in the UK.', evidenceIds: ['m3'], researchIds: [] },
+  ],
+});
+
+test('a clean draft produces no checks', () => {
+  const checks = checkDraft({ application: APP, draft: clean(), profile: { settings: { spelling: 'en-GB' } } });
+  assert.deepEqual(checks, []);
+});
+
+test('every check has exactly target, code, severity and detail with the contract severities', () => {
+  const draft = { coverLetter: 'I am writing to apply. [TODO add more]', answers: [{ questionId: 'why', text: '' }, { questionId: 'team', text: `${words(260)} [CONFIRM]` }] };
+  const checks = checkDraft({ application: APP, draft, profile: {} });
+  const mustFix = new Set(['missing_question', 'empty_answer', 'over_word_limit', 'over_char_limit', 'placeholder_left', 'behavioral_without_evidence']);
+  assert.ok(checks.length >= 5);
+  for (const check of checks) {
+    assert.deepEqual(Object.keys(check).sort(), ['code', 'detail', 'severity', 'target']);
+    assert.equal(check.severity, mustFix.has(check.code) ? 'must_fix' : 'improve', check.code);
+    assert.ok(check.detail.length > 10);
+  }
+});
+
+test('missing, empty and over-limit answers are must-fix', () => {
+  const draft = clean();
+  draft.answers = [
+    { questionId: 'why', text: '   \n ' },
+    { questionId: 'team', text: `${TEAM_GOOD} ${words(80)}`, evidenceIds: ['m2'] },
+  ];
+  const app = { ...APP, questions: [...APP.questions, { id: 'short', text: 'Describe your interest in our firm.', maxWords: null, maxChars: 50 }] };
+  draft.answers.push({ questionId: 'short', text: 'I like Acme Software because of their open-source engineering blog posts.', researchIds: ['r'] });
+  const checks = checkDraft({ application: app, draft, profile: {} });
+  assert.deepEqual(codes(checks).filter(code => /missing|empty|over_/.test(code)), ['why:empty_answer', 'team:over_word_limit', 'rtw:missing_question', 'short:over_char_limit']);
+  assert.match(checks.find(check => check.code === 'over_word_limit').detail, /^2\d\d words; the limit is 200/);
+  assert.ok(!codes(checks).includes('why:motivation_without_research'), 'an empty answer gets no further checks');
+});
+
+test('character limits count code points', () => {
+  const app = { company: 'Acme', questions: [{ id: 'q', text: 'What is your nationality?', maxChars: 5 }] };
+  assert.deepEqual(checkDraft({ application: app, draft: { answers: [{ questionId: 'q', text: '😀😀😀😀😀' }] } }), []);
+  assert.deepEqual(codes(checkDraft({ application: app, draft: { answers: [{ questionId: 'q', text: '😀😀😀😀😀😀' }] } })), ['q:over_char_limit']);
+});
+
+test('placeholders are must-fix in answers and the cover letter', () => {
+  for (const token of ['[CONFIRM grade]', '[TODO]', '[Answer required: why]', '[INSERT metric]', 'XXX', '[Company name]', '{{company}}', '[confirm]']) {
+    const draft = clean();
+    draft.answers[2].text = `I have the right to work in the UK. ${token}`;
+    assert.deepEqual(codes(checkDraft({ application: APP, draft })), ['rtw:placeholder_left'], token);
+  }
+  const letter = { ...clean(), coverLetter: `Dear Hiring Manager,\n\n${MOTIVATION_GOOD} ${TEAM_GOOD} [INSERT closing]` };
+  assert.ok(codes(checkDraft({ application: APP, draft: letter })).includes('coverLetter:placeholder_left'));
+  const fine = clean();
+  fine.answers[2].text = 'I have the right to work in the UK [settled status] and hold a full UK passport (XX-free).';
+  assert.deepEqual(checkDraft({ application: APP, draft: fine }), []);
+});
+
+test('behavioural answers without evidence are must-fix; motivation without research is improve', () => {
+  const draft = clean();
+  draft.answers[0].researchIds = [];
+  draft.answers[1].evidenceIds = [];
+  const checks = checkDraft({ application: APP, draft });
+  assert.deepEqual(codes(checks), ['why:motivation_without_research', 'team:behavioral_without_evidence']);
+  assert.equal(checks[0].severity, 'improve');
+  assert.equal(checks[1].severity, 'must_fix');
+});
+
+test('under_length uses 60% of words or 50% of characters, and skips factual questions', () => {
+  const app = { company: 'Acme', questions: [
+    { id: 'w', text: 'Tell us about yourself.', maxWords: 100 },
+    { id: 'c', text: 'Tell us about yourself.', maxChars: 1000 },
+    { id: 'f', text: 'What is your right to work status?', maxWords: 300 },
+    { id: 'ok', text: 'Tell us about yourself.', maxWords: 100 },
+    { id: 'opt', text: "Anything else you'd like us to know?", maxWords: 300 },
+  ] };
+  const answers = [
+    { questionId: 'w', text: words(59) }, { questionId: 'c', text: 'I '.repeat(240).trim() },
+    { questionId: 'f', text: 'I hold indefinite leave to remain.' }, { questionId: 'ok', text: words(60) },
+    { questionId: 'opt', text: 'No, thank you.' },
+  ];
+  assert.deepEqual(codes(checkDraft({ application: app, draft: { answers } })), ['w:under_length', 'c:under_length']);
+});
+
+test('company_not_named accepts common name forms', () => {
+  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, researchIds: ['r'] }] } }));
+  assert.deepEqual(ask('Acme Software Ltd', 'I want to join Acme Software because of its graduate scheme.'), []);
+  assert.deepEqual(ask('Acme Software Ltd', 'I want to join Acme because of its graduate scheme.'), []);
+  assert.deepEqual(ask('J.P. Morgan', 'I admire JPMorgan for its research.'), []);
+  assert.deepEqual(ask('JPMorgan Chase & Co.', 'I admire JPMorgan Chase for its research.'), []);
+  assert.deepEqual(ask('Boston Consulting Group', 'BCG’s case teams appeal to me.'), []);
+  assert.deepEqual(ask('Goldman Sachs', 'I admire Goldman’s culture.'), []);
+  assert.deepEqual(ask('Bank of England', 'I want to work at a central bank.'), ['q:company_not_named']);
+  assert.deepEqual(ask('Acme Software Ltd', 'I want to join your firm because of its graduate scheme.'), ['q:company_not_named']);
+  assert.deepEqual(ask('Arm', 'I broke my arm once.'), [], 'permissive: a possible mention never fires');
+  assert.deepEqual(codes(checkDraft({ application: { company: '', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'I like you.', researchIds: ['r'] }] } })), []);
+});
+
+test('ai_phrase reports each distinct hit with its matched text, case-insensitively on word boundaries', () => {
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} I am PASSIONATE ABOUT delivery and thrive in a fast-paced environment, which is a Testament To my drive. I want to delve deeper. I am passionate about it.`;
+  const checks = checkDraft({ application: APP, draft }).filter(check => check.code === 'ai_phrase');
+  assert.deepEqual(checks.map(check => check.detail.match(/"([^"]+)"/)[1]), ['PASSIONATE ABOUT', 'thrive in a fast-paced', 'Testament', 'delve'], 'overlapping phrases count once, in text order');
+  assert.match(checks[0].detail, /used 2 times/);
+  const near = clean();
+  near.answers[1].text = `${TEAM_GOOD} The tapestries were delved... no: compassionate aboutness, esteemedly, delvedeeper.`;
+  const nearHits = checkDraft({ application: APP, draft: near }).filter(check => check.code === 'ai_phrase').map(check => check.detail);
+  assert.equal(nearHits.length, 2, `only real words match: ${nearHits.join(' | ')}`);
+});
+
+test('em dashes fire only at three or more in one answer', () => {
+  const two = clean(); two.answers[1].text = `${TEAM_GOOD} One — two — done.`;
+  const three = clean(); three.answers[1].text = `${TEAM_GOOD} One — two — three — done.`;
+  assert.deepEqual(checkDraft({ application: APP, draft: two }), []);
+  const hits = checkDraft({ application: APP, draft: three });
+  assert.deepEqual(codes(hits), ['team:ai_phrase']);
+  assert.match(hits[0].detail, /3 em dashes/);
+});
+
+test('AI_PHRASES covers the brief and the skills avoid list, with labels and safe non-global patterns', () => {
+  assert.ok(AI_PHRASES.length >= 60, `${AI_PHRASES.length}`);
+  const required = [
+    'I am writing to express my interest', 'I am excited to apply', 'I am thrilled', 'I have always been fascinated by', 'from a young age', "in today's fast-paced world",
+    'I believe I would be a great fit', 'I look forward to the opportunity to contribute', 'industry-leading', 'world-class', 'renowned', 'esteemed', 'prestigious',
+    'cutting-edge', 'innovative company', 'fast-paced environment', 'at the forefront', 'unique opportunity', 'passionate about', 'highly motivated', 'team player',
+    'results-driven', 'go-getter', 'proven track record', 'delve', 'leverage (verb)', 'harness', 'foster', 'bolster', 'underscore', 'showcase', 'embark on a journey',
+    'unwavering', 'resonate with', 'aligns perfectly with my values', 'realm', 'tapestry', 'testament', 'synergy', 'holistic approach', 'multifaceted', 'elevate',
+    'stands as / serves as a …', 'plays a pivotal role', ', highlighting my …', 'not only … but also', "it's not just X, it's Y", 'This experience taught me the importance of',
+    'three or more em dashes',
+  ];
+  const labels = AI_PHRASES.map(entry => entry.label);
+  for (const label of required) assert.ok(labels.includes(label), label);
+  assert.equal(new Set(labels).size, labels.length, 'labels are unique');
+  for (const entry of AI_PHRASES) {
+    assert.equal(typeof entry.label, 'string');
+    assert.ok(entry.label.length <= 60, entry.label);
+    assert.ok(!entry.pattern.global && entry.pattern.ignoreCase && entry.pattern.unicode, entry.label);
+    assert.ok(Object.isFrozen(entry));
+  }
+  const samples = {
+    'In today’s rapidly evolving world': "in today's fast-paced world", 'In today\'s fast-paced world': "in today's fast-paced world", 'not only fast but also cheap': 'not only … but also',
+    'I’ve always been fascinated by markets': 'I have always been fascinated by', 'Cutting edge research': 'cutting-edge', 'synergies across teams': 'synergy',
+    'leveraging my experience': 'leverage (verb)', 'I want to leverage data': 'leverage (verb)', 'This stands as a testament to': 'stands as / serves as a …',
+    'Music plays a pivotal role in my life': 'plays a pivotal role', 'I led the team, highlighting my commitment to': ', highlighting my …',
+    "It's not just a job, it's a calling": "it's not just X, it's Y", 'This experience taught me the importance of listening': 'This experience taught me the importance of',
+    'I believe I would be a great fit': 'I believe I would be a great fit', 'I look forward to the opportunity to contribute': 'I look forward to the opportunity to contribute',
+    'a world-renowned firm': 'renowned', 'an innovative company': 'innovative company', 'fostering collaboration': 'foster', 'bolstered': 'bolster',
+    'harnessing my skills': 'harness', 'this aligns with my values': 'aligns perfectly with my values', 'in the realm of finance': 'realm', 'elevate my game': 'elevate',
+  };
+  for (const [text, label] of Object.entries(samples)) assert.ok(AI_PHRASES.find(entry => entry.label === label).pattern.test(text), text);
+  const plain = [
+    'I built a robust parser using dynamic programming, analysed the competitive landscape and passed my driving test. I care about passion projects.',
+    'I served as treasurer of the society. The leveraged buyout used high leverage. I volunteered with a foster care charity.',
+    'Elevated blood pressure is a vital sign. We read the Old Testament. This highlights a crucial step. The results highlight how robust it is.',
+    'Our innovative design won. I played a key role. I was thrilled? No. The team stood firm.',
+  ].join(' ');
+  assert.deepEqual(AI_PHRASES.filter(entry => !entry.minCount && entry.pattern.test(plain)).map(entry => entry.label), [], 'common words and legitimate senses are not flagged');
+});
+
+test('phrases and spellings the student uses in their own writing samples are not flagged', () => {
+  const profile = { settings: { spelling: 'en-GB' }, writingSamples: [
+    { id: 's1', label: 'Blog', text: 'I am PASSIONATE about rowing — and early mornings — and cold rivers — honestly. I organized a regatta and organized the kit.', createdAt: '2026-12-01T00:00:00.000Z' },
+    { id: 's2', label: 'Essay', text: 'My favorite colour is green. My favourite book is long.' },
+  ] };
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} I am passionate about rowing — and coding — and teams — really. I organize events, delve into data, and my favorite color is blue.`;
+  const checks = checkDraft({ application: APP, draft, profile }).filter(check => ['ai_phrase', 'spelling_variant'].includes(check.code));
+  assert.deepEqual(checks.map(check => check.detail.match(/"([^"]+)"/)?.[1]), ['delve', 'favorite', 'color'],
+    'own phrases, own em-dash habit and own consistent spellings pass; mixed spellings (favorite/favourite) and new tells still flag');
+  const withoutSamples = checkDraft({ application: APP, draft, profile: { settings: { spelling: 'en-GB' } } }).filter(check => ['ai_phrase', 'spelling_variant'].includes(check.code));
+  assert.equal(withoutSamples.length, 6);
+  assert.ok(Array.isArray(checkDraft({ application: APP, draft, profile: { writingSamples: [null, { text: 5 }, 'x'] } })));
+});
+
+test('generic openings are flagged once, after skipping salutations and address lines', () => {
+  const letterBody = `${MOTIVATION_GOOD} ${TEAM_GOOD}`;
+  for (const opening of ['I am writing to express my interest in the internship.', 'From a young age I have loved building things.',"I'm excited to apply for this role.", 'I would like to apply for the internship.', 'Please accept my application for the role.', 'My name is Sam and I study maths.', 'As a highly motivated student, I want this.']) {
+    const draft = { ...clean(), coverLetter: `Sam Example\n12 Example Road\n5 December 2026\n\nDear Hiring Manager,\n\n${opening} ${letterBody}\n\nYours sincerely,\nSam` };
+    const checks = checkDraft({ application: APP, draft }).filter(check => check.target === 'coverLetter');
+    assert.deepEqual(codes(checks), ['coverLetter:generic_opening'], opening);
+  }
+  const answerDraft = clean();
+  answerDraft.answers[0].text = `I am writing to explain why I want this. ${MOTIVATION_GOOD}`;
+  assert.deepEqual(codes(checkDraft({ application: APP, draft: answerDraft })), ['why:generic_opening']);
+  const fine = { ...clean(), coverLetter: `Dear Hiring Manager,\n\nLast summer I rebuilt a charity’s booking system. ${letterBody}` };
+  assert.deepEqual(checkDraft({ application: APP, draft: fine }), []);
+});
+
+test('cover letter length is checked between 200 and 450 words and must name the company', () => {
+  const short = { ...clean(), coverLetter: 'I want to work at Acme. I build things.' };
+  assert.deepEqual(codes(checkDraft({ application: APP, draft: short })), ['coverLetter:cover_letter_length']);
+  const long = { ...clean(), coverLetter: `Acme ${words(460)}` };
+  assert.deepEqual(codes(checkDraft({ application: APP, draft: long })), ['coverLetter:cover_letter_length']);
+  const anonymous = { ...clean(), coverLetter: `${MOTIVATION_GOOD.replaceAll('Acme', 'your company')} ${TEAM_GOOD}` };
+  assert.deepEqual(codes(checkDraft({ application: APP, draft: anonymous })), ['coverLetter:company_not_named']);
+});
+
+test('not_first_person fires only on non-factual answers over 40 words', () => {
+  const third = 'The team delivered the project early after the group reorganised its weekly meetings and split the database work between two students who paired on the hardest queries. The department adopted the tool for the next term, and feedback from staff was positive about its reliability and speed overall in practice.';
+  const app = { company: 'Acme', questions: [{ id: 'other', text: 'Tell us about yourself.' }, { id: 'fact', text: 'What is your right to work status?' }, { id: 'tech', text: 'Explain the difference between a process and a thread.' }] };
+  const run = text => codes(checkDraft({ application: app, draft: { answers: [{ questionId: 'other', text }, { questionId: 'fact', text }, { questionId: 'tech', text }] } }));
+  assert.deepEqual(run(third), ['other:not_first_person']);
+  assert.deepEqual(run(third.split(' ').slice(0, 40).join(' ')), [], '40 words is not over 40');
+  assert.deepEqual(run(third.replace('two students', 'my two classmates')), []);
+  assert.deepEqual(run(third.replace('two students', 'two students (including me)')), []);
+});
+
+test('repeated_evidence fires when one fact backs more than two answers, matching codes to IDs', () => {
+  const app = { company: 'Acme', questions: ['a', 'b', 'c'].map(id => ({ id, text: 'Tell us about yourself.' })) };
+  const profile = { memories: [{ id: 'uuid-1', code: 'F7' }] };
+  const draft = { answers: [{ questionId: 'a', text: 'I code.', evidenceIds: ['uuid-1'] }, { questionId: 'b', text: 'I test.', evidenceIds: ['F7'] }, { questionId: 'c', text: 'I ship.', evidenceIds: ['uuid-1', 'uuid-1'] }] };
+  const checks = checkDraft({ application: app, draft, profile });
+  assert.deepEqual(checks, [{ target: 'draft', code: 'repeated_evidence', severity: 'improve', detail: 'Fact F7 is cited in 3 answers (a, b, c). Use a different example in at least one.' }]);
+  draft.answers.pop();
+  assert.deepEqual(checkDraft({ application: app, draft, profile }).filter(check => check.code === 'repeated_evidence'), []);
+});
+
+test('spelling_variant follows the profile setting and leaves proper nouns alone', () => {
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} I organized the backlog, analyzed the logs and changed the color scheme. Organizing it helped. The World Health Organization and Lincoln Center are names; ORGANIZE is a heading.`;
+  const gb = checkDraft({ application: APP, draft, profile: { settings: { spelling: 'en-GB' } } }).filter(check => check.code === 'spelling_variant');
+  assert.deepEqual(gb.map(check => check.detail.match(/"([^"]+)"[^"]+"([^"]+)"/).slice(1)), [['organized', 'organised'], ['analyzed', 'analysed'], ['color', 'colour'], ['Organizing', 'Organising']]);
+  assert.match(gb[0].detail, /^US spelling "organized"; your profile is set to UK English \(en-GB\)/);
+  assert.deepEqual(checkDraft({ application: APP, draft, profile: { settings: { spelling: 'auto' } } }).filter(check => check.code === 'spelling_variant'), []);
+  assert.deepEqual(checkDraft({ application: APP, draft, profile: {} }).filter(check => check.code === 'spelling_variant'), []);
+  const us = clean();
+  us.answers[1].text = `${TEAM_GOOD} I organised the programme, practised daily, held a licence and analysed the behaviour.`;
+  const usHits = checkDraft({ application: APP, draft: us, profile: { settings: { spelling: 'en-US' } } }).filter(check => check.code === 'spelling_variant');
+  assert.deepEqual(usHits.map(check => check.detail.match(/"([^"]+)"/)[1]), ['organised', 'analysed', 'behaviour'], 'ambiguous programme/practised/licence are not flagged');
+});
+
+test('spelling and phrase checks ignore URLs and code spans', () => {
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} See https://example.com/color-tools/organize and \`colorize(delve)\`.`;
+  assert.deepEqual(checkDraft({ application: APP, draft, profile: { settings: { spelling: 'en-GB' } } }), []);
+});
+
+test('SPELLING_PAIRS holds at least 80 unambiguous pairs with inflections', () => {
+  assert.ok(SPELLING_PAIRS.length >= 80, `${SPELLING_PAIRS.length}`);
+  const gb = new Set(SPELLING_PAIRS.map(pair => pair[0]));
+  const us = new Set(SPELLING_PAIRS.map(pair => pair[1]));
+  assert.equal(gb.size, SPELLING_PAIRS.length, 'no duplicate British forms');
+  for (const [b, a] of SPELLING_PAIRS) {
+    assert.match(b, /^[a-z]+$/); assert.match(a, /^[a-z]+$/);
+    assert.ok(!us.has(b) && !gb.has(a), `${b}/${a} is ambiguous`);
+  }
+  for (const pair of [['organise', 'organize'], ['organisation', 'organization'], ['analyse', 'analyze'], ['colour', 'color'], ['behaviour', 'behavior'], ['centre', 'center'], ['travelled', 'traveled'], ['emphasise', 'emphasize']]) {
+    assert.ok(SPELLING_PAIRS.some(([b, a]) => b === pair[0] && a === pair[1]), pair.join('/'));
+  }
+  for (const word of ['programme', 'program', 'licence', 'license', 'practise', 'practice', 'analyses', 'emphasis', 'advertise', 'cancelled']) {
+    assert.ok(!gb.has(word) && !us.has(word), `${word} must not be listed`);
+  }
+});
+
+test('checkDraft accepts every documented input shape without crashing', () => {
+  const shapes = [
+    undefined, {}, { application: null, draft: null, profile: null },
+    { application: { company: 'Acme' } },
+    { application: { questions: 'nope' }, draft: { answers: 'nope', coverLetter: 7 } },
+    { application: { company: 'Acme', questions: [null, 3, { id: 'q', text: null, maxWords: '100', maxChars: -5 }] }, draft: { answers: [null, { questionId: 'q', text: 42, evidenceIds: 'x', researchIds: null }] } },
+    { application: { company: 'Acme', role: 'Intern', questions: [{ id: 'q', text: 'Why us?' }], research: { companyFacts: [] } }, draft: { answers: [{ questionId: 'q', text: 'I like Acme.' }] }, profile: { settings: { spelling: 'en-GB' } } },
+    { application: APP, draft: { coverLetter: 'Short letter.' }, profile: { settings: null } },
+  ];
+  for (const shape of shapes) assert.ok(Array.isArray(checkDraft(shape)));
+  assert.deepEqual(codes(checkDraft({ application: APP })), ['why:missing_question', 'team:missing_question', 'rtw:missing_question']);
+  const numeric = checkDraft({ application: { company: 'Acme', questions: [{ id: 3, text: 'What is your nationality?' }] }, draft: { answers: [{ questionId: 3, text: 'British.' }] } });
+  assert.deepEqual(numeric, []);
+});
