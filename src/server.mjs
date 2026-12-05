@@ -161,7 +161,8 @@ function findApplication(profile, id) {
 // copying legacy .data/ once); an explicit `directory` wins.
 // With idleExitMs, onIdle runs once no request has arrived (and none is running) for
 // that long. An open workspace page polls every few seconds, which keeps the app up.
-export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle } = {}) {
+// `idleTimers` ({ setTimeout, clearTimeout }) exists so tests can fire the timer themselves.
+export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle, idleTimers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout } } = {}) {
   const { store, dataDir, migrated } = openStore({ directory, checkDraft });
   const provider = ai || createAI({ apiKey, model });
   const token = randomBytes(32).toString('hex');
@@ -216,12 +217,12 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
   });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
-  server.on('close', () => { clearTimeout(idleTimer); if (!closed) { closed = true; store.close(); } });
+  server.on('close', () => { if (idleTimer !== null) idleTimers.clearTimeout(idleTimer); if (!closed) { closed = true; store.close(); } });
   let idleTimer = null; let inFlight = 0;
   const armIdle = () => {
     if (!(idleExitMs > 0) || closed) return;
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (closed) return; if (inFlight) armIdle(); else onIdle?.(); }, idleExitMs);
+    if (idleTimer !== null) idleTimers.clearTimeout(idleTimer);
+    idleTimer = idleTimers.setTimeout(() => { if (closed) return; if (inFlight) armIdle(); else onIdle?.(); }, idleExitMs);
   };
   server.on('listening', armIdle);
   server.on('request', (req, res) => { inFlight++; armIdle(); res.once('close', () => { inFlight--; armIdle(); }); });
