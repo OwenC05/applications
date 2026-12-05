@@ -207,8 +207,9 @@ When pages are fetched:
   claim shows the same status, so research that couldn't be checked is
   labelled where you use it. A quote that wasn't found on its page must be fixed
   before the draft can be marked reviewed or submitted.
-- **No page scripts are run.** The check reads only the page's HTML. A page that
-  needs JavaScript to show its text therefore can't be checked, and is labelled
+- **No page scripts are run.** The check reads the page as it is downloaded. A
+  page that needs JavaScript to show its text therefore can't be checked, and is
+  labelled
   **Not checked** with that reason. The assistant should cite another page or
   the job posting instead.
 
