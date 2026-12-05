@@ -42,11 +42,6 @@ New here? Follow the [5-minute quickstart](docs/quickstart.md). It explains
 
 ## Install
 
-> **Not on GitHub's `main` branch yet.** The GitHub routes below read the
-> repository's default branch (`main`), which does not have the plugin yet. They
-> will work once the owner merges and pushes this work. Until then, use the zip
-> (Claude) or ask the owner.
-
 **Install from GitHub or the zip, not from a local folder.** Claude and Codex copy
 a local folder into their plugin cache as it is, including gitignored files such as
 `.env` (which may hold an API key) and `.data/` (old personal data). GitHub and the

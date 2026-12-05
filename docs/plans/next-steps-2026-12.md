@@ -12,17 +12,16 @@ Built on `feat/plugin-and-app` against the
 - **Everything is on `feat/plugin-and-app`:** W1–W9, including the review
   write-up ([docs/review-2026-12.md](../review-2026-12.md)) and the fixes from
   its final round.
-- **Not merged into `main` and not pushed.** GitHub's `main` still has the
-  October app, so the GitHub install routes in the README need that merge and a
-  push.
+- **Merged into `main` and pushed on 2026-12-05,** so the GitHub install
+  routes in the README read this version.
 
 | Stage | Status | What exists, and what is still open |
 |---|---|---|
-| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
+| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Done (owner):** merged into `main` and pushed (2026-12-05). **Open (owner):** the licence and open-source decision; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
 | **1. Skills-only plugin, then the quality check** | Built and evaluated; **human check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3), tuned over the eval iterations and updated for `verify_research` and cover-letter citations (W7). **Packaging:** both manifests (W4). **Evals:** [evaluation.md](../evaluation.md); see it for the latest pass. In pass 3, 8 of 9 cases passed every deterministic check, and a blind judge preferred the plugin to plain Claude in both comparison cases. Pass 4 ran on the research split: `verify_research` ran in every Claude run. **Open (owner):** the Stage 1 human check with 5 real postings, and its gate ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)). |
 | **2. Local MCP server on the shared data** | Built; **done-when met with synthetic students only** | The W7 evals drafted and saved validated drafts from confirmed facts in Claude Code and in Codex, on real postings with synthetic profiles. Not yet with a real student's own facts. See the notes below the table. |
 | **3. Local app as the workspace** | Built | See the notes below the table. |
-| **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** the GitHub install needs the merge to `main` and a push; the trial with 2 friends. |
+| **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** trying the GitHub install on each host; the trial with 2 friends. |
 | **5. Web and mobile** | Not started | |
 
 **Stage 2 notes**

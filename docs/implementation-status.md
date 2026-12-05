@@ -10,9 +10,8 @@ frozen. For the stage-by-stage view, see
 
 **Where it is.** Everything is on `feat/plugin-and-app`: W1–W9, including the
 review write-up ([review-2026-12.md](review-2026-12.md)) and the fixes from its
-final round. The branch is **not merged into `main` and not pushed**.
-GitHub's `main` still has the October app, so every GitHub install route in the
-README needs that merge and a push first.
+final round. It was **merged into `main` and pushed to GitHub on 2026-12-05**, so
+the GitHub install routes in the README read this version.
 
 | Piece | State | Workstream |
 |---|---|---|
@@ -79,7 +78,7 @@ pass 4.
   allowed the tools in advance), and `verify_research` in Codex;
 - `COPILOT_START_TIMEOUT_SECONDS` under Codex, which passes only a short list
   of environment variables;
-- installing from GitHub (needs the merge to `main` and a push);
+- installing from GitHub (the plugin is on `main` since 2026-12-05);
 - the update flow;
 - macOS.
 
