@@ -57,6 +57,7 @@ All schema output/error/refusal/incomplete handling validated; model-produced ev
 src/listings.mjs optional export parseListings(data) -> normalized application-input candidates with provenance; import fixed licensed tech repo only on user action, max 100 entries, UK filtering and actual source schema validation. No Trackr scraping. Finance supports manual entry equally.
 
 ## HTTP endpoints (server owned by Main)
+With COPILOT_IDLE_EXIT_MINUTES set (a positive number; the plugin sets it when it starts the app), the server logs one line and exits cleanly after that many minutes without an HTTP request; an open workspace page polls every 4 s (every 5 minutes while hidden), which keeps it running. Unset, as with npm start, it runs until stopped.
 GET /api/status -> {app:'application-copilot',provider:{configured,model},version,dataDir} (no token); version is read from package.json at runtime; dataDir is the resolved data folder. `app` lets the MCP server tell this app apart from an unrelated service on the port. No secrets.
 GET /api/profiles -> metadata[] (each with active:boolean and settings)
 PUT /api/active-profile {profileId} -> {activeProfileId}; the profile Claude/ChatGPT use (404 for an unknown profile). The workspace never sends the synthetic demo here: viewing it leaves the active profile unchanged.

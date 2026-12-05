@@ -17,7 +17,7 @@ export const AI_POLICY_LABELS = Object.freeze({
   conditional: 'AI allowed with conditions', own_draft_first: 'Write your own draft first', banned: 'AI-written applications not allowed'
 });
 export const AI_POLICY_BANNED_MESSAGE = 'This employer says applications must not be written with AI — write your own answers; use the assistant only for feedback if the policy allows';
-export const VERIFICATION_LABELS = Object.freeze({ verified: 'Verified', not_found: 'Excerpt not found', unreachable: 'Unreachable', blocked: 'Blocked', skipped: 'Not checked' });
+export const VERIFICATION_LABELS = Object.freeze({ verified: 'Verified', not_found: 'Excerpt not found', unreachable: 'Unreachable', blocked: 'Blocked', skipped: 'Not checked', unchecked: 'Not checked yet' });
 export const SEVERITY_LABELS = Object.freeze({ must_fix: 'Must fix', improve: 'Improve' });
 export const CHECK_LABELS = Object.freeze({
   missing_question: 'No answer yet', empty_answer: 'Empty answer', over_word_limit: 'Over the word limit',
@@ -29,7 +29,8 @@ export const CHECK_LABELS = Object.freeze({
   cover_letter_length: 'Cover letter length', generic_opening: 'Generic opening',
   carried_over: 'Carried over from an older draft', ai_policy_banned: 'Employer bans AI-written applications',
   evidence_withdrawn: 'A fact this answer used was corrected or removed — re-draft it',
-  role_changed: 'Written for an earlier version of this role'
+  role_changed: 'Written for an earlier version of this role',
+  motivation_without_fact: 'No reason from you — say why you want this', relative_date: 'Use a real date'
 });
 // One set of input limits, the same numbers as the store and the MCP tools. The local
 // server validates with these and the forms use them for maxlength/max.
@@ -58,6 +59,7 @@ const humanise = code => {
 const plural = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
 
 export const checkLabel = code => CHECK_LABELS[code] ?? humanise(code);
+export const verificationLabel = status => VERIFICATION_LABELS[status] ?? humanise(status);
 export const sourceLabel = kind => SOURCE_LABELS[kind || 'manual'] ?? humanise(kind);
 export const sectorLabel = sector => SECTOR_LABELS[sector] ?? humanise(sector);
 
@@ -276,9 +278,19 @@ function policyChange(saved = {}, value = {}) {
   let changed = false;
   if (str(value.status) !== policy.status) { policy.status = str(value.status); changed = true; }
   if (normaliseText(value.quote) !== normaliseText(policy.quote)) { policy.quote = normaliseText(value.quote); changed = true; }
-  if (normaliseUrl(value.url) !== normaliseUrl(policy.url)) { policy.url = normaliseText(value.url); changed = true; }
+  const keepsPosting = policy.url === POLICY_POSTING && normaliseText(value.url) === '';
+  if (!keepsPosting && normaliseUrl(value.url) !== normaliseUrl(policy.url)) { policy.url = normaliseText(value.url); changed = true; }
   if (dateOf(value.checkedAt) !== dateOf(policy.checkedAt)) { policy.checkedAt = dateOf(value.checkedAt); changed = true; }
   return changed ? policy : null;
+}
+// AI policy: what was found, and where and when, so "none found" never reads as a guarantee.
+// The url may be the literal 'posting' (the saved job description).
+export const POLICY_POSTING = 'posting';
+export const policyCheckedOn = policy => { const day = dateOf(policy?.checkedAt); return day ? formatDate(day) : ''; };
+export function policySummary(policy) {
+  const status = str(policy?.status) || 'unknown';
+  if (status === 'none_found') { const on = policyCheckedOn(policy); return `No AI policy found on the pages checked${on ? ` on ${on}` : ''}`; }
+  return AI_POLICY_LABELS[status] ?? humanise(status);
 }
 // The question rows a form shows: the saved questions minus the ones the student
 // removed, then the rows they added. Recomputed on every render, so a list changed

@@ -25,8 +25,8 @@ const heading = (eyebrow, title, intro = '') => `<header class="page-head"><p cl
 const appHref = app => `#applications/${encodeURIComponent(app.id)}`;
 const copyButton = (target, what) => button('Copy', 'copy-field', { cls: 'small', data: { target, what }, aria: `Copy ${what}` });
 
-const VERIFICATION_KIND = { verified: 'verified', not_found: 'stale', unreachable: 'pending', blocked: 'pending', skipped: 'neutral' };
-const VERIFICATION_ICON = { verified: '✓', not_found: '✗', unreachable: '!', blocked: '!', skipped: '–' };
+const VERIFICATION_KIND = { verified: 'verified', not_found: 'stale', unreachable: 'pending', blocked: 'pending', skipped: 'neutral', unchecked: 'neutral' };
+const VERIFICATION_ICON = { verified: '✓', not_found: '✗', unreachable: '!', blocked: '!', skipped: '–', unchecked: '…' };
 const DUE_KIND = { overdue: 'stale', urgent: 'stale', soon: 'pending', later: 'neutral', done: 'neutral' };
 const DRAFT_KIND = { none: 'neutral', stale: 'stale', needs_work: 'pending', ready: 'verified' };
 const RESEARCH_KIND = { none: 'neutral', researched: 'verified', incomplete: 'pending', outdated: 'stale' };
@@ -139,10 +139,22 @@ function howToCard() {
 // Applications list and new application
 // ---------------------------------------------------------------------------
 
+// "Saved job posting · checked 5 Dec 2026": where and when the AI policy was checked.
+function policySourceText(policy) {
+  const on = L.policyCheckedOn(policy);
+  const where = policy?.url === L.POLICY_POSTING ? 'Saved job posting' : policy?.url ? policy.url : 'source not saved';
+  return `${where} · ${on ? `checked ${on}` : 'check date not saved'}`;
+}
+function policySource(policy) {
+  if (!policy || (policy.status ?? 'unknown') === 'unknown') return '';
+  const on = L.policyCheckedOn(policy);
+  const where = policy.url === L.POLICY_POSTING ? 'Saved job posting' : policy.url ? link(policy.url) : '<span class="muted">Where it was checked was not saved</span>';
+  return `<p class="meta policy-source">Source: ${where} · ${on ? `checked ${esc(on)}` : 'check date not saved'}</p>`;
+}
 function policyBadge(app) {
-  const status = app.aiPolicy?.status;
-  if (status === 'banned') return badge('⚠ No AI writing', 'stale', L.AI_POLICY_LABELS.banned);
-  if (status === 'conditional' || status === 'own_draft_first') return badge('AI: conditions', 'pending', L.AI_POLICY_LABELS[status]);
+  const policy = app.aiPolicy; const status = policy?.status;
+  if (status === 'banned') return badge('⚠ No AI writing', 'stale', `${L.AI_POLICY_LABELS.banned}. ${policySourceText(policy)}`);
+  if (status === 'conditional' || status === 'own_draft_first') return badge('AI: conditions', 'pending', `${L.AI_POLICY_LABELS[status]}. ${policySourceText(policy)}`);
   return '';
 }
 export function applicationBadges(state, app, { compact = false } = {}) {
@@ -219,7 +231,7 @@ function newApplicationForm(state) {
 
 function policyBanner(app) {
   const policy = app.aiPolicy ?? { status: 'unknown' };
-  const source = [policy.quote ? `<blockquote class="excerpt">${esc(policy.quote)}</blockquote>` : '', policy.url ? `<p class="meta">Source: ${link(policy.url)}</p>` : '', policy.checkedAt ? `<p class="meta">Checked ${esc(L.formatDate(policy.checkedAt.slice(0, 10)) || policy.checkedAt)}</p>` : ''].join('');
+  const source = (policy.quote ? `<blockquote class="excerpt">${esc(policy.quote)}</blockquote>` : '') + policySource(policy);
   if (policy.status === 'banned') return `<div class="banner error" role="note"><strong>⚠ ${esc(L.AI_POLICY_BANNED_MESSAGE)}.</strong>${source}</div>`;
   if (policy.status === 'conditional' || policy.status === 'own_draft_first') return `<div class="banner warning" role="note"><strong>${esc(L.AI_POLICY_LABELS[policy.status])}.</strong> Follow the employer's conditions before using an assistant's wording.${source}</div>`;
   return '';
@@ -249,7 +261,7 @@ function jobSection(state, app) {
     <dl class="facts-list">
       <div><dt>Company</dt><dd>${esc(app.company)}</dd></div><div><dt>Role</dt><dd>${esc(app.role)}</dd></div>
       <div><dt>Links</dt><dd>${[app.url ? link(app.url, 'Job posting') : '', app.companyUrl ? link(app.companyUrl, 'Employer website') : ''].filter(Boolean).join(' · ') || '<span class="muted">None saved</span>'}</dd></div>
-      <div><dt>AI policy</dt><dd>${esc(L.AI_POLICY_LABELS[policy.status] ?? policy.status)}</dd></div>
+      <div><dt>AI policy</dt><dd>${esc(L.policySummary(policy))}${policy.quote && !['banned', 'conditional', 'own_draft_first'].includes(policy.status) ? `<blockquote class="excerpt">${esc(policy.quote)}</blockquote>` : ''}${policySource(policy)}</dd></div>
     </dl>
     <form id="track-form" class="track-form" data-scope="track:${esc(app.id)}" data-app="${esc(app.id)}">
       <label>Deadline<input type="date" name="deadline" value="${esc(app.deadline)}" data-field="${field('track:' + app.id, 'deadline')}"></label>
@@ -280,7 +292,7 @@ function jobSection(state, app) {
       <form id="policy-form" class="stack section-gap" data-scope="policy:${esc(app.id)}" data-app="${esc(app.id)}">
         <label>What the employer says<select name="status" data-field="${field('policy:' + app.id, 'status')}">${Object.entries(L.AI_POLICY_LABELS).map(([key, label]) => `<option value="${key}"${key === policy.status ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
         <label>Their exact words<textarea name="quote" rows="3" maxlength="${L.LIMITS.policyQuote}" data-field="${field('policy:' + app.id, 'quote')}">${esc(policy.quote)}</textarea></label>
-        <div class="form-grid"><label>Where it says so<input name="url" type="url" maxlength="${L.LIMITS.policyUrl}" value="${esc(policy.url)}" data-field="${field('policy:' + app.id, 'url')}" placeholder="https://"></label>
+        <div class="form-grid"><label>Where it says so<input name="url" type="url" maxlength="${L.LIMITS.policyUrl}" value="${esc(policy.url === L.POLICY_POSTING ? '' : policy.url)}" data-field="${field('policy:' + app.id, 'url')}" placeholder="${policy.url === L.POLICY_POSTING ? 'Saved job posting' : 'https://'}"></label>
         <label>Checked on<input name="checkedAt" type="date" value="${esc(/^\d{4}-\d{2}-\d{2}/.exec(policy.checkedAt)?.[0] ?? '')}" data-field="${field('policy:' + app.id, 'checkedAt')}"></label></div>
         <div class="actions"><button type="submit">Save AI policy</button></div>
       </form>
@@ -290,7 +302,7 @@ function jobSection(state, app) {
 function claimItem(claim, { inferred = false } = {}) {
   const status = claim.verification?.status ?? 'skipped';
   const sources = L.claimSources(claim);
-  const verification = `<span class="badge ${VERIFICATION_KIND[status] ?? 'neutral'}" title="${esc(claim.verification?.detail ?? 'Not checked.')}"><span aria-hidden="true">${VERIFICATION_ICON[status] ?? '–'}</span> ${esc(L.VERIFICATION_LABELS[status] ?? status)}</span>`;
+  const verification = `<span class="badge ${VERIFICATION_KIND[status] ?? 'neutral'}" title="${esc(claim.verification?.detail ?? 'Not checked.')}"><span aria-hidden="true">${VERIFICATION_ICON[status] ?? '–'}</span> ${esc(L.verificationLabel(status))}</span>`;
   return `<li class="claim"><div class="claim-head">${chip(claim.id)}${inferred ? badge('Inferred', 'neutral') : verification}${claim.publishedAt ? `<span class="meta">Published ${esc(L.formatDate(claim.publishedAt))}</span>` : ''}</div>
     <p>${esc(claim.text)}</p>
     ${claim.supportExcerpt ? `<blockquote class="excerpt">${esc(claim.supportExcerpt)}</blockquote>` : ''}
