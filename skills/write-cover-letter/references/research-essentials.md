@@ -47,7 +47,7 @@ List `unknowns`: things you looked for and couldn't find (e.g. "Which team inter
 1. `save_research` with `applicationId`, `summary` (3–5 sentences), the three lists, `unknowns` and `host`. It saves on this computer without going online: `"posting"` claims are checked against the saved posting straight away, and web claims are saved as `unchecked`.
 2. `verify_research` with `applicationId` checks each web excerpt on its live page:
    - `verified`: good.
-   - `not_found`: the excerpt isn't on the page. Re-copy it exactly, or replace the source, call `save_research` again with the same ids, then `verify_research` again.
+   - `not_found`: the excerpt isn't on the page. Re-copy it exactly, or replace the source, call `save_research` again with the same ids, then `verify_research` again. A saved draft that cites the claim gets `research_not_found` (must-fix, blocks `reviewed`): rewrite that part without the claim, or cite a verified claim, then check and save the draft again.
    - `skipped`: not a web page it can read, usually a PDF. Prefer an HTML page for the same fact; otherwise tell the student it couldn't be checked automatically.
    - `unreachable` or `blocked`: the page couldn't be fetched (common for job boards behind logins). For the posting itself, cite `"posting"`. For other claims, prefer another public source; otherwise keep the claim, tell the student it couldn't be checked automatically, and use it with care.
 3. If `verify_research` is refused (some hosts ask before a tool goes online) or the student declines it, carry on. The claims stay `unchecked` and can still be cited. Tell the student which employer claims are unchecked, and base the main reasons on `verified` or `"posting"` claims.

@@ -15,7 +15,7 @@
 // Why not `claude plugin eval`: see evals/README.md ("Why a custom runner").
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, createWriteStream } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, createWriteStream } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -148,36 +148,54 @@ export function killProcesses(list) {
 }
 
 // ---------------------------------------------------------------------------
-// §3 side effects: ~/.claude/plugins/data/application-copilot-inline/ and
-// ~/.claude/projects/<cwd-slug>/memory/. Removed only if absent before the first eval run
-// and still empty (directories only).
+// §3 side effects: ~/.claude/plugins/data/application-copilot-inline/ and the project folder
+// Claude Code makes for the run's cwd (WORK). Each is removed only if it was absent before the
+// first eval run and holds nothing but empty folders and subagent metadata (review L17).
 
 const SIDE_EFFECT_BASE = path.join(TMP_ROOT, 'side-effects-before.json');
-const inlineData = path.join(HOME, '.claude', 'plugins', 'data', 'application-copilot-inline');
-const projectsDir = path.join(HOME, '.claude', 'projects');
-const workSlugDirs = () => (existsSync(projectsDir) ? readdirSync(projectsDir).filter(n => /copilot-evals/iu.test(n)).map(n => path.join(projectsDir, n)) : []);
 
-function recordSideEffectBaseline() {
-  if (existsSync(SIDE_EFFECT_BASE)) return;
-  mkdirSync(TMP_ROOT, { recursive: true });
-  writeFileSync(SIDE_EFFECT_BASE, JSON.stringify({ recordedAt: new Date().toISOString(), inlineData: existsSync(inlineData), workSlugDirs: workSlugDirs().map(d => path.basename(d)) }, null, 2));
+// Claude Code names a project folder after its cwd, with every character that isn't a
+// letter or digit replaced by '-'. The harness's folder is that slug of WORK, matched
+// exactly: a user project whose name merely contains "copilot-evals" is never touched.
+export const projectSlug = dir => dir.replace(/[^A-Za-z0-9]/g, '-');
+export const isHarnessProjectDir = (name, work = WORK) => name === projectSlug(work);
+
+const sideEffectPaths = (home, work) => ({
+  inlineData: path.join(home, '.claude', 'plugins', 'data', 'application-copilot-inline'),
+  projectsDir: path.join(home, '.claude', 'projects'),
+  slug: projectSlug(work),
+});
+
+export function recordSideEffectBaseline({ home = HOME, work = WORK, baseFile = SIDE_EFFECT_BASE } = {}) {
+  if (existsSync(baseFile)) return;
+  const { inlineData, projectsDir, slug } = sideEffectPaths(home, work);
+  mkdirSync(path.dirname(baseFile), { recursive: true });
+  writeFileSync(baseFile, JSON.stringify({ recordedAt: new Date().toISOString(), inlineData: existsSync(inlineData), workSlugDirs: existsSync(path.join(projectsDir, slug)) ? [slug] : [] }, null, 2));
 }
 
 // Claude Code writes <session>/subagents/agent-*.meta.json (agent type, model, description) for
 // every Agent tool call even with --no-session-persistence. Those are the only files a run
-// leaves in the project folder; anything else keeps the folder for a human to look at.
+// leaves in the project folder; anything else, a link or junction included, keeps the folder
+// for a human to look at.
 const isSubagentMeta = p => /[\\/]subagents[\\/]agent-[\w-]+\.meta\.json$/u.test(p);
-const onlyEmptyDirs = dir => readdirSync(dir).every(name => { const p = path.join(dir, name); return statSync(p).isDirectory() ? onlyEmptyDirs(p) : isSubagentMeta(p); });
+const onlyEmptyDirs = dir => readdirSync(dir).every(name => {
+  const p = path.join(dir, name);
+  const st = lstatSync(p);
+  if (st.isSymbolicLink()) return false;
+  return st.isDirectory() ? onlyEmptyDirs(p) : isSubagentMeta(p);
+});
 
-export function cleanupSideEffects() {
-  const base = existsSync(SIDE_EFFECT_BASE) ? JSON.parse(readFileSync(SIDE_EFFECT_BASE, 'utf8')) : { inlineData: false, workSlugDirs: [] };
+export function cleanupSideEffects({ home = HOME, work = WORK, baseFile = SIDE_EFFECT_BASE } = {}) {
+  const base = existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, 'utf8')) : { inlineData: false, workSlugDirs: [] };
+  const { inlineData, projectsDir, slug } = sideEffectPaths(home, work);
   const report = [];
   const remove = (dir, label) => {
     if (!existsSync(dir)) return;
     if (onlyEmptyDirs(dir)) { rmSync(dir, { recursive: true, force: true }); report.push(`removed ${label}`); } else report.push(`KEPT ${label}: not empty`);
   };
   if (!base.inlineData) remove(inlineData, '~/.claude/plugins/data/application-copilot-inline');
-  for (const dir of workSlugDirs()) if (!base.workSlugDirs.includes(path.basename(dir))) remove(dir, `~/.claude/projects/${path.basename(dir)}`);
+  const own = existsSync(projectsDir) ? readdirSync(projectsDir).filter(name => isHarnessProjectDir(name, work)) : [];
+  for (const name of own) if (!(base.workSlugDirs ?? []).includes(slug)) remove(path.join(projectsDir, name), `~/.claude/projects/${name}`);
   return report;
 }
 
