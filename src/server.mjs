@@ -99,7 +99,8 @@ function aiPolicyInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(400, 'AI policy must be an object with a status.');
   const policy = { status: typeof value.status === 'string' ? value.status : '' };
   policy.quote = text(value.quote ?? '', 'AI policy quote', LIMITS.policyQuote, false);
-  policy.url = httpUrl(value.url, 'AI policy URL', LIMITS.policyUrl);
+  // 'posting' marks a policy found in the saved job description; the store decides whether it accepts it.
+  policy.url = value.url === 'posting' ? 'posting' : httpUrl(value.url, 'AI policy URL', LIMITS.policyUrl);
   if (value.checkedAt !== undefined && value.checkedAt !== '') {
     if (typeof value.checkedAt !== 'string' || value.checkedAt.length > 40) fail(400, 'AI policy check date must be YYYY-MM-DD.');
     policy.checkedAt = value.checkedAt.trim();
@@ -158,7 +159,9 @@ function findApplication(profile, id) {
 
 // The data folder comes from openStore (COPILOT_DATA_DIR, else the per-user folder,
 // copying legacy .data/ once); an explicit `directory` wins.
-export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft } = {}) {
+// With idleExitMs, onIdle runs once no request has arrived (and none is running) for
+// that long. An open workspace page polls every few seconds, which keeps the app up.
+export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft, idleExitMs = 0, onIdle } = {}) {
   const { store, dataDir, migrated } = openStore({ directory, checkDraft });
   const provider = ai || createAI({ apiKey, model });
   const token = randomBytes(32).toString('hex');
@@ -213,7 +216,15 @@ export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API
   });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
-  server.on('close', () => { if (!closed) { closed = true; store.close(); } });
+  server.on('close', () => { clearTimeout(idleTimer); if (!closed) { closed = true; store.close(); } });
+  let idleTimer = null; let inFlight = 0;
+  const armIdle = () => {
+    if (!(idleExitMs > 0) || closed) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (closed) return; if (inFlight) armIdle(); else onIdle?.(); }, idleExitMs);
+  };
+  server.on('listening', armIdle);
+  server.on('request', (req, res) => { inFlight++; armIdle(); res.once('close', () => { inFlight--; armIdle(); }); });
 
   async function runAI(profileId, appId, kind, task) {
     const key = profileId + ':' + (appId || 'interview') + ':' + kind;
@@ -450,15 +461,35 @@ export async function startServer(options = {}) {
 }
 // What the app prints when it starts. Claude and ChatGPT start their own copy of the
 // tools, which only sees these variables if they are set where those run too.
+// COPILOT_IDLE_EXIT_MINUTES (set by the plugin when it starts the app): stop after that
+// many minutes without a request. Unset means run until stopped, as with npm start.
+export function idleExitMinutes(env = process.env) {
+  const raw = env.COPILOT_IDLE_EXIT_MINUTES;
+  if (typeof raw !== 'string' || raw.trim() === '') return { minutes: 0 };
+  const minutes = Number(raw.trim());
+  if (!Number.isFinite(minutes) || minutes <= 0) return { minutes: 0, warning: 'COPILOT_IDLE_EXIT_MINUTES is not a positive number of minutes, so the app keeps running until you stop it.' };
+  return { minutes };
+}
 export function startupLines({ port, dataDir, migrated = false, env = process.env }) {
   const lines = ['Application Copilot is running at http://localhost:' + port, 'Data folder: ' + dataDir, 'Port: ' + port];
+  const idle = idleExitMinutes(env);
+  if (idle.minutes) lines.push('It stops after ' + idle.minutes + ' minute' + (idle.minutes === 1 ? '' : 's') + ' without requests; an open workspace page keeps it running.');
+  if (idle.warning) lines.push(idle.warning);
   if (['COPILOT_DATA_DIR', 'COPILOT_PORT', 'PORT'].some(name => typeof env[name] === 'string' && env[name].trim() !== '')) lines.push('Claude/ChatGPT use the default folder and port unless the same variables are set where they run.');
   if (migrated) lines.push('Copied your existing data from ' + LEGACY_DATA_DIR + ' into the data folder. The original was left in place.');
   lines.push('Local data only by default. Cloud AI requires a server-side key and per-profile opt-in.');
   return lines;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  startServer().then(app => {
+  const idle = idleExitMinutes(process.env);
+  let running = null;
+  const onIdle = async () => {
+    console.log('Stopped after ' + idle.minutes + ' minute' + (idle.minutes === 1 ? '' : 's') + ' without requests. Your data is saved; open the workspace from Claude or ChatGPT, or run npm start, to start it again.');
+    await running?.close();
+    process.exit(0);
+  };
+  startServer({ idleExitMs: idle.minutes * 60000, onIdle }).then(app => {
+    running = app;
     for (const line of startupLines({ port: app.server.address().port, dataDir: app.dataDir, migrated: app.migrated })) console.log(line);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => { await app.close(); process.exit(0); });
   }).catch(error => { console.error('Startup failed: ' + safeError(error, process.env.OPENAI_API_KEY)); process.exitCode = 1; });

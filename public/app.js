@@ -5,6 +5,9 @@ import * as V from './views.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const POLL_MS = 4000;
+// While the tab is hidden it stops polling but still tells the app it is open, so an
+// app started with an idle timeout keeps running for an open tab.
+const KEEP_ALIVE_MS = 5 * 60000;
 const state = {
   status: null, profiles: [], profile: null, interview: null, busy: false,
   route: L.parseHash(location.hash), today: L.localDate(), nowMs: Date.now(),
@@ -814,7 +817,12 @@ window.addEventListener('hashchange', () => {
   ensureInterview();
 });
 window.addEventListener('beforeunload', event => { if (edits.size) { event.preventDefault(); event.returnValue = ''; } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedulePoll(0); else clearTimeout(pollTimer); });
+let keepAliveTimer;
+document.addEventListener('visibilitychange', () => {
+  clearInterval(keepAliveTimer);
+  if (document.visibilityState === 'visible') schedulePoll(0);
+  else { clearTimeout(pollTimer); keepAliveTimer = setInterval(() => { fetch('/api/status', { cache: 'no-store' }).catch(() => {}); }, KEEP_ALIVE_MS); }
+});
 
 async function boot() {
   try {
