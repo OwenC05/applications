@@ -75,6 +75,9 @@ const ANSWER = {
   required: ['questionId', 'text'],
   additionalProperties: false,
 };
+// The cover letter's own citations, checked like an answer's. They go with coverLetter.
+const LETTER_EVIDENCE = { type: 'array', maxItems: 50, items: str('A confirmed fact code (F12) or fact id.', 200), description: 'The confirmed facts the cover letter relies on, as codes (F12) or ids. Send them with coverLetter; cite a motivation or interest fact for why the student wants this job.' };
+const LETTER_RESEARCH = { type: 'array', maxItems: 50, items: str('A research claim id, e.g. fact-1.', 40), description: 'The research claim ids the cover letter relies on. Send them with coverLetter.' };
 const claimSchema = ({ priority = false } = {}) => ({
   type: 'object',
   properties: {
@@ -166,6 +169,8 @@ function answerCounts(app, draft, sent = null) {
   });
 }
 const coverLetterCounts = text => (nonEmpty(text) ? { words: countWords(text), chars: countChars(text) } : null);
+// The cover-letter fields of a draft input, leaving out those not sent.
+const letterInput = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 
 function claimOut(claim) {
   return {
@@ -732,6 +737,7 @@ export function createTools({
             id: draft.id, current: isDraftCurrent(profile, app), stale: draft.stale === true, humanEdited: draft.humanEdited === true,
             mode: draft.mode, host: draft.host ?? '', createdAt: draft.createdAt ?? null,
             coverLetter: draft.coverLetter ?? '', coverLetterCounts: coverLetterCounts(draft.coverLetter),
+            coverLetterEvidence: (draft.coverLetterEvidenceIds ?? []).map(id => factRef(profile, id)), coverLetterResearchIds: draft.coverLetterResearchIds ?? [],
             answers: draft.answers.map(answer => ({
               questionId: answer.questionId, text: answer.text,
               ...(counts.get(answer.questionId) ?? { words: countWords(answer.text), chars: countChars(answer.text), maxWords: null, maxChars: null }),
@@ -783,7 +789,7 @@ export function createTools({
         aiPolicy: objectSchema({
           status: { type: 'string', enum: [...AI_POLICY_STATUSES], description: 'unknown (not checked), none_found, allowed, conditional, own_draft_first (the student writes first; AI may refine), or banned.' },
           quote: { type: 'string', maxLength: 1000, description: 'The employer\'s exact words about AI use.' },
-          url: { type: 'string', maxLength: 2000, pattern: `^(${URL_PATTERN.slice(1, -1)})?$`, description: 'Where the policy was found (http or https).' },
+          url: { type: 'string', maxLength: 2000, pattern: `^(posting|${URL_PATTERN.slice(1, -1)})?$`, description: 'Where the policy was found: an http(s) URL, or "posting" when the saved job description states it.' },
         }, ['status'], 'The employer\'s stated policy on AI-written applications (from the posting, form or careers site). The check date is set for you.'),
       }),
       annotations: writes(),
@@ -937,18 +943,20 @@ export function createTools({
     {
       name: 'check_draft',
       title: 'Check a draft without saving',
-      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds must be confirmed facts (F-codes or ids) and researchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft.',
+      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds and coverLetterEvidenceIds must be confirmed facts (F-codes or ids), researchIds and coverLetterResearchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
         coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter text, if you wrote one.' },
+        coverLetterEvidenceIds: LETTER_EVIDENCE,
+        coverLetterResearchIds: LETTER_RESEARCH,
         answers: { type: 'array', maxItems: 100, items: ANSWER, description: 'The answers to check; [] for a cover letter only. Questions you leave out are checked as they would be saved (carried over from the current draft, or empty).' },
       }, ['applicationId', 'answers']),
       annotations: READ_ONLY,
-      handler: ({ profileId, applicationId, coverLetter, answers }) => {
+      handler: ({ profileId, applicationId, coverLetter, coverLetterEvidenceIds, coverLetterResearchIds, answers }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
-        const draft = run(() => s.previewHostDraft(profile.id, app.id, { answers, ...(coverLetter !== undefined ? { coverLetter } : {}) }));
+        const draft = run(() => s.previewHostDraft(profile.id, app.id, { answers, ...letterInput({ coverLetter, coverLetterEvidenceIds, coverLetterResearchIds }) }));
         const whole = !answers.length && coverLetter === undefined;
         const sent = new Set(answers.map(answer => answer.questionId));
         const inScope = check => whole || check.target === 'draft' || sent.has(check.target) || (check.target === 'coverLetter' && coverLetter !== undefined);
@@ -968,12 +976,14 @@ export function createTools({
     {
       name: 'save_draft',
       title: 'Save a draft',
-      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer must be truthful and cite the confirmed facts (evidenceIds) and research claims (researchIds) it relies on.',
+      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer and the cover letter must be truthful and cite the confirmed facts and research claims they rely on: evidenceIds and researchIds for an answer, coverLetterEvidenceIds and coverLetterResearchIds for the letter.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
         baseDraftId: { type: ['string', 'null'], maxLength: 200, description: 'The current draft id from get_application, or null when the application has no draft yet.' },
-        coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter; omit to keep the current one.' },
+        coverLetter: { type: 'string', maxLength: 100000, description: 'The cover letter; omit to keep the current one (and its citations).' },
+        coverLetterEvidenceIds: LETTER_EVIDENCE,
+        coverLetterResearchIds: LETTER_RESEARCH,
         answers: { type: 'array', maxItems: 100, items: ANSWER, description: 'The answers you wrote or changed; [] when saving only a cover letter. Others carry over.' },
         missingFacts: { type: 'array', maxItems: 100, items: str('A fact the student still needs to supply.', 2000), description: 'Open questions for the student: facts the answers would need but that are not confirmed.' },
         critique: objectSchema({
@@ -991,14 +1001,14 @@ export function createTools({
         host: HOST_FIELD,
       }, ['applicationId', 'baseDraftId', 'answers']),
       annotations: writes(),
-      handler: ({ profileId, applicationId, baseDraftId, coverLetter, answers, missingFacts, critique, host }) => {
+      handler: ({ profileId, applicationId, baseDraftId, coverLetter, coverLetterEvidenceIds, coverLetterResearchIds, answers, missingFacts, critique, host }) => {
         const { s, profile } = context(profileId);
         const app = findApp(profile, applicationId);
         let updated;
         try {
           updated = s.saveHostDraft(profile.id, app.id, {
-            baseDraftId, answers,
-            ...(coverLetter !== undefined ? { coverLetter } : {}), ...(missingFacts !== undefined ? { missingFacts } : {}),
+            baseDraftId, answers, ...letterInput({ coverLetter, coverLetterEvidenceIds, coverLetterResearchIds }),
+            ...(missingFacts !== undefined ? { missingFacts } : {}),
             ...(critique !== undefined ? { critique } : {}), ...(host !== undefined ? { host } : {}),
           });
         } catch (error) {

@@ -750,9 +750,9 @@ export function checkDraft({ application, draft, profile } = {}) {
     const words = countWords(coverLetter);
     if (words < 200) add('coverLetter', 'cover_letter_length', `${wordLabel(words, 'word')}. Most cover letters need 200 to 450 words to make a specific case.`);
     else if (words > 450) add('coverLetter', 'cover_letter_length', `${wordLabel(words, 'word')}. Aim for 450 or fewer; recruiters skim.`);
-    // The cover letter's citations are the draft-level evidenceIds. For host drafts the store
-    // sets these to every fact the answers cite (there is no separate cover-letter list).
-    motivationFact('coverLetter', asArray(current.evidenceIds).filter(ref => isText(ref) && ref.trim()));
+    // The cover letter's own citations (coverLetterEvidenceIds) when the draft has them; older
+    // drafts have only the draft-level evidenceIds, the union of everything cited.
+    motivationFact('coverLetter', asArray(Array.isArray(current.coverLetterEvidenceIds) ? current.coverLetterEvidenceIds : current.evidenceIds).filter(ref => isText(ref) && ref.trim()));
     proseChecks('coverLetter', coverLetter, { isCoverLetter: true });
   }
 

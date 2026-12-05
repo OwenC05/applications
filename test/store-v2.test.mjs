@@ -407,7 +407,7 @@ test('saveHostDraft guards the base draft and normalises fact codes to UUIDs', t
     critique: { summary: 'Mostly specific.', issues: [{ target: 'why', category: 'specificity', severity: 'improve', detail: 'Name the client sector.' }] }
   });
   const d = profile.applications[0].draft;
-  assert.deepEqual(Object.keys(d).sort(), ['answers', 'brainRevision', 'checks', 'coverLetter', 'createdAt', 'critique', 'evidenceIds', 'host', 'humanEdited', 'id', 'inputRevision', 'missingFacts', 'mode', 'researchId', 'researchIds', 'roleRevision', 'stale', 'warnings'].sort());
+  assert.deepEqual(Object.keys(d).sort(), ['answers', 'brainRevision', 'checks', 'coverLetter', 'coverLetterEvidenceIds', 'coverLetterResearchIds', 'createdAt', 'critique', 'evidenceIds', 'host', 'humanEdited', 'id', 'inputRevision', 'missingFacts', 'mode', 'researchId', 'researchIds', 'roleRevision', 'stale', 'warnings'].sort());
   assert.equal(d.mode, 'host'); assert.equal(d.stale, false); assert.equal(d.humanEdited, false); assert.equal(d.host, 'claude');
   assert.deepEqual(d.answers[0].evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.researchIds, ['fact-1', 'pri-1']);
   assert.deepEqual([d.brainRevision, d.inputRevision, d.researchId], [profile.brainRevision, 0, profile.applications[0].research.id]);
@@ -503,6 +503,51 @@ test('previousDrafts keeps the 5 newest replaced drafts, newest first, across ev
   // Forgetting a fact erases derived prose, previous drafts included.
   profile = store.deleteMemory(p.id, 'F1');
   assert.deepEqual(profile.applications[0].previousDrafts, []); assert.equal(profile.applications[0].draft, null);
+});
+
+test('the cover letter cites facts and research like an answer, and its citations carry over under the same rules', t => {
+  const { store, directory, p, a } = hostSetup(t);
+  const ids = Object.fromEntries(p.memories.map(m => [m.code, m.id]));
+  const letter = 'Dear Synthetic Consulting, I want to advise public bodies.';
+  // Checked exactly like an answer's citations, in the same single 422.
+  assert.throws(() => store.saveHostDraft(p.id, a.id, { baseDraftId: null, coverLetter: letter, coverLetterEvidenceIds: ['F3', 'F9'], coverLetterResearchIds: ['ghost'], answers: [{ questionId: 'why', text: 'Synthetic.', evidenceIds: ['F8'] }] }),
+    { status: 422, details: { unknownQuestionIds: [], badEvidenceIds: ['F8', 'F3', 'F9'], badResearchIds: ['ghost'] } });
+  rejected(() => store.saveHostDraft(p.id, a.id, { baseDraftId: null, coverLetterEvidenceIds: ['F1'], answers: [] }), 400, /go with coverLetter/);
+  rejected(() => store.previewHostDraft(p.id, a.id, { coverLetterResearchIds: ['fact-1'], answers: [] }), 400, /go with coverLetter/);
+
+  let d = store.saveHostDraft(p.id, a.id, { baseDraftId: null, coverLetter: letter, coverLetterEvidenceIds: ['F1', 'f1'], coverLetterResearchIds: ['fact-1'], answers: [{ questionId: 'why', text: 'Synthetic.', evidenceIds: ['F2'], researchIds: ['req-1'] }] }).applications[0].draft;
+  assert.deepEqual([d.coverLetterEvidenceIds, d.coverLetterResearchIds], [[ids.F1], ['fact-1']], 'codes become ids, without duplicates');
+  assert.deepEqual([d.evidenceIds, d.researchIds], [[ids.F2, ids.F1], ['req-1', 'fact-1']], 'draft-level citations are the union of the answers\' and the letter\'s');
+  // A letter saved without citations cites nothing; a partial save without the letter keeps them.
+  d = store.saveHostDraft(p.id, a.id, { baseDraftId: d.id, answers: [{ questionId: 'team', text: 'Synthetic team.' }] }).applications[0].draft;
+  assert.deepEqual([d.coverLetter, d.coverLetterEvidenceIds, d.coverLetterResearchIds, d.warnings], [letter, [ids.F1], ['fact-1'], []]);
+  assert.ok(!d.checks.some(check => check.target === 'coverLetter' && ['carried_over', 'evidence_withdrawn'].includes(check.code)));
+
+  // Superseding a fact the letter cites: carried over with a must_fix evidence_withdrawn, like an answer.
+  const { created } = store.proposeMemories(p.id, [fact('Synthetic analysis fact, revised.', { supersedes: ids.F1 })]);
+  store.reviewMemory(p.id, created[0].code, { action: 'confirm' });
+  d = store.saveHostDraft(p.id, a.id, { baseDraftId: d.id, answers: [{ questionId: 'team', text: 'Synthetic team, again.' }] }).applications[0].draft;
+  assert.equal(d.coverLetter, letter, 'the text is carried over unchanged');
+  assert.deepEqual([d.coverLetterEvidenceIds, d.coverLetterResearchIds], [[], ['fact-1']]);
+  assert.ok(d.warnings.includes('The carried-over cover letter cited facts or research that are no longer current; those citations were dropped.'));
+  const letterChecks = d.checks.filter(check => check.target === 'coverLetter').map(check => `${check.code}:${check.severity}`);
+  assert.ok(letterChecks.includes('evidence_withdrawn:must_fix') && letterChecks.includes('carried_over:improve'), letterChecks.join(', '));
+  assert.ok(!d.evidenceIds.includes(ids.F1));
+  d = store.saveHostDraft(p.id, a.id, { baseDraftId: d.id, coverLetter: letter, coverLetterEvidenceIds: [created[0].code], answers: [] }).applications[0].draft;
+  assert.ok(!d.checks.some(check => check.target === 'coverLetter' && check.code === 'evidence_withdrawn'), 're-saving the letter clears it');
+  assert.deepEqual(d.coverLetterEvidenceIds, [created[0].id]);
+
+  // A host draft saved before these fields existed still loads, and its letter carries over citing nothing.
+  const file = join(directory, 'state.json');
+  const state = JSON.parse(readFileSync(file, 'utf8'));
+  const stored = state.profiles.find(profile => profile.id === p.id).applications[0].draft;
+  delete stored.coverLetterEvidenceIds; delete stored.coverLetterResearchIds;
+  writeFileSync(file, JSON.stringify(state));
+  const older = new BrainStore({ directory });
+  t.after(() => older.close());
+  assert.equal(older.getProfile(p.id).applications[0].draft.coverLetterEvidenceIds, undefined);
+  d = older.saveHostDraft(p.id, a.id, { baseDraftId: d.id, answers: [] }).applications[0].draft;
+  assert.deepEqual([d.coverLetter, d.coverLetterEvidenceIds, d.coverLetterResearchIds, d.warnings], [letter, [], [], []]);
 });
 
 test('previewHostDraft returns exactly what a following save stores, without saving', t => {
@@ -676,6 +721,11 @@ test('aiPolicy: defaults, validation, no revision bumps, and a must_fix check wh
   assert.deepEqual(profile.applications[0].draft.checks.at(-1), expected, 'kept after a human edit');
   profile = store.updateApplication(p.id, a.id, { aiPolicy: { status: 'allowed' } });
   assert.deepEqual(profile.applications[0].aiPolicy, { status: 'allowed', quote: '', url: '', checkedAt: '' }, 'missing keys default');
+  // A policy stated in the posting itself cites the saved job description, like a research claim.
+  const inPosting = { status: 'conditional', quote: 'You may use AI to check spelling only.', url: 'posting', checkedAt: '2026-12-05' };
+  assert.deepEqual(store.updateApplication(p.id, a.id, { aiPolicy: inPosting }).applications[0].aiPolicy, inPosting);
+  for (const url of ['Posting', 'postings', 'job-ad', 'ftp://example.com']) rejected(() => store.updateApplication(p.id, a.id, { aiPolicy: { ...inPosting, url } }), 400, /Invalid aiPolicy url/);
+  profile = store.updateApplication(p.id, a.id, { aiPolicy: { status: 'allowed' } });
   profile = store.saveHostDraft(p.id, a.id, { baseDraftId: profile.applications[0].draft.id, answers: [] });
   assert.equal(profile.applications[0].draft.checks.some(c => c.code === 'ai_policy_banned'), false);
 

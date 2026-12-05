@@ -246,6 +246,11 @@ test('happy path: every tool in a realistic order', async () => {
   assert.equal(updated.application.aiPolicy.status, 'allowed');
   assert.equal(updated.application.aiPolicy.checkedAt, CLOCK().toISOString());
   assert.equal(updated.researchKept, false);
+  // A policy stated in the posting cites it as "posting"; anything else that is not http(s) is refused.
+  const inPosting = await ok('save_application', { applicationId: appId, aiPolicy: { status: 'allowed', quote: 'You may use AI tools to refine your answers.', url: 'posting' } });
+  assert.equal(inPosting.application.aiPolicy.url, 'posting');
+  await fails('save_application', { applicationId: appId, aiPolicy: { status: 'allowed', url: 'job-ad' } }, /aiPolicy\.url/);
+  await ok('save_application', { applicationId: appId, aiPolicy: { status: 'allowed', quote: 'You may use AI tools to refine your answers.', url: 'https://northwind.example/careers/ai' } });
   const added = await ok('save_application', { applicationId: appId, addQuestions: [{ text: 'What is your expected graduation date?', maxChars: 100 }, { text: 'Why do you want to join Northwind Analytics?' }] });
   assert.deepEqual(added.application.questions.map(q => q.id), ['q1', 'q2', 'q3']);
   assert.deepEqual(added.skippedQuestions, ['Why do you want to join Northwind Analytics?']);
@@ -621,6 +626,44 @@ test('save_research skips weak posting excerpts instead of reporting them not fo
   assert.match(byId.weak.detail, /too weak to verify/);
   assert.equal(byId.strong.status, 'verified');
   assert.equal(net.calls.length, 0, 'posting claims are checked locally');
+});
+
+test('cover-letter citations: checked and stored like an answer\'s, shown by get_application and the export, and used by motivation_without_fact', async () => {
+  const { ok, fails, store } = harness();
+  const profileId = (await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] })).profile.id;
+  await ok('propose_facts', { facts: [
+    { category: 'motivation', label: 'Why tech (synthetic)', content: 'I want to build tools that people use every day.' },
+    { category: 'experience', label: 'Shop job (synthetic)', content: 'I sold stationery to schools every Saturday for a year.' },
+  ] });
+  store.reviewMemories(profileId, [{ memoryId: 'F1', action: 'confirm' }, { memoryId: 'F2', action: 'confirm' }], { via: 'app' });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Requirements: SQL and curiosity about data.', questions: [{ id: 'q1', text: 'Why do you want to join Acme?' }] })).application;
+  await ok('save_research', { applicationId: app.id, summary: 'Synthetic.', companyFacts: [{ id: 'fact-data', text: 'Acme wants curious interns.', sourceUrls: ['posting'], excerpt: 'curiosity about data' }], requirements: [{ id: 'req-sql', text: 'SQL.', sourceUrls: ['posting'], excerpt: 'Requirements: SQL' }] });
+  const answer = { questionId: 'q1', text: 'I want to join Acme because I want to build tools that people use every day.', evidenceIds: ['F1'] };
+  const letter = 'Dear Acme team, I sold stationery to schools every Saturday for a year, and I want to build tools that people use every day at Acme.';
+  const letterFlags = result => [...result.checks.mustFix, ...result.checks.improve].filter(check => check.target === 'coverLetter').map(check => check.code);
+
+  // The letter is judged on its own citations, not on what the answers cite.
+  const uncited = await ok('check_draft', { applicationId: app.id, answers: [answer], coverLetter: letter });
+  assert.ok(letterFlags(uncited).includes('motivation_without_fact'), letterFlags(uncited).join(', '));
+  const cited = await ok('check_draft', { applicationId: app.id, answers: [answer], coverLetter: letter, coverLetterEvidenceIds: ['F1', 'F2'], coverLetterResearchIds: ['fact-data'] });
+  assert.ok(!letterFlags(cited).includes('motivation_without_fact'), letterFlags(cited).join(', '));
+  await fails('check_draft', { applicationId: app.id, answers: [], coverLetter: letter, coverLetterEvidenceIds: ['F9'], coverLetterResearchIds: ['ghost'] }, /F9 \(no such fact\)/, /research IDs not in this application's research: ghost/);
+  await fails('save_draft', { applicationId: app.id, baseDraftId: null, answers: [], coverLetterEvidenceIds: ['F1'] }, /go with coverLetter/);
+
+  const saved = await ok('save_draft', { applicationId: app.id, baseDraftId: null, host: 'claude', answers: [answer], coverLetter: letter, coverLetterEvidenceIds: ['F1', 'F2'], coverLetterResearchIds: ['fact-data'] });
+  const full = await ok('get_application', { applicationId: app.id });
+  const ids = Object.fromEntries(store.getProfile(profileId).memories.map(m => [m.code, m.id]));
+  assert.deepEqual(full.draft.coverLetterEvidence, [{ id: ids.F1, code: 'F1' }, { id: ids.F2, code: 'F2' }]);
+  assert.deepEqual(full.draft.coverLetterResearchIds, ['fact-data']);
+  assert.deepEqual(full.draft.answers[0].evidence, [{ id: ids.F1, code: 'F1' }], 'shown the same way as an answer\'s');
+
+  // The export shows a citation problem on the letter as an open item, as it does for an answer.
+  const { created } = store.proposeMemories(profileId, [{ category: 'experience', label: 'Shop job (synthetic)', content: 'I sold stationery to schools every Saturday for two years.', supersedes: ids.F2 }]);
+  store.reviewMemory(profileId, created[0].code, { action: 'confirm' });
+  const carried = await ok('save_draft', { applicationId: app.id, baseDraftId: saved.draftId, answers: [] });
+  assert.ok(carried.checks.mustFix.some(check => check.target === 'coverLetter' && check.code === 'evidence_withdrawn' && /F2 was replaced by F3; re-draft the cover letter from current facts\./.test(check.detail)), JSON.stringify(carried.checks.mustFix));
+  const exported = await ok('export_application', { applicationId: app.id, format: 'markdown' });
+  assert.match(exported.text, /- Cover letter: F2 was replaced by F3; re-draft the cover letter from current facts\./);
 });
 
 test('check_draft for a cover letter only, and for the whole saved draft', async () => {
