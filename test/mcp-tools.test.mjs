@@ -824,7 +824,9 @@ test('M10: verification that finds a cited claim missing moves a reviewed applic
   // It can be neither reviewed nor submitted until q1 is fixed.
   const refused = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed" and "submitted": q1 \(research_not_found\)/);
   assert.doesNotMatch(refused, /object Object/);
-  await fails('update_application_status', { applicationId: app.id, event: 'submitted' }, /q1 \(research_not_found\)|Record "reviewed" first/);
+  // "submitted" gets the same refusal as "reviewed" (the store checks blocking checks first), not "review first".
+  const notSent = await fails('update_application_status', { applicationId: app.id, event: 'submitted' }, /^Fix these before recording the application submitted: q1 \(research_not_found\)\./, /Details: checks that block "reviewed" and "submitted": q1 \(research_not_found\)\.$/);
+  assert.doesNotMatch(notSent, /object Object|Record "reviewed" first/);
 
   // Checked again with nothing new: no reopening to report, and the usual wording.
   const again = await ok('verify_research', { applicationId: app.id, claimIds: ['fact-leeds'] });
