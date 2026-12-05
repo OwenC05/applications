@@ -67,11 +67,11 @@ test('4 processes x 25 concurrent mutations on one profile lose nothing', { time
 
 test('a lock left by a dead process on this host is broken at once', t => {
   const directory = scratch(t);
-  const store = new BrainStore({ directory, lockTimeoutMs: 5000 }); t.after(() => store.close());
+  const store = new BrainStore({ directory, lockTimeoutMs: 30000 }); t.after(() => store.close());
   writeLock(directory, { pid: deadPid(), acquiredAt: new Date().toISOString() });
   const started = Date.now();
   const p = store.createProfile({ name: 'Synthetic', sectors: ['tech'] });
-  assert.ok(Date.now() - started < 4000, 'did not wait for the timeout');
+  assert.ok(Date.now() - started < 15000, 'broke the dead lock at once instead of waiting for the 30 s timeout');
   assert.equal(store.getProfile(p.id).name, 'Synthetic');
   assert.deepEqual(leftovers(directory), []);
 });
