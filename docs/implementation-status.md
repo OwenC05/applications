@@ -78,7 +78,7 @@ pass 4.
   allowed the tools in advance), and `verify_research` in Codex;
 - `COPILOT_START_TIMEOUT_SECONDS` under Codex, which passes only a short list
   of environment variables;
-- installing from GitHub (the plugin is on `main` since 2026-12-05);
+- installing from GitHub in Claude Desktop/Cowork, ChatGPT desktop and Codex (the Claude Code CLI install from GitHub works: verified 2026-12-05 with a throw-away plugin cache, 0.2.0 with 4 skills and 19 tools);
 - the update flow;
 - macOS.
 

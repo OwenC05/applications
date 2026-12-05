@@ -90,8 +90,7 @@ the next session on.
 To try the zip for one session only:
 `claude --plugin-dir application-copilot-0.2.0.zip`.
 
-- **Verified:** loading the folder or the zip with `--plugin-dir`, and installing from a local folder or a local git repository.
-- **Not verified:** installing from GitHub.
+- **Verified:** loading the folder or the zip with `--plugin-dir`, installing from a local folder or a local git repository, and installing from GitHub with the shell commands above (2026-12-05: the plugin's server listed all 19 tools).
 
 ### ChatGPT desktop and Codex
 

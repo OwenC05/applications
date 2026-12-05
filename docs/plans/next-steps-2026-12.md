@@ -106,7 +106,7 @@ the same file; see it for the current state rather than the counts here.
 - Claude Desktop and Cowork in the GUI, including **Upload plugin**;
 - the ChatGPT desktop app in the GUI;
 - macOS;
-- installing from GitHub;
+- installing from GitHub in Claude Desktop/Cowork, ChatGPT desktop and Codex (the Claude Code CLI install from GitHub was verified on 2026-12-05);
 - the update flow;
 - the hosts' approval prompts for `verify_research`, and `verify_research` in
   Codex;
