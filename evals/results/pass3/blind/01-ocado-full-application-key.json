@@ -1,0 +1,12 @@
+{
+  "caseId": "01-ocado-full-application",
+  "X": "baseline",
+  "Y": "plugin",
+  "pluginRun": "01-ocado-full-application__plugin__opus__2026-12-05T17-20-15",
+  "baselineRun": "01-ocado-full-application__baseline__opus__2026-12-05T17-02-27",
+  "sources": {
+    "plugin": "saved draft",
+    "baseline": "final message"
+  },
+  "packedAt": "2026-12-05T17:25:05.913Z"
+}

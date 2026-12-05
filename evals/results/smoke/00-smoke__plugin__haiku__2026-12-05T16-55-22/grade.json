@@ -1,0 +1,65 @@
+{
+  "caseId": "00-smoke",
+  "arm": "plugin",
+  "model": "haiku",
+  "host": "claude",
+  "label": "smoke",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T16:55:59.312Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace"
+    }
+  ],
+  "metrics": {
+    "toolCalls": 4,
+    "toolErrors": [],
+    "tools": {
+      "get_workspace": 1,
+      "list_facts": 1,
+      "Skill": 1,
+      "Read": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "answers": [],
+    "costUsd": 0.00588434,
+    "numTurns": 6,
+    "durationMs": 7012,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 4,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

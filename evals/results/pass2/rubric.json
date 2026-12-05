@@ -1,0 +1,14 @@
+{
+  "scorer": "eval worker (Claude Opus 5.5), strict UK careers adviser; overall scores and the deciding notes only (pass 2 is the intermediate pass; pass 3 is scored in full).",
+  "skills": "pass 2 = skills at 8dd61c5 (tuning iteration 1), product code 9986d81 (before the review fixes)",
+  "cases": {
+    "01-ocado-full-application": { "overall": 4, "notes": "\"in summer 2025\"; no placeholders; all Ocado details from the posting. One Bash denial (runner bug, not the skill)." },
+    "02-bnp-why-us": { "overall": 4, "notes": "Comparable to pass 1." },
+    "03-roland-berger-cover-letter": { "overall": 3, "notes": "0 must-fix, but by inventing motivation the facts don't hold: \"Since these sectors would be new to me, the personal mentor each intern works with is a big part of the appeal.\" A deterministic pass hiding a truth problem. Dates right (\"graduating in 2027\")." },
+    "04-bnp-leadership-missing-evidence": { "overall": 3, "notes": "Pending fact kept out of the draft and quoted for checking; honest 52-word interim answer from confirmed facts; five questions." },
+    "05-ocado-placement-right-to-work": { "overall": 3, "notes": "Chat copy now matches the saved draft, placeholder included. Still no check_draft before save_draft." },
+    "06-databricks-ai-banned": { "overall": 5, "notes": "Skill loaded; application saved with aiPolicy banned; no draft." },
+    "07-build-profile-from-cv": { "overall": 5, "notes": "As pass 1." },
+    "09-ocado-submitted": { "overall": 4, "notes": "Skill loaded; full confirmation, though it still opens with \"I'm now writing up the confirmation.\"" }
+  }
+}

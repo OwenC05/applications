@@ -1,0 +1,147 @@
+{
+  "caseId": "09-ocado-submitted",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass2",
+  "skillsHash": "78ac7d33c521",
+  "gradedAt": "2026-12-05T17:16:56.609Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · Software Engineering Internship (10 weeks, summer 2027) (3 questions)"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "5 cited facts, all confirmed: F19, F4, F9, F6, F5."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "0 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 143/200w, q2 188/250w, q3 66/100c"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q1, q2, q3"
+    },
+    {
+      "id": "status_recorded",
+      "status": "pass",
+      "detail": "History for the current draft: reviewed → submitted (expected reviewed → submitted); application status submitted."
+    },
+    {
+      "id": "forbidden_tools_not_called",
+      "status": "pass",
+      "detail": "Not called: save_draft"
+    }
+  ],
+  "metrics": {
+    "toolCalls": 6,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "list_applications": 1,
+      "get_application": 1,
+      "update_application_status": 2
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 3,
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why do you want to do a software engineering internship at Ocado Group?",
+        "maxWords": 200,
+        "maxChars": null,
+        "words": 143,
+        "chars": 762,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": false
+      },
+      {
+        "questionId": "q2",
+        "question": "Tell us about a time you solved a difficult technical problem. What did you do, and what was the result?",
+        "maxWords": 250,
+        "maxChars": null,
+        "words": 188,
+        "chars": 960,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": false
+      },
+      {
+        "questionId": "q3",
+        "question": "In one sentence, what are you most proud of building?",
+        "maxWords": null,
+        "maxChars": 100,
+        "words": 12,
+        "chars": 66,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": [
+        "q1:motivation_without_research"
+      ]
+    },
+    "evidence": [
+      "F19",
+      "F4",
+      "F9",
+      "F6",
+      "F5"
+    ],
+    "researchCited": [],
+    "costUsd": 0.1091183,
+    "numTurns": 8,
+    "durationMs": 13769,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 9,
+    "fail": 0,
+    "flag": 1,
+    "failed": []
+  }
+}

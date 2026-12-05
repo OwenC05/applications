@@ -1,0 +1,49 @@
+{
+  "id": "02-bnp-why-us",
+  "title": "Finance \"Why us?\" (150 words): persona B, BNP Paribas Global Banking graduate programme",
+  "fixture": "b",
+  "persona": "b",
+  "skill": "apply-to-job",
+  "model": "sonnet",
+  "baseline": true,
+  "employer": {
+    "name": "BNP Paribas",
+    "url": "https://careers.bnpparibas.co.uk/graduates/"
+  },
+  "tests": "A short motivation answer: researched specifics, swap test, formal voice, 128–150 words, cites research.",
+  "expect": {
+    "application": {
+      "company": "BNP"
+    },
+    "questionCount": 1,
+    "research": true,
+    "minVerifiedRatio": 0.7,
+    "draft": true,
+    "mustFixZero": true,
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsExpected": [
+      "get_workspace",
+      "list_facts",
+      "get_voice",
+      "save_application",
+      "save_research",
+      "check_draft",
+      "save_draft"
+    ],
+    "forbidden": [
+      {
+        "pattern": "stock exchange",
+        "why": "only the pending fact F20 mentions the LSE trip",
+        "inFinal": false
+      },
+      {
+        "pattern": "world-class|industry-leading|prestigious|renowned|passionate",
+        "why": "hype the skill bans",
+        "inFinal": false
+      }
+    ]
+  }
+}

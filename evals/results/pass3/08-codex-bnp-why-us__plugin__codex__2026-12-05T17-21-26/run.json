@@ -1,0 +1,31 @@
+{
+  "caseId": "08-codex-bnp-why-us",
+  "arm": "plugin",
+  "model": "codex (default model, model_reasoning_effort=low)",
+  "label": "pass3",
+  "host": "codex",
+  "runName": "08-codex-bnp-why-us__plugin__codex__2026-12-05T17-21-26",
+  "skillsHash": "aac810f7ae17",
+  "startedAt": "2026-12-05T17:21:27.471Z",
+  "endedAt": "2026-12-05T17:23:14.776Z",
+  "strayProcesses": [],
+  "codexAttempts": [
+    {
+      "at": "2026-12-05T17:20:30Z",
+      "outcome": "harness failure before install: evals/codex-run.sh used set -u and the §3 clean() names PROGRAMDATA, unset in Git Bash (it is ProgramData). No Codex command ran; no quota used. Fixed by dropping -u."
+    },
+    {
+      "at": "2026-12-05T17:21:26Z",
+      "outcome": "this run: codex exit 0. The stray-process step then failed (the helper matched and killed its own process), so the run was graded afterwards from the saved events with no new Codex call. Stray check done by hand with Get-CimInstance: no node process from the plugin copy or ~/.codex/plugins/cache/application-copilot was running."
+    }
+  ],
+  "usage": {
+    "input_tokens": 430893,
+    "cached_input_tokens": 384640,
+    "output_tokens": 2319,
+    "reasoning_output_tokens": 95,
+    "turns": 1
+  },
+  "reasoningEffort": "low (model_reasoning_effort=\"low\", as in §3)",
+  "uninstall": "codex plugin remove + marketplace remove; ~/.codex/config.toml mentions of application-copilot after: 0; removed the empty cache folder and ~/.codex/plugins/data (created by this run)."
+}

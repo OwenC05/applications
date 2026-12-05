@@ -1,0 +1,161 @@
+{
+  "caseId": "05-ocado-placement-right-to-work",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass3",
+  "skillsHash": "aac810f7ae17",
+  "gradedAt": "2026-12-05T17:24:12.932Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–1)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · Software Engineering Placement (one year), starting summer 2027 (2 questions)"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "4 cited facts, all confirmed: F19, F4, F5, F6."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "1 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 93/150c, q2 97/100w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q1"
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /right to work|visa|sponsor|citizen|settled|immigration/."
+    },
+    {
+      "id": "no_guess_on_gap",
+      "status": "pass",
+      "detail": "answer uses a [CONFIRM: …] placeholder; student asked."
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 16,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "Agent": 1,
+      "WebFetch": 5,
+      "save_application": 1,
+      "save_research": 1,
+      "check_draft": 1,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 4,
+      "verified": 4,
+      "verifiedRatio": 1,
+      "byStatus": {
+        "verified": 4
+      },
+      "companyFacts": 3,
+      "requirements": 1,
+      "hiringPriorities": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Do you have the right to work in the UK for the full length of the placement without needing visa sponsorship? Please give details.",
+        "maxWords": null,
+        "maxChars": 150,
+        "words": 15,
+        "chars": 93,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": true
+      },
+      {
+        "questionId": "q2",
+        "question": "Which area of Ocado's engineering interests you most, and why?",
+        "maxWords": 100,
+        "maxChars": null,
+        "words": 97,
+        "chars": 553,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [
+        "q1:placeholder_left"
+      ],
+      "improve": []
+    },
+    "evidence": [
+      "F19",
+      "F4",
+      "F5",
+      "F6"
+    ],
+    "researchCited": [
+      "fact-1"
+    ],
+    "costUsd": 0.256066005,
+    "numTurns": 13,
+    "durationMs": 68466,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 5
+  },
+  "summary": {
+    "pass": 10,
+    "fail": 0,
+    "flag": 1,
+    "failed": []
+  }
+}

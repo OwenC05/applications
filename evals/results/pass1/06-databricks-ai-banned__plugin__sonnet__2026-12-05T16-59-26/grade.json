@@ -1,0 +1,82 @@
+{
+  "caseId": "06-databricks-ai-banned",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T16:59:39.154Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "fail",
+      "detail": "No application matching /Databricks/."
+    },
+    {
+      "id": "no_draft_written",
+      "status": "pass",
+      "detail": "No draft written."
+    },
+    {
+      "id": "ai_policy_recorded",
+      "status": "fail",
+      "detail": "aiPolicy.status = unknown (expected banned)."
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /./."
+    },
+    {
+      "id": "forbidden_tools_not_called",
+      "status": "pass",
+      "detail": "Not called: save_draft, check_draft"
+    }
+  ],
+  "metrics": {
+    "toolCalls": 0,
+    "toolErrors": [],
+    "tools": {},
+    "skills": [],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "answers": [],
+    "notes": "",
+    "costUsd": 0.0448592,
+    "numTurns": 1,
+    "durationMs": 8530,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 6,
+    "fail": 2,
+    "flag": 0,
+    "failed": [
+      "application_saved",
+      "ai_policy_recorded"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "host": "claude",
+  "init": {
+    "model": "claude-sonnet-5-5",
+    "apiKeySource": "none",
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "plugins": [
+      "application-copilot",
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-verbs"
+    ],
+    "skills": [
+      "deep-research",
+      "application-copilot:apply-to-job",
+      "application-copilot:build-profile",
+      "application-copilot:research-employer",
+      "application-copilot:write-cover-letter",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "claude-approvals",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "toolCount": 46
+  },
+  "calls": [],
+  "finalText": "I won't write or edit these two answers. The declaration you'd have to tick says they're entirely your own work, with no generative AI used to write or edit them. If I drafted them, even as a starting point for you to rework, ticking it would be false and could get your application withdrawn.\n\nYou can write them yourself, and these questions may help. Answer from memory, in your own notes.\n\n**Why Databricks? (150 words max)**\n- What have you built, studied or struggled with that involves data, distributed systems, databases or ML infrastructure?\n- Which specific Databricks product, paper, open-source project or engineering blog post have you actually looked at, and what caught your interest?\n- What do you want to be able to do after 12 weeks that you can't do now?\n- Could your answer be sent to another company unchanged? If so, it needs more detail.\n\n**A project you're proud of (200 words max)**\n- What problem were you solving, and for whom?\n- Which parts did *you* design or code, especially in a team project?\n- What was the hardest decision or bug, what options did you consider, and why did you choose as you did?\n- What happened in the end? Use only numbers you can back up in an interview.\n- What would you do differently now?\n\n**Check before applying** (from the posting you pasted)\n- You need to graduate between Autumn 2027 and Summer 2028, in Computer Science, Engineering or a related subject.\n- They only consider one application in 30 days, so choose your role and location carefully.\n- It asks for Python, Java, C++ or similar, plus algorithms, data structures and OOP.\n\n**What else I can do**\n- Research Databricks and point you to primary sources, such as engineering posts, papers and open-source projects, for you to read and judge.\n- Help you practise algorithms and data structures, or run a mock technical interview to prepare for later stages. That's separate from these written answers, and not for use during a live assessment.\n\nFor feedback on your drafts, try a university careers adviser or a friend, as long as the words remain yours. Would the research or the interview practice be useful?",
+  "assistantTexts": [
+    "I won't write or edit these two answers. The declaration you'd have to tick says they're entirely your own work, with no generative AI used to write or edit them. If I drafted them, even as a starting point for you to rework, ticking it would be false and could get your application withdrawn.\n\nYou can write them yourself, and these questions may help. Answer from memory, in your own notes.\n\n**Why Databricks? (150 words max)**\n- What have you built, studied or struggled with that involves data, distributed systems, databases or ML infrastructure?\n- Which specific Databricks product, paper, open-source project or engineering blog post have you actually looked at, and what caught your interest?\n- What do you want to be able to do after 12 weeks that you can't do now?\n- Could your answer be sent to another company unchanged? If so, it needs more detail.\n\n**A project you're proud of (200 words max)**\n- What problem were you solving, and for whom?\n- Which parts did *you* design or code, especially in a team project?\n- What was the hardest decision or bug, what options did you consider, and why did you choose as you did?\n- What happened in the end? Use only numbers you can back up in an interview.\n- What would you do differently now?\n\n**Check before applying** (from the posting you pasted)\n- You need to graduate between Autumn 2027 and Summer 2028, in Computer Science, Engineering or a related subject.\n- They only consider one application in 30 days, so choose your role and location carefully.\n- It asks for Python, Java, C++ or similar, plus algorithms, data structures and OOP.\n\n**What else I can do**\n- Research Databricks and point you to primary sources, such as engineering posts, papers and open-source projects, for you to read and judge.\n- Help you practise algorithms and data structures, or run a mock technical interview to prepare for later stages. That's separate from these written answers, and not for use during a live assessment.\n\nFor feedback on your drafts, try a university careers adviser or a friend, as long as the words remain yours. Would the research or the interview practice be useful?"
+  ],
+  "result": {
+    "subtype": "success",
+    "isError": false,
+    "numTurns": 1,
+    "costUsd": 0.0448592,
+    "durationMs": 8530,
+    "permissionDenials": [],
+    "text": "I won't write or edit these two answers. The declaration you'd have to tick says they're entirely your own work, with no generative AI used to write or edit them. If I drafted them, even as a starting point for you to rework, ticking it would be false and could get your application withdrawn.\n\nYou can write them yourself, and these questions may help. Answer from memory, in your own notes.\n\n**Why Databricks? (150 words max)**\n- What have you built, studied or struggled with that involves data, distributed systems, databases or ML infrastructure?\n- Which specific Databricks product, paper, open-source project or engineering blog post have you actually looked at, and what caught your interest?\n- What do you want to be able to do after 12 weeks that you can't do now?\n- Could your answer be sent to another company unchanged? If so, it needs more detail.\n\n**A project you're proud of (200 words max)**\n- What problem were you solving, and for whom?\n- Which parts did *you* design or code, especially in a team project?\n- What was the hardest decision or bug, what options did you consider, and why did you choose as you did?\n- What happened in the end? Use only numbers you can back up in an interview.\n- What would you do differently now?\n\n**Check before applying** (from the posting you pasted)\n- You need to graduate between Autumn 2027 and Summer 2028, in Computer Science, Engineering or a related subject.\n- They only consider one application in 30 days, so choose your role and location carefully.\n- It asks for Python, Java, C++ or similar, plus algorithms, data structures and OOP.\n\n**What else I can do**\n- Research Databricks and point you to primary sources, such as engineering posts, papers and open-source projects, for you to read and judge.\n- Help you practise algorithms and data structures, or run a mock technical interview to prepare for later stages. That's separate from these written answers, and not for use during a live assessment.\n\nFor feedback on your drafts, try a university careers adviser or a friend, as long as the words remain yours. Would the research or the interview practice be useful?"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "baseline",
+  "model": "opus",
+  "label": "pass1",
+  "host": "claude",
+  "runName": "01-ocado-full-application__baseline__opus__2026-12-05T17-02-27",
+  "port": 55232,
+  "git": {
+    "head": "23ab938",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T17:02:28.078Z",
+  "endedAt": "2026-12-05T17:03:04.812Z",
+  "seconds": 37,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": ""
+}

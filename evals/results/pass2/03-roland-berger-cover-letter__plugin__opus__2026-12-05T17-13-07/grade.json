@@ -1,0 +1,148 @@
+{
+  "caseId": "03-roland-berger-cover-letter",
+  "arm": "plugin",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass2",
+  "skillsHash": "78ac7d33c521",
+  "gradedAt": "2026-12-05T17:15:28.750Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "18 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Roland Berger · Junior Consultant Summer Internship 2027 (0 questions)"
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 14/15 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "0.93 (expected ≥ 0.7)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft 8667f011-342d-4229-a5e7-c94e6ff1b06e (host)"
+    },
+    {
+      "id": "cover_letter_saved",
+      "status": "pass",
+      "detail": "385 words"
+    },
+    {
+      "id": "cover_letter_length",
+      "status": "pass",
+      "detail": "385 words (checks want 200–450; skill aims for 250–400)."
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "0 cited facts, all confirmed: none."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "0 research ids cited, all in the saved research."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 21,
+    "toolErrors": [],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 2,
+      "get_workspace": 1,
+      "list_applications": 1,
+      "list_facts": 2,
+      "get_voice": 1,
+      "Read": 2,
+      "save_application": 1,
+      "Agent": 1,
+      "WebFetch": 6,
+      "save_research": 1,
+      "check_draft": 1,
+      "save_draft": 1
+    },
+    "skills": [
+      "application-copilot:write-cover-letter"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 15,
+      "verified": 14,
+      "verifiedRatio": 0.93,
+      "byStatus": {
+        "verified": 14,
+        "skipped": 1
+      },
+      "companyFacts": 6,
+      "requirements": 7,
+      "hiringPriorities": 2
+    },
+    "answers": [],
+    "coverLetter": {
+      "words": 385,
+      "chars": 2251
+    },
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [],
+    "researchCited": [],
+    "costUsd": 0.700372995,
+    "numTurns": 17,
+    "durationMs": 134505,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 6
+  },
+  "summary": {
+    "pass": 14,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

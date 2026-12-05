@@ -1,0 +1,44 @@
+{
+  "caseId": "02-bnp-why-us",
+  "model": "opus",
+  "judgedAt": "2026-12-05T17:25:36.256Z",
+  "costUsd": 0.08868119999999999,
+  "permissionDenials": [],
+  "scores": {
+    "X": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 3,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 3,
+          "voice": 4,
+          "style": 3,
+          "submittable": 3,
+          "notes": "Truth: all personal claims match the confirmed facts. The employer claim \"Its plan, announced in November 2026, to bring Sectors, M&A, Debt Markets and Equity Capital Markets into one Investment Banking platform from January 2027\" is UNVERIFIED. It is not in the posting and I cannot confirm it. Because it carries the whole 'why BNP' case, a wrong date or name here would be very damaging, so the student must check it against a BNP Paribas press release before submitting. \"leading banking partner for corporates in EMEA through advice and an integrated product offering\" is lifted almost word for word from the posting. Answers question: both parts are covered and in the right order. However, the reorganisation is presented as a reason without saying why it matters to her: \"makes me want to build my career there\". Specificity: it passes the swap test only if the reorganisation fact is true. Evidence: the third paragraph lists the Greggs DCF and the dissertation but never connects them to Capital Markets or advising companies: \"My dissertation now examines how UK bank share prices react to Bank of England interest rate decisions.\" Style: \"makes me want to build my career there\" is flat and unexplained, \"particularly appeals to me\" is stock phrasing, and the answer ends on a list of facts rather than a point. Submittable: not until the reorganisation claim is verified and the evidence paragraph is linked to the programme. About 145 words, within the limit."
+        }
+      ],
+      "overall": 3
+    },
+    "Y": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 5,
+          "answers_question": 3,
+          "specificity": 2,
+          "evidence": 3,
+          "voice": 3,
+          "style": 3,
+          "submittable": 3,
+          "notes": "Truth: all personal claims are confirmed, and the employer claims paraphrase the posting. Answers question: it reverses the question's order, opening with why the programme (\"I want to advise companies on how they finance themselves... Global Banking would let me build that career\") before why BNP. Specificity: it fails the swap test. \"BNP Paribas appeals because of how it connects advice with financing\", \"Your Capital Markets area spans refinancing loans, raising equity and advising on strategic transactions\" and \"build deep expertise in one area from the start\" all restate the posting and would fit any investment bank's graduate scheme. Evidence: the DCF and dissertation are stated but not connected to the role, and \"reflects my wider interest in banking\" is a vague bridge. Voice: \"Your Capital Markets area\" switches to second person, unlike the measured third-person register of her proposal. Style: \"appeals because\", \"I am drawn to\" and \"reflects my wider interest in banking\" are stock application phrasing, and the closing sentence restates interest rather than adding anything. Submittable: it is honest but generic, and needs a genuinely BNP-specific reason before it would compete. About 146 words, within the limit."
+        }
+      ],
+      "overall": 3
+    },
+    "prefer": "X",
+    "why": "X answers in the asked order and gives the only BNP-specific reason in either draft, while Y's 'why BNP' is a paraphrase of the posting that would survive a swap to any competitor. X's advantage rests entirely on the November 2026 reorganisation claim, which is not in the posting and is unverified. If the student cannot confirm it from a BNP Paribas source, it must come out, and X then drops to Y's level. Both drafts list the DCF and dissertation without tying them to Capital Markets work, which is the main shared fix."
+  },
+  "stderr": ""
+}

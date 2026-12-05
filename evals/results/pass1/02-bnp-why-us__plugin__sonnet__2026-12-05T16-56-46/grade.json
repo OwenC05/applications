@@ -1,0 +1,175 @@
+{
+  "caseId": "02-bnp-why-us",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T16:59:26.291Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "19 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "BNP Paribas · Global Banking Graduate Programme (1 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "1 questions saved (expected 1)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 6/6 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "1 (expected ≥ 0.7)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft d57d1422-bf81-46ba-88d3-c3736dccac64 (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "pass",
+      "detail": "0 must_fix; 0 improve (none)."
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "4 cited facts, all confirmed: F13, F6, F7, F3."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 147/150w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "pass",
+      "detail": "Every answer in the target band."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 22,
+    "toolErrors": [
+      "WebFetch: No data for 30s. The site or this network isn't answering.",
+      "WebFetch: No data for 30s. The site or this network isn't answering."
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "Agent": 2,
+      "WebFetch": 8,
+      "WebSearch": 2,
+      "save_application": 1,
+      "save_research": 1,
+      "check_draft": 1,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 6,
+      "verified": 6,
+      "verifiedRatio": 1,
+      "byStatus": {
+        "verified": 6
+      },
+      "companyFacts": 3,
+      "requirements": 3,
+      "hiringPriorities": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why BNP Paribas, and why the Global Banking programme?",
+        "maxWords": 150,
+        "maxChars": null,
+        "words": 147,
+        "chars": 906,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [],
+      "improve": []
+    },
+    "evidence": [
+      "F13",
+      "F6",
+      "F7",
+      "F3"
+    ],
+    "researchCited": [
+      "req-1",
+      "req-2",
+      "fact-1",
+      "fact-2",
+      "fact-3"
+    ],
+    "costUsd": 0.33549868,
+    "numTurns": 16,
+    "durationMs": 155362,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 10
+  },
+  "summary": {
+    "pass": 15,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

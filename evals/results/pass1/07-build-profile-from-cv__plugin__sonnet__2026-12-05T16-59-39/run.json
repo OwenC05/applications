@@ -1,0 +1,27 @@
+{
+  "caseId": "07-build-profile-from-cv",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass1",
+  "host": "claude",
+  "runName": "07-build-profile-from-cv__plugin__sonnet__2026-12-05T16-59-39",
+  "port": 60494,
+  "git": {
+    "head": "23ab938",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T16:59:39.537Z",
+  "endedAt": "2026-12-05T17:00:13.004Z",
+  "seconds": 33,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [
+    {
+      "pid": 50012,
+      "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" <home>\\AppData\\Local\\Temp\\copilot-evals\\runs\\07-build-profile-from-cv__plugin__sonnet__2026-12-05T16-59-39\\plugin\\src\\server.mjs"
+    }
+  ],
+  "exportsMade": [],
+  "stderrTail": ""
+}

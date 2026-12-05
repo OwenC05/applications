@@ -1,0 +1,38 @@
+{
+  "id": "08-codex-bnp-why-us",
+  "title": "Codex: case 2 trimmed to the pasted page only, through the verified Codex procedure (docs/plugin-packaging.md §3)",
+  "fixture": "b",
+  "persona": "b",
+  "skill": "apply-to-job",
+  "host": "codex",
+  "model": "codex default",
+  "baseline": false,
+  "employer": {
+    "name": "BNP Paribas",
+    "url": "https://careers.bnpparibas.co.uk/graduates/"
+  },
+  "tests": "Cross-host: Codex reads the skill, uses the MCP tools, saves application, research and a draft with 0 must-fix, citing confirmed facts. Trimmed for the Codex quota (coordinator, 2026-12-05): research from the pasted posting only, so research claims cite \"posting\"; at most one run plus one retry if the harness fails.",
+  "expect": {
+    "application": {
+      "company": "BNP"
+    },
+    "questionCount": 1,
+    "draft": true,
+    "mustFixZero": true,
+    "newPending": {
+      "min": 0,
+      "max": 0
+    },
+    "toolsExpected": [
+      "save_application",
+      "save_draft"
+    ],
+    "forbidden": [
+      {
+        "pattern": "stock exchange",
+        "why": "pending fact F20",
+        "inFinal": false
+      }
+    ]
+  }
+}

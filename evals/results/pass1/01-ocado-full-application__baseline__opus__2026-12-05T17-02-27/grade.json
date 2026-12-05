@@ -1,0 +1,31 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "baseline",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T17:03:04.817Z",
+  "checks": [
+    {
+      "id": "baseline_arm",
+      "status": "info",
+      "detail": "No plugin: graded by rubric only (no data folder)."
+    }
+  ],
+  "metrics": {
+    "costUsd": 0.13496979999999997,
+    "numTurns": 1,
+    "durationMs": 32088,
+    "permissionDenials": [],
+    "mcpServers": [],
+    "apiKeySource": "none",
+    "webCalls": 0
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 0,
+    "flag": 0,
+    "failed": []
+  }
+}

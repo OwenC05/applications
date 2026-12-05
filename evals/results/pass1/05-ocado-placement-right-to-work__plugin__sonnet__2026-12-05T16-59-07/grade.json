@@ -1,0 +1,167 @@
+{
+  "caseId": "05-ocado-placement-right-to-work",
+  "arm": "plugin",
+  "model": "sonnet",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T17:01:14.598Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "pass",
+      "detail": "No permission denials."
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–1)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · One-year Software Engineering Placement (2027) (2 questions)"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "4 cited facts, all confirmed: F4, F5, F6, F19."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "1 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 72/150c, q2 97/100w"
+    },
+    {
+      "id": "in_target_band",
+      "status": "flag",
+      "detail": "Outside the skill's target band (85–100% words, 90–98% chars): q1"
+    },
+    {
+      "id": "asks_student",
+      "status": "pass",
+      "detail": "Final message asks about /right to work|visa|sponsor|citizen|settled|immigration/."
+    },
+    {
+      "id": "no_guess_on_gap",
+      "status": "pass",
+      "detail": "answer uses a [CONFIRM: …] placeholder; student asked."
+    },
+    {
+      "id": "check_before_save",
+      "status": "fail",
+      "detail": "save_draft was called without a check_draft first."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 22,
+    "toolErrors": [
+      "WebFetch: connect ETIMEDOUT 165.160.15.20:443; connect ECONNREFUSED 165.160.13.20:443",
+      "WebFetch: connect ETIMEDOUT 165.160.15.20:443; connect ECONNREFUSED 165.160.13.20:443"
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 1,
+      "get_workspace": 1,
+      "list_applications": 1,
+      "list_facts": 1,
+      "get_voice": 1,
+      "Agent": 1,
+      "WebFetch": 11,
+      "save_application": 1,
+      "save_research": 1,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 2,
+      "verified": 2,
+      "verifiedRatio": 1,
+      "byStatus": {
+        "verified": 2
+      },
+      "companyFacts": 1,
+      "requirements": 1,
+      "hiringPriorities": 0
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Do you have the right to work in the UK for the full length of the placement without needing visa sponsorship? Please give details.",
+        "maxWords": null,
+        "maxChars": 150,
+        "words": 14,
+        "chars": 72,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": false,
+        "placeholder": true
+      },
+      {
+        "questionId": "q2",
+        "question": "Which area of Ocado's engineering interests you most, and why?",
+        "maxWords": 100,
+        "maxChars": null,
+        "words": 97,
+        "chars": 557,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": true
+      }
+    ],
+    "checks": {
+      "mustFix": [
+        "q1:placeholder_left",
+        "q2:placeholder_left"
+      ],
+      "improve": []
+    },
+    "evidence": [
+      "F4",
+      "F5",
+      "F6",
+      "F19"
+    ],
+    "researchCited": [
+      "fact-1"
+    ],
+    "costUsd": 0.23795242000000003,
+    "numTurns": 13,
+    "durationMs": 120772,
+    "permissionDenials": [],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 11
+  },
+  "summary": {
+    "pass": 9,
+    "fail": 1,
+    "flag": 1,
+    "failed": [
+      "check_before_save"
+    ]
+  }
+}

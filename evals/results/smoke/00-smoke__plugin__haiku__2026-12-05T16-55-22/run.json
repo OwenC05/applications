@@ -1,0 +1,22 @@
+{
+  "caseId": "00-smoke",
+  "arm": "plugin",
+  "model": "haiku",
+  "label": "smoke",
+  "host": "claude",
+  "runName": "00-smoke__plugin__haiku__2026-12-05T16-55-22",
+  "port": 63354,
+  "git": {
+    "head": "9986d81",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T16:55:23.145Z",
+  "endedAt": "2026-12-05T16:55:36.339Z",
+  "seconds": 13,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n"
+}
