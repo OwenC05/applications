@@ -28,6 +28,10 @@ const MAX_REDIRECTS = 3;
 const MIN_EXCERPT_CHARS = 10;
 const REPLACEMENT = String.fromCharCode(0xFFFD);
 const BUDGET_DETAIL = 'Not checked: the verification time limit was reached.';
+// Timeouts and the call's budget run on this clock: monotonic, so a change to the system
+// time can't stretch or cut them. Tests inject a fake one to drive time without sleeping.
+const SYSTEM_CLOCK = Object.freeze({ now: () => performance.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: handle => clearTimeout(handle) });
+const clockOf = clock => (clock && typeof clock.now === 'function' && typeof clock.setTimeout === 'function' && typeof clock.clearTimeout === 'function' ? clock : SYSTEM_CLOCK);
 const REQUEST_HEADERS = Object.freeze({
   'User-Agent': USER_AGENT,
   Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
@@ -377,17 +381,19 @@ function decode(bytes, contentType) {
  * Fetches one URL with every safety check. Resolves (never rejects) to
  * `{ outcome: 'ok'|'blocked'|'unreachable'|'skipped', detail, text?, redirectedTo?, truncated?, checkedAt }`.
  * The time limit is the per-URL timeout or what is left of the call's budget, if less.
+ * Once a budget timer fires the budget is spent: later URLs are skipped without a request,
+ * even if the clock reads a moment before the deadline.
  */
-async function fetchPage(url, { transport, lookup, timeoutMs, maxBytes, deadline, now }) {
+async function fetchPage(url, { transport, lookup, timeoutMs, maxBytes, budget, clock, now }) {
   const done = result => ({ ...result, checkedAt: now().toISOString() });
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) return done({ outcome: 'skipped', detail: BUDGET_DETAIL });
+  const remaining = budget.deadline - clock.now();
+  if (budget.spent || remaining <= 0) return done({ outcome: 'skipped', detail: BUDGET_DETAIL });
   const byBudget = remaining < timeoutMs;
   const controller = new AbortController();
   const timedOut = byBudget ? { outcome: 'skipped', detail: BUDGET_DETAIL } : { outcome: 'unreachable', detail: `Timed out after ${timeoutMs} ms.` };
   let timer;
   const timeout = new Promise(resolve => {
-    timer = setTimeout(() => { controller.abort(); resolve(timedOut); }, byBudget ? remaining : timeoutMs);
+    timer = clock.setTimeout(() => { if (byBudget) budget.spent = true; controller.abort(); resolve(timedOut); }, byBudget ? remaining : timeoutMs);
   });
   const attempt = async () => {
     let current = url;
@@ -434,7 +440,7 @@ async function fetchPage(url, { transport, lookup, timeoutMs, maxBytes, deadline
     const code = error?.code ?? error?.cause?.code;
     return done({ outcome: 'unreachable', detail: `Could not fetch the page${code ? ` (${code})` : error?.name ? ` (${error.name})` : ''}.` });
   } finally {
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
   }
 }
 
@@ -465,27 +471,30 @@ const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min
  * (`httpTransport`-shaped: `(url, { method, headers, lookup, signal })` resolving to
  * `{ status, headers, body }`, which must connect only through the `lookup` it is given).
  * `fetchImpl` is an older seam for fake `fetch` functions; the built-in `fetch` is ignored
- * because it would resolve the name again.
+ * because it would resolve the name again. `clock` (`{ now(): ms, setTimeout, clearTimeout }`,
+ * monotonic `performance.now` by default) runs the timeouts and the budget, so a test can
+ * advance time instead of sleeping; `now` only dates the results.
  *
  * @param {object[]} claims
  * @param {{ request?: Function, fetchImpl?: Function, lookup?: Function, timeoutMs?: number,
  *   totalTimeoutMs?: number, maxBytes?: number, concurrency?: number, maxUrls?: number,
- *   now?: () => Date }} [options]
+ *   now?: () => Date, clock?: { now: () => number, setTimeout: Function, clearTimeout: Function } }} [options]
  *   `totalTimeoutMs` defaults to 45000; `maxUrls` (default 50) bounds distinct URLs per call.
  * @returns {Promise<{id: *, status: 'verified'|'not_found'|'unreachable'|'blocked'|'skipped', url: string|null, checkedAt: string, detail: string}[]>}
  */
 export async function verifyClaims(claims, {
   request, fetchImpl, lookup = dns.promises.lookup, timeoutMs = 10000, totalTimeoutMs = 45000,
-  maxBytes = 3_000_000, concurrency = 4, maxUrls = 50, now = () => new Date(),
+  maxBytes = 3_000_000, concurrency = 4, maxUrls = 50, now = () => new Date(), clock,
 } = {}) {
-  const startedAt = Date.now();
+  const timing = clockOf(clock);
+  const startedAt = timing.now();
   const transport = typeof request === 'function' ? request
     : typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch ? fetchTransport(fetchImpl)
       : httpTransport;
   const options = {
     transport, lookup: guardedLookup(typeof lookup === 'function' ? lookup : dns.promises.lookup), now,
     timeoutMs: clamp(timeoutMs, 1, 120000, 10000), maxBytes: clamp(maxBytes, 1, 50_000_000, 3_000_000),
-    deadline: startedAt + clamp(totalTimeoutMs, 1, 600000, 45000),
+    clock: timing, budget: { deadline: startedAt + clamp(totalTimeoutMs, 1, 600000, 45000), spent: false },
   };
   const limit = clamp(concurrency, 1, 16, 4);
   const urlCap = clamp(maxUrls, 1, 1000, 50);
