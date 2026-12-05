@@ -3,13 +3,16 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BrainStore } from './store.mjs';
+import { SECTORS } from './store.mjs';
+import { openStore } from './open-store.mjs';
+import { LEGACY_DATA_DIR, resolvePort } from './paths.mjs';
 import { getInterviewQuestions, getInterviewProgress, getNextQuestion } from './interview.mjs';
 import { createAI } from './ai.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = resolve(ROOT, 'public');
 const MAX_BODY = 1024 * 1024;
+const VERSION = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')).version;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function text(value, name, max = 20000, required = true) {
@@ -18,7 +21,7 @@ function text(value, name, max = 20000, required = true) {
   return value.trim();
 }
 function sectors(value) {
-  if (!Array.isArray(value) || !value.length || value.some(v => !['tech', 'finance'].includes(v))) fail(400, 'Choose tech, finance, or both.');
+  if (!Array.isArray(value) || !value.length || value.some(v => !SECTORS.includes(v))) fail(400, 'Choose one or more sectors: ' + SECTORS.join(', ') + '.');
   return [...new Set(value)];
 }
 function publicUrl(value, name) {
@@ -50,7 +53,7 @@ function applicationInput(input, partial = false) {
     if (!partial || key in input) result[key] = text(input[key], key, max, key !== 'location');
   }
   if (!partial || 'sector' in input) {
-    if (!['tech', 'finance'].includes(input.sector)) fail(400, 'Application sector must be tech or finance.');
+    if (!SECTORS.includes(input.sector)) fail(400, 'Application sector must be one of: ' + SECTORS.join(', ') + '.');
     result.sector = input.sector;
   }
   for (const key of ['url', 'companyUrl']) if (!partial || key in input) result[key] = publicUrl(input[key], key);
@@ -86,8 +89,10 @@ function findApplication(profile, id) {
   return app;
 }
 
-export function createAppServer({ directory = process.env.COPILOT_DATA_DIR || resolve(ROOT, '.data'), ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra' } = {}) {
-  const store = new BrainStore({ directory });
+// The data folder comes from openStore (COPILOT_DATA_DIR, else the per-user folder,
+// copying legacy .data/ once); an explicit `directory` wins.
+export function createAppServer({ directory, ai, apiKey = process.env.OPENAI_API_KEY || '', model = process.env.OPENAI_MODEL || 'gpt-6-astra', checkDraft } = {}) {
+  const { store, dataDir, migrated } = openStore({ directory, checkDraft });
   const provider = ai || createAI({ apiKey, model });
   const token = randomBytes(32).toString('hex');
   const busy = new Set();
@@ -106,7 +111,7 @@ export function createAppServer({ directory = process.env.COPILOT_DATA_DIR || re
       }
       if (req.headers['sec-fetch-site'] === 'cross-site') fail(403, 'Cross-site requests are not permitted.');
       const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-      if (path === '/api/status' && req.method === 'GET') return send(res, 200, { token, provider: provider.status(), version: '0.1.0' });
+      if (path === '/api/status' && req.method === 'GET') return send(res, 200, { app: 'application-copilot', token, provider: provider.status(), version: VERSION, dataDir });
       if (path.startsWith('/api/')) {
         const given = req.headers['x-copilot-token'];
         if (typeof given !== 'string' || Buffer.byteLength(given) !== Buffer.byteLength(token) || !timingSafeEqual(Buffer.from(given), Buffer.from(token))) fail(403, 'Local session token required. Refresh this page.');
@@ -266,19 +271,21 @@ export function createAppServer({ directory = process.env.COPILOT_DATA_DIR || re
     ]) profile = store.createApplication(profile.id, { ...role, location: 'London', url: '', companyUrl: '', questions: [{ id: 'motivation', text: 'Why are you interested in this role?', maxWords: 200, maxChars: null }, { id: 'teamwork', text: 'Describe a time you worked effectively in a team.', maxWords: 250, maxChars: null }] });
     return profile;
   }
-  return { server, store, provider, close: () => new Promise((ok, reject) => { if (!server.listening) { if (!closed) store.close(); closed = true; ok(); } else server.close(error => error ? reject(error) : ok()); }) };
+  return { server, store, provider, dataDir, migrated, close: () => new Promise((ok, reject) => { if (!server.listening) { if (!closed) store.close(); closed = true; ok(); } else server.close(error => error ? reject(error) : ok()); }) };
 }
 
 export async function startServer(options = {}) {
   const app = createAppServer(options);
   try {
-    await new Promise((ok, reject) => { app.server.once('error', reject); app.server.listen(options.port ?? Number(process.env.PORT || 3000), '127.0.0.1', ok); });
+    await new Promise((ok, reject) => { app.server.once('error', reject); app.server.listen(options.port ?? resolvePort(process.env), '127.0.0.1', ok); });
     return app;
   } catch (error) { await app.close(); throw error; }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   startServer().then(app => {
     console.log('Application Copilot is running at http://localhost:' + app.server.address().port);
+    console.log('Data folder: ' + app.dataDir);
+    if (app.migrated) console.log('Copied your existing data from ' + LEGACY_DATA_DIR + ' into the data folder. The original was left in place.');
     console.log('Local data only by default. Cloud AI requires a server-side key and per-profile opt-in.');
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => { await app.close(); process.exit(0); });
   }).catch(error => { console.error('Startup failed: ' + safeError(error, process.env.OPENAI_API_KEY)); process.exitCode = 1; });
