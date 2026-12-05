@@ -1,0 +1,1 @@
+I'm recording your Ocado application as submitted. Both status updates have gone through, and I'm writing up the result now.

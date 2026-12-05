@@ -212,7 +212,7 @@ The checks are deterministic, conservative (few false positives) and documented 
   - Rejects `localhost` and `*.localhost`, `.local` names, and single-label hosts.
 - `htmlToText(html)`: drops script/style/noscript, removes tags, decodes entities, collapses whitespace.
 - `excerptMatches(pageText, excerpt)`: normalised containment. It ignores case, unifies quotes and dashes, collapses whitespace and tolerates ellipses between fragments.
-- `async verifyClaims(claims, { fetchImpl = fetch, lookup = dns.promises.lookup, timeoutMs = 10000, maxBytes = 3_000_000, concurrency = 4 } = {})` returns `[{ id, status, url, checkedAt, detail }]`.
+- `async verifyClaims(claims, { request, lookup = dns.promises.lookup, timeoutMs = 10000, totalTimeoutMs = 45000, maxBytes = 3_000_000, concurrency = 4, maxUrls = 50 } = {})` returns `[{ id, status, url, checkedAt, detail }]`. Each connection goes through `node:http`/`node:https` with a guarded `lookup` that is the only DNS resolution for that connection (no DNS rebinding); the built-in `fetch` is never used. `request` is the test seam (`fetchImpl` is still accepted for fake fetches). `excerptProblem(excerpt)` explains why an excerpt is too weak to verify (`null` when it is strong enough).
   - Statuses are `verified|not_found|unreachable|blocked|skipped`.
   - It fetches each URL once, with GET, no cookies or credentials, and at most 3 redirects, each re-checked as public.
   - DNS answers that resolve to private addresses are treated as `blocked`.

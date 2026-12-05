@@ -1,0 +1,27 @@
+{
+  "caseId": "02-bnp-why-us",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass2",
+  "host": "claude",
+  "runName": "02-bnp-why-us__plugin__sonnet__2026-12-05T17-13-07",
+  "port": 63901,
+  "git": {
+    "head": "8dd61c5",
+    "dirty": false
+  },
+  "skillsHash": "78ac7d33c521",
+  "startedAt": "2026-12-05T17:13:08.817Z",
+  "endedAt": "2026-12-05T17:15:39.337Z",
+  "seconds": 151,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [
+    {
+      "pid": 42360,
+      "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" <home>\\AppData\\Local\\Temp\\copilot-evals\\runs\\02-bnp-why-us__plugin__sonnet__2026-12-05T17-13-07\\plugin\\src\\server.mjs"
+    }
+  ],
+  "exportsMade": [],
+  "stderrTail": ""
+}

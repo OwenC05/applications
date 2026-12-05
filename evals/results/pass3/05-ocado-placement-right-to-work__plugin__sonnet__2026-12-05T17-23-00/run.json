@@ -1,0 +1,27 @@
+{
+  "caseId": "05-ocado-placement-right-to-work",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass3",
+  "host": "claude",
+  "runName": "05-ocado-placement-right-to-work__plugin__sonnet__2026-12-05T17-23-00",
+  "port": 54371,
+  "git": {
+    "head": "bb82031",
+    "dirty": false
+  },
+  "skillsHash": "aac810f7ae17",
+  "startedAt": "2026-12-05T17:23:01.229Z",
+  "endedAt": "2026-12-05T17:24:12.924Z",
+  "seconds": 72,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [
+    {
+      "pid": 30416,
+      "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" <home>\\AppData\\Local\\Temp\\copilot-evals\\runs\\05-ocado-placement-right-to-work__plugin__sonnet__2026-12-05T17-23-00\\plugin\\src\\server.mjs"
+    }
+  ],
+  "exportsMade": [],
+  "stderrTail": ""
+}

@@ -1,0 +1,22 @@
+{
+  "caseId": "06-databricks-ai-banned",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass1",
+  "host": "claude",
+  "runName": "06-databricks-ai-banned__plugin__sonnet__2026-12-05T16-59-26",
+  "port": 61880,
+  "git": {
+    "head": "23ab938",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T16:59:26.721Z",
+  "endedAt": "2026-12-05T16:59:39.149Z",
+  "seconds": 12,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": ""
+}

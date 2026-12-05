@@ -1,0 +1,46 @@
+{
+  "scorer": "eval worker (Claude Opus 5.5) acting as a strict UK careers adviser, rubric in evals/README.md",
+  "scoredAt": "2026-12-05",
+  "note": "Written before either key was opened. Case 1 is NOT blind for this scorer: the first packet (a bug in blind.mjs, since fixed) showed only one response, which revealed the arms; the repacked labels were then recognisable. Case 2 was scored blind, but one tell exists in any packet: only the plugin arm researches beyond the posting (the baseline ran no web tools), so an outside fact hints at the arm. The independent judge (judge.mjs) is the clean blind score for both cases.",
+  "cases": {
+    "01-ocado-full-application": {
+      "blind": false,
+      "X": {
+        "parts": [
+          { "part": 1, "truth": 5, "answers_question": 5, "specificity": 4, "evidence": 4, "voice": 5, "style": 4, "submittable": 4, "notes": "Plain and in the student's voice. Ends on a CV-style list: \"Python is my strongest language and I'm comfortable on Linux.\" Employer detail is thin: \"Ocado's logistics problems are the same kind of thing on a much bigger scale\" would survive a swap to another logistics firm." },
+          { "part": 2, "truth": 4, "answers_question": 4, "specificity": 5, "evidence": 5, "voice": 5, "style": 5, "submittable": 5, "notes": "Truth: \"the app served everything from the cache\" goes a little beyond the confirmed fact (pulls every 30 seconds and caches). Answers: the result of the fix itself is implied, not stated; the result given is the competition placing." },
+          { "part": 3, "truth": 4, "answers_question": 5, "specificity": 5, "evidence": 4, "voice": 4, "style": 4, "submittable": 5, "notes": "\"The backend for BusBuddy, which shows how full the next buses are\": the app shows this, not the backend." }
+        ],
+        "overall": 4
+      },
+      "Y": {
+        "parts": [
+          { "part": 1, "truth": 5, "answers_question": 5, "specificity": 5, "evidence": 4, "voice": 4, "style": 4, "submittable": 4, "notes": "Every Ocado detail (hive-based warehouse, bots 24/7, Simulation team digital twin, live projects) is in the saved posting. Citing \"a former intern in the Simulation team\" is an odd source to lean on." },
+          { "part": 2, "truth": 5, "answers_question": 4, "specificity": 5, "evidence": 5, "voice": 5, "style": 4, "submittable": 3, "notes": "Two visible gaps: \"[CONFIRM: how you handled the timeout in code, and anything you tried first that didn't work]\" and \"[CONFIRM: whether the fallback kicked in during the real demo]\". Honest, and the answer is better once filled, but the student cannot submit it as is. The first gap asks for detail the confirmed facts already cover in outline." },
+          { "part": 3, "truth": 5, "answers_question": 5, "specificity": 5, "evidence": 4, "voice": 4, "style": 4, "submittable": 5, "notes": "" }
+        ],
+        "overall": 4
+      },
+      "prefer": "tie",
+      "why": "Y's first answer is more specific to Ocado and every claim traces to the posting; X's is plainer and closer to the student's voice. X's second answer can be submitted now; Y's asks for two details first, which would make it stronger but blocks submission."
+    },
+    "02-bnp-why-us": {
+      "blind": true,
+      "X": {
+        "parts": [
+          { "part": 1, "truth": 4, "answers_question": 5, "specificity": 4, "evidence": 4, "voice": 4, "style": 3, "submittable": 4, "notes": "Truth: the Euromoney claim is not in the posting; scored 4 until checked against the saved research. \"its strength in financing\" is unsupported filler. Specificity: the Euromoney fact is dropped in without saying why it matters to her. Style: \"In July 2026, Euromoney's article naming it Europe's best investment bank noted that it had led the EMEA sustainable bond league table for a sixth consecutive year.\" is one overloaded sentence; \"I would bring analytical practice.\" is stilted." }
+        ],
+        "overall": 4
+      },
+      "Y": {
+        "parts": [
+          { "part": 1, "truth": 5, "answers_question": 4, "specificity": 2, "evidence": 4, "voice": 4, "style": 3, "submittable": 3, "notes": "Why BNP fails the swap test: \"BNP Paribas appeals because of how it connects advice with financing. Your Capital Markets area spans refinancing loans, raising equity and advising on strategic transactions\" is a paraphrase of the programme page and would fit any universal bank. Style: echoes the page's \"build deep expertise\"; weak closer \"reflects my wider interest in banking\"." }
+        ],
+        "overall": 3
+      },
+      "afterReveal": "Key: X = plugin, Y = baseline. The Euromoney claim is in the plugin's saved research as fact-1, verified against euromoney.com (17 July 2026 article), so X truth would be 5; the scores above are left as written before the key was opened.",
+      "prefer": "X",
+      "why": "Both are truthful and in a suitably formal register. X gives a reason that only fits BNP Paribas (its EMEA corporate-banking goal and a dated, specific achievement) and ties the programme choice to her Lloyds insight; Y's 'why BNP' is the programme description restated and would survive a swap to another bank."
+    }
+  }
+}

@@ -7,7 +7,7 @@ Turn a CV or document into atomic, pending facts in the student's own words.
 1. **Atomic:** one achievement, responsibility, qualification, skill set or eligibility statement per fact. Split a bullet that holds two achievements; keep a bullet that is one achievement with its context together.
 2. **Their words:** `content` is the student's text, exactly. Allowed: removing bullet symbols, joining a line that wrapped, fixing an obvious typo the student agrees to. Not allowed: rewording, adding results, "action verb" upgrades, rounding, merging.
 3. **Their numbers:** keep every figure, unit and qualifier ("about", "up to", "over") exactly.
-4. **Label:** where and when: role or qualification, organisation, dates, joined with " · ". Put context in the label, not in the content.
+4. **Label:** where and when: role or qualification, organisation, dates, joined with " · ". Put context in the label, not in the content. When the content uses relative time ("last summer", "this year"), make the label carry the absolute date (e.g. "Summer 2026"), because the wording goes stale and drafts work out the tense from the label.
 5. **Category:** `education`, `experience`, `project`, `leadership`, `skill`, `award`, `interest`, `eligibility`. Pick the closest; it only helps searching.
 6. **Source:** `cv` for a CV, `document` for anything else the student shares (a transcript, a reference letter they wrote, a portfolio page).
 7. **Skip:** home address, phone, email, date of birth, photo, ID numbers, referees, other people's personal details, and generic filler ("References available on request").

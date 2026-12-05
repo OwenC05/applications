@@ -27,6 +27,7 @@ Avoid forums, anonymous review sites, content farms and AI summaries. Never use 
 Each claim is `{ id, text, sourceUrls, excerpt }`:
 - `text`: your concise statement of the fact, in plain words.
 - `excerpt`: a short passage copied **exactly** from the page (at most 300 characters) that supports `text`. Copy from the page text, not from memory or a search snippet. Don't copy cookie banners or menus.
+- `sourceUrls`: the public page the excerpt is on, or `"posting"` for the posting text saved with the application (checked against that saved text; use it for pasted postings and pages behind a login).
 - `id`: short and stable: `fact-1`, `req-1`, `pri-1`, or meaningful ids such as `fact-rotations`.
 - For dated news, put the date in `text`: "On 14 October 2026, X announced…".
 
@@ -42,7 +43,7 @@ List `unknowns`: things you looked for and couldn't find (e.g. "Which team inter
 `save_research` with `applicationId`, `summary` (3–5 sentences), the three lists, `unknowns` and `host`. It fetches each source and checks the excerpt:
 - `verified`: good.
 - `not_found`: the excerpt isn't on the page. Re-copy it exactly, or replace the source, and save again.
-- `unreachable` or `blocked`: the page couldn't be fetched (common for job boards behind logins). Prefer another public source for the same claim; otherwise keep the claim, tell the student it couldn't be checked automatically, and use it with care.
+- `unreachable` or `blocked`: the page couldn't be fetched (common for job boards behind logins). For the posting itself, cite `"posting"`. For other claims, prefer another public source; otherwise keep the claim, tell the student it couldn't be checked automatically, and use it with care.
 
 Status is `researched` once there is at least one company fact and one requirement; otherwise `incomplete`. Research stays current for 30 days unless the role details change.
 

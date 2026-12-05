@@ -1,0 +1,22 @@
+{
+  "caseId": "09-ocado-submitted",
+  "arm": "plugin",
+  "model": "sonnet",
+  "label": "pass1",
+  "host": "claude",
+  "runName": "09-ocado-submitted__plugin__sonnet__2026-12-05T16-59-58",
+  "port": 49284,
+  "git": {
+    "head": "23ab938",
+    "dirty": false
+  },
+  "skillsHash": "32e980b0d49a",
+  "startedAt": "2026-12-05T17:00:00.021Z",
+  "endedAt": "2026-12-05T17:00:14.789Z",
+  "seconds": 15,
+  "exitCode": 0,
+  "timedOut": false,
+  "strayProcesses": [],
+  "exportsMade": [],
+  "stderrTail": ""
+}

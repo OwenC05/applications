@@ -1,0 +1,5 @@
+**Profile:** 21 confirmed facts, 1 pending, 1 writing sample, and no applications yet. The pending fact can't be cited until you confirm it in the workspace. I only have the sample count, not its content, so I haven't checked its voice.
+
+The confirmed facts cover your Sheffield BSc and A-levels, the BusBuddy hackathon (including second place), your Brightwave summer job, your Computing Society treasurer role, your technical skills, your interests in transport and open data, and your availability from 14 June 2027.
+
+**Motivation answers with no word limit:** the apply-to-job playbook sets the default at **200–250 words**. The skill's length rules also say to tell you which default was used, for example "No limit was given, so I aimed for about 225 words." Motivation answers should give 2–3 researched reasons, each tied to one of your own facts, rather than padding out the length.

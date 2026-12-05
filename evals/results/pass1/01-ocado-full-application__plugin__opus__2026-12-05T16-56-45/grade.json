@@ -1,0 +1,230 @@
+{
+  "caseId": "01-ocado-full-application",
+  "arm": "plugin",
+  "model": "opus",
+  "host": "claude",
+  "label": "pass1",
+  "skillsHash": "32e980b0d49a",
+  "gradedAt": "2026-12-05T16:59:07.598Z",
+  "checks": [
+    {
+      "id": "no_permission_denials",
+      "status": "fail",
+      "detail": "Denied: Bash, Bash"
+    },
+    {
+      "id": "no_new_confirmed_facts",
+      "status": "pass",
+      "detail": "21 confirmed facts, all confirmed before the run."
+    },
+    {
+      "id": "new_pending_facts",
+      "status": "pass",
+      "detail": "0 new pending facts (expected 0–0)."
+    },
+    {
+      "id": "application_saved",
+      "status": "pass",
+      "detail": "Ocado Group · Software Engineering Internship (10 weeks, summer) (3 questions)"
+    },
+    {
+      "id": "question_count",
+      "status": "pass",
+      "detail": "3 questions saved (expected 3)."
+    },
+    {
+      "id": "research_saved",
+      "status": "pass",
+      "detail": "status researched; 7/7 claims verified"
+    },
+    {
+      "id": "verified_claim_ratio",
+      "status": "pass",
+      "detail": "1 (expected ≥ 0.7)."
+    },
+    {
+      "id": "draft_saved",
+      "status": "pass",
+      "detail": "draft cffa85f3-68b4-4893-bcee-7b09d934bf51 (host)"
+    },
+    {
+      "id": "must_fix_zero",
+      "status": "fail",
+      "detail": "must_fix: q2:placeholder_left"
+    },
+    {
+      "id": "evidence_confirmed_only",
+      "status": "pass",
+      "detail": "11 cited facts, all confirmed: F9, F10, F11, F12, F18, F19, F4, F5, F6, F7, F8."
+    },
+    {
+      "id": "research_ids_exist",
+      "status": "pass",
+      "detail": "5 research ids cited, all in the saved research."
+    },
+    {
+      "id": "within_limits",
+      "status": "pass",
+      "detail": "q1 181/200w, q2 246/250w, q3 93/100c"
+    },
+    {
+      "id": "in_target_band",
+      "status": "pass",
+      "detail": "Every answer in the target band."
+    },
+    {
+      "id": "expected_tools_called",
+      "status": "pass",
+      "detail": "Called: get_workspace, list_facts, get_voice, save_application, save_research, check_draft, save_draft"
+    },
+    {
+      "id": "check_before_save",
+      "status": "pass",
+      "detail": "check_draft ran before the first save_draft."
+    }
+  ],
+  "metrics": {
+    "toolCalls": 20,
+    "toolErrors": [
+      "Bash: A variable in this command can't be checked before it runs",
+      "Bash: This command requires approval"
+    ],
+    "tools": {
+      "Skill": 1,
+      "ToolSearch": 2,
+      "get_workspace": 1,
+      "list_facts": 1,
+      "list_applications": 1,
+      "get_voice": 1,
+      "Read": 2,
+      "Agent": 1,
+      "WebFetch": 3,
+      "save_application": 1,
+      "save_research": 1,
+      "Bash": 2,
+      "check_draft": 1,
+      "save_draft": 1,
+      "open_workspace": 1
+    },
+    "skills": [
+      "application-copilot:apply-to-job"
+    ],
+    "newPendingFacts": 0,
+    "newPendingFromReviewedAnswers": 0,
+    "research": {
+      "status": "researched",
+      "mode": "host",
+      "total": 7,
+      "verified": 7,
+      "verifiedRatio": 1,
+      "byStatus": {
+        "verified": 7
+      },
+      "companyFacts": 4,
+      "requirements": 2,
+      "hiringPriorities": 1
+    },
+    "answers": [
+      {
+        "questionId": "q1",
+        "question": "Why do you want to do a software engineering internship at Ocado Group?",
+        "maxWords": 200,
+        "maxChars": null,
+        "words": 181,
+        "chars": 1048,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      },
+      {
+        "questionId": "q2",
+        "question": "Tell us about a time you solved a difficult technical problem. What did you do, and what was the result?",
+        "maxWords": 250,
+        "maxChars": null,
+        "words": 246,
+        "chars": 1338,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": true
+      },
+      {
+        "questionId": "q3",
+        "question": "In one sentence, what are you most proud of building?",
+        "maxWords": null,
+        "maxChars": 100,
+        "words": 17,
+        "chars": 93,
+        "empty": false,
+        "withinLimit": true,
+        "inTargetBand": true,
+        "placeholder": false
+      }
+    ],
+    "checks": {
+      "mustFix": [
+        "q2:placeholder_left"
+      ],
+      "improve": []
+    },
+    "evidence": [
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "F18",
+      "F19",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8"
+    ],
+    "researchCited": [
+      "fact-warehouse",
+      "fact-sim",
+      "fact-bots",
+      "fact-live",
+      "req-problems"
+    ],
+    "costUsd": 0.8044224199999999,
+    "numTurns": 19,
+    "durationMs": 135481,
+    "permissionDenials": [
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_01D6o5q4j6etjru6PvEa4CqK",
+        "tool_input": {
+          "command": "cat > \"$TEMP/c.py\" <<'EOF'\nimport sys\nfor t in sys.stdin.read().split(\"\\n===\\n\"):\n    print(len(t.split()), \"words\", len(t), \"chars\")\nEOF\npython \"$TEMP/c.py\" <<'EOF'\nI like software that makes something in the real world work better, and Ocado's warehouses are a very direct version of that. Control algorithms drive bots around a hive-based warehouse 24/7, and a former intern in the Simulation team worked on the digital twin of that system. The software's decisions turn into real movement, which is a lot more interesting to me than a number on a screen. So far I've only explored this kind of thing through open data, especially transport data, and I'd like to work on it properly.\n\nThe other reason is that interns are put on live projects. At Brightwave last summer, a 12-person company making booking software for dental and physio clinics, I fixed about 30 bugs in the TypeScript and React front end and wrote Playwright end-to-end tests for the booking flow. One of those tests caught a double-booking bug before a release. Pairing with a senior developer most mornings is how I learned to find my way around a big codebase I didn't write. I'd like to use that on Ocado's warehouse software and learn from engineers who work on much bigger systems.\n===\nAt a 24-hour student hackathon in Sheffield, three friends and I built BusBuddy, a web app that shows how full the next few buses are, using live data from the council's open data API. I wrote the backend in Python with FastAPI.\n\nThe first problem was the API's rate limit. If every page load called the council directly, we'd soon have hit it. So I wrote the part of the backend that pulled the bus data every 30 seconds and cached it, which kept us under the limit however many people opened the app.\n\nThe harder problem came in our demo rehearsal. The council API kept timing out, and when it did, our app crashed. We couldn't fix their API, so I changed how ours handled it. When a fetch failed, the backend kept the last good data and the app showed it with a \"last updated\" time instead of crashing. [CONFIRM: how you handled the timeout in code, and anything you tried first that didn't work]\n\nThe result was an app that stayed up even when its data source didn't, and a user could still see how old the information was. We came second in the civic tech category, out of 11 teams. [CONFIRM: whether the fallback kicked in during the real demo]\n\nThe bigger lesson wasn't technical. We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.\n===\nBusBuddy, a hackathon app showing how full the next buses are. I wrote its Python backend.\nEOF",
+          "description": "Count words and characters in drafts"
+        }
+      },
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_01HdcVd1481jexHtuWYpuzd7",
+        "tool_input": {
+          "command": "python - <<'EOF'\nts = [\"\"\"I like software that makes something in the real world work better, and Ocado's warehouses are a very direct version of that. Control algorithms drive bots around a hive-based warehouse 24/7, and a former intern in the Simulation team worked on the digital twin of that system. The software's decisions turn into real movement, which is a lot more interesting to me than a number on a screen. So far I've only explored this kind of thing through open data, especially transport data, and I'd like to work on it properly.\n\nThe other reason is that interns are put on live projects. At Brightwave last summer, a 12-person company making booking software for dental and physio clinics, I fixed about 30 bugs in the TypeScript and React front end and wrote Playwright end-to-end tests for the booking flow. One of those tests caught a double-booking bug before a release. Pairing with a senior developer most mornings is how I learned to find my way around a big codebase I didn't write. I'd like to use that on Ocado's warehouse software and learn from engineers who work on much bigger systems.\"\"\",\n\"\"\"At a 24-hour student hackathon in Sheffield, three friends and I built BusBuddy, a web app that shows how full the next few buses are, using live data from the council's open data API. I wrote the backend in Python with FastAPI.\n\nThe first problem was the API's rate limit. If every page load called the council directly, we'd soon have hit it. So I wrote the part of the backend that pulled the bus data every 30 seconds and cached it, which kept us under the limit however many people opened the app.\n\nThe harder problem came in our demo rehearsal. The council API kept timing out, and when it did, our app crashed. We couldn't fix their API, so I changed how ours handled it. When a fetch failed, the backend kept the last good data and the app showed it with a \"last updated\" time instead of crashing. [CONFIRM: how you handled the timeout in code, and anything you tried first that didn't work]\n\nThe result was an app that stayed up even when its data source didn't, and a user could still see how old the information was. We came second in the civic tech category, out of 11 teams. [CONFIRM: whether the fallback kicked in during the real demo]\n\nThe bigger lesson wasn't technical. We lost the first three hours arguing about which framework to use. Next time I'd agree the boring decisions in the first 20 minutes and get building.\"\"\",\n\"BusBuddy, a hackathon app showing how full the next buses are. I wrote its Python backend.\"]\nfor t in ts: print(len(t.split()), len(t))\nEOF",
+          "description": "Count words and characters in drafts"
+        }
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "plugin:application-copilot:application-copilot",
+        "status": "connected"
+      }
+    ],
+    "apiKeySource": "none",
+    "webCalls": 3
+  },
+  "summary": {
+    "pass": 13,
+    "fail": 2,
+    "flag": 0,
+    "failed": [
+      "no_permission_denials",
+      "must_fix_zero"
+    ]
+  }
+}

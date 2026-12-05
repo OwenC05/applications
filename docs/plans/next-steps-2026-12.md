@@ -5,6 +5,71 @@ choosing "plugin for Claude and ChatGPT, plus a local app". The reviewed S0–S1
 roadmap ([implementation slices](implementation-slices-researched-applications.md))
 stays the reference for the Python track, which this plan freezes.
 
+## Status (2026-12-05)
+
+Built on `feat/plugin-and-app` against the
+[build contract](plugin-architecture.md), in workstreams W1–W9.
+- Merged into `feat/plugin-and-app`: W1–W6.
+- On their own branches at the time of writing: W7 evals, W8 docs and the W9
+  review.
+- Nothing is merged into `main` or pushed. GitHub's `main` still has the October
+  app, so the GitHub install routes in the README wait for that merge.
+
+| Stage | Status | What exists, and what is still open |
+|---|---|---|
+| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open:** the licence and open-source decision; deleting `feat/greenhouse-acquisition-r1` (still on the remote); the "You" items. |
+| **1. Skills-only plugin, then the quality check** | Built; **check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3). **Packaging:** both manifests (W4). **Evals:** plugin eval cases (W7) are on their own branch. **Open:** the 5-posting quality check and its gate. |
+| **2. Local MCP server on the shared data** | Built; **done-when not met** | See the notes below the table. |
+| **3. Local app as the workspace** | Built | See the notes below the table. |
+| **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** the GitHub install needs a merge to `main`; the trial with 2 friends. |
+| **5. Web and mobile** | Not started | |
+
+**Stage 2 notes**
+
+- **Spike (W4).** Answered:
+  - both hosts start the server and speak the 2026-07-28 MCP protocol;
+  - the working directory differs between hosts;
+  - Codex passes only a whitelist of environment variables;
+  - what each install route copies.
+
+  Not answered: whether Cowork starts the server on the computer; `.mcpb` in
+  regular Claude chat; whether ChatGPT desktop picks up a personal marketplace
+  (it needs the GUI). See [docs/plugin-packaging.md](../plugin-packaging.md).
+- **Built:**
+  - the shared core and the per-user data folder (W1, W2);
+  - the multi-process store, schema v2 (W1);
+  - 18 tools (W5).
+- **Confirmation stays human.** `confirm_facts` works only after the student turns
+  on chat confirmation in the app; the contract changed the plan's "never confirm"
+  to that.
+- **Real host runs:**
+  - Claude Code with Haiku: `get_workspace`, `create_profile` and `propose_facts`;
+  - Codex: only with a stub tools file;
+  - the W8 zip in Claude Code: `get_workspace`.
+- **Open:** no real application has been drafted end to end in either host.
+
+**Stage 3 notes**
+
+- **The workspace (W6) has these pages:**
+  - Overview;
+  - Applications: tracker, research with verification badges, draft with
+    counters, checks, edits, previous versions, review/submit, export;
+  - Brain: review queue and CV paste import;
+  - Voice;
+  - Interview;
+  - Settings: chat confirmation, data folder, plugin pointers.
+- **Open:**
+  - CV import takes pasted text only; there is no PDF import;
+  - in-app AI is still the optional OpenAI key; Sign in with ChatGPT is not done.
+
+**Review (W9, on `OwenC05/review`).** The first pass and an app pass found 1 high,
+8 medium and 15 low findings.
+- Fixes are being made on other branches. M1 is fixed on `OwenC05/core-store`.
+- None of the fixes is merged into `feat/plugin-and-app` yet.
+- Two findings are documented as limits in [PRIVACY.md](../../PRIVACY.md) for now:
+  - M4, DNS rebinding of research checks;
+  - L5, exports that are not deleted with a fact.
+
 ## Where we are
 
 - **Two separate apps.** The Node app (`npm start`, port 3000) already runs the whole

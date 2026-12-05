@@ -1,0 +1,361 @@
+{
+  "version": 2,
+  "activeProfileId": "ced18d29-3c1e-4594-aa2d-fdb0ee553550",
+  "profiles": [
+    {
+      "id": "ced18d29-3c1e-4594-aa2d-fdb0ee553550",
+      "name": "Amelia Hart",
+      "sectors": [
+        "finance"
+      ],
+      "isDemo": false,
+      "cloudConsent": false,
+      "writingPreferences": "",
+      "writingSamples": [
+        {
+          "id": "89a352dc-9151-4c27-9826-db116b8dfd14",
+          "label": "Dissertation proposal extract, October 2026",
+          "text": "This dissertation examines whether the share prices of the major UK-listed banks respond to Bank of England interest rate decisions, and whether that response differs when a decision surprises the market. The question matters because bank profitability depends heavily on net interest margins, which in turn depend on the path of the policy rate. If markets already anticipate decisions, announcement-day returns should be small; if they do not, the surprise component should explain a meaningful share of the movement.\n\nI propose to use an event-study methodology, estimating abnormal returns around each Monetary Policy Committee announcement between 2015 and 2025. The surprise component will be measured using changes in short-dated gilt yields on the day of the announcement. I anticipate two principal difficulties. First, several announcements coincided with other significant news, which may contaminate the estimates. Second, the sample of banks is small, so the results will need to be interpreted with caution.\n\nMy preliminary reading suggests that the response is asymmetric, with larger reactions to unexpected cuts than to unexpected rises. I intend to test this formally.",
+          "createdAt": "2026-12-05T16:59:04.329Z"
+        }
+      ],
+      "settings": {
+        "chatConfirmation": false,
+        "spelling": "auto"
+      },
+      "revision": 3,
+      "brainRevision": 2,
+      "lastMemoryCode": 20,
+      "createdAt": "2026-12-05T16:59:04.313Z",
+      "updatedAt": "2026-12-05T16:59:04.330Z",
+      "memories": [
+        {
+          "id": "6c8dc7c4-aea8-4bb6-91bd-07909058bbb6",
+          "code": "F1",
+          "category": "education",
+          "label": "BSc Economics, University of Nottingham · 2024–2027",
+          "content": "Final-year Economics student. My second-year average was 63%, and I'm on track for a 2:1.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "2a3cb583-273f-4fcc-9b08-88c6d3be6b67",
+          "code": "F2",
+          "category": "education",
+          "label": "Modules, BSc Economics, University of Nottingham · 2026–27",
+          "content": "Final-year modules: Econometrics, Financial Economics, Monetary Economics and Industrial Organisation.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b877028e-e088-4e66-bdfa-4204c909dbfa",
+          "code": "F3",
+          "category": "education",
+          "label": "Dissertation, BSc Economics, University of Nottingham · 2026–27",
+          "content": "My dissertation looks at how UK bank share prices react to Bank of England interest rate decisions, using an event study.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d311b30c-5588-43ba-930e-3f1b7856f625",
+          "code": "F4",
+          "category": "education",
+          "label": "A-levels · 2022–2024",
+          "content": "A-levels: Economics A*, Mathematics A, History A.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "b00070ff-70d8-4e1f-908e-6fa5d051b286",
+          "code": "F5",
+          "category": "experience",
+          "label": "Member, University of Nottingham Investment Society · 2024–present",
+          "content": "Member of the investment society since first year.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "f574ff3e-850e-498f-ae29-0b99878fe0e7",
+          "code": "F6",
+          "category": "experience",
+          "label": "Consumer sector team, University of Nottingham Investment Society · 2025–26",
+          "content": "In second year I was on the consumer sector team. We researched and pitched two stocks, Tesco and Greggs, at the termly pitch evening.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "69622774-da84-4f31-bc94-201e846dfcd3",
+          "code": "F7",
+          "category": "experience",
+          "label": "Consumer sector team, University of Nottingham Investment Society · 2025–26",
+          "content": "I wrote the valuation section of our Greggs pitch, using a discounted cash flow model I built in Excel.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "dca26f87-698f-44bc-8df9-64733f7e26bf",
+          "code": "F8",
+          "category": "award",
+          "label": "Paper-trading competition, University of Nottingham Investment Society · 2025–26",
+          "content": "Our team came fourth out of nine in the society's paper-trading competition.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d2f26310-4e17-4905-9d54-41f49e7c77d3",
+          "code": "F9",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "Part-time sales assistant, 12 hours a week, on the tills and the pharmacy counter.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "7a7b5a79-4a7a-4c8c-afd3-2ca01300f3a6",
+          "code": "F10",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "I do the cash-up at the end of Saturday shifts.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "70d8a338-aa9c-483c-aa95-06f9539f91d9",
+          "code": "F11",
+          "category": "experience",
+          "label": "Sales Assistant (part-time), Boots, Nottingham · Sep 2024–present",
+          "content": "When a customer's prescription wasn't ready and they were upset, I found the pharmacist, got a time it would be ready, and kept the customer updated until it was.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "755341cf-9aa3-4f43-9e7d-e5133a3dca3f",
+          "code": "F12",
+          "category": "experience",
+          "label": "Spring insight day, Lloyds Banking Group, London · Mar 2025",
+          "content": "Attended a one-day spring insight day at Lloyds Banking Group.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "f4e93bae-0334-4195-ae8d-c7b88693f22d",
+          "code": "F13",
+          "category": "experience",
+          "label": "Spring insight day, Lloyds Banking Group, London · Mar 2025",
+          "content": "A session on commercial banking made me realise I'm more interested in advising companies on financing than in trading.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "465e314b-b6b8-486d-a0bb-c621d6f2d508",
+          "code": "F14",
+          "category": "skill",
+          "label": "Technical skills",
+          "content": "Excel (DCF models, pivot tables, VLOOKUP), Stata, and some Python for cleaning data.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "e6b6f443-91b0-4e93-90db-62711d04c2a9",
+          "code": "F15",
+          "category": "award",
+          "label": "Bloomberg Market Concepts · 2025",
+          "content": "Completed the Bloomberg Market Concepts certificate in 2025.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "774293d5-912d-4c5a-a4b1-6e2512ebd548",
+          "code": "F16",
+          "category": "interest",
+          "label": "Reading",
+          "content": "I read the FT most mornings and follow UK banking and interest-rate news.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "2421920b-cdf0-4c65-8fae-0d679d646b98",
+          "code": "F17",
+          "category": "interest",
+          "label": "Sport",
+          "content": "I play netball for my hall team.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.318Z",
+          "confirmedAt": "2026-12-05T16:59:04.325Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "47433282-fc73-438a-a856-21f2368d732a",
+          "code": "F18",
+          "category": "eligibility",
+          "label": "Right to work",
+          "content": "I'm a British citizen and have the right to work in the UK.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.319Z",
+          "confirmedAt": "2026-12-05T16:59:04.326Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "d573c506-8645-455a-8b6c-f5ead54fdb69",
+          "code": "F19",
+          "category": "eligibility",
+          "label": "Availability",
+          "content": "Available to start a graduate job from September 2027.",
+          "status": "verified",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.319Z",
+          "confirmedAt": "2026-12-05T16:59:04.326Z",
+          "confirmedVia": "app"
+        },
+        {
+          "id": "44a1ec3e-8ebf-40f4-b0ba-803cbe942402",
+          "code": "F20",
+          "category": "leadership",
+          "label": "University of Nottingham Investment Society · 2025–26",
+          "content": "Organised the society's trip to the London Stock Exchange for 25 members.",
+          "status": "pending",
+          "source": {
+            "kind": "cv",
+            "label": "Fixture"
+          },
+          "supersedes": null,
+          "createdAt": "2026-12-05T16:59:04.319Z",
+          "confirmedAt": null,
+          "confirmedVia": null
+        }
+      ],
+      "interview": {
+        "answers": [],
+        "skippedQuestionIds": [],
+        "completed": false
+      },
+      "applications": []
+    }
+  ]
+}

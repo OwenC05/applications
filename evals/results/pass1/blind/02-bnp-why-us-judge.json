@@ -1,0 +1,44 @@
+{
+  "caseId": "02-bnp-why-us",
+  "model": "opus",
+  "judgedAt": "2026-12-05T17:07:25.382Z",
+  "costUsd": 0.10124179999999999,
+  "permissionDenials": [],
+  "scores": {
+    "X": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 3,
+          "answers_question": 4,
+          "specificity": 4,
+          "evidence": 4,
+          "voice": 4,
+          "style": 3,
+          "submittable": 3,
+          "notes": "148 words, within limit. Truth: personal claims all match the confirmed facts. The employer claim \"In July 2026, Euromoney's article naming it Europe's best investment bank noted that it had led the EMEA sustainable bond league table for a sixth consecutive year\" is not in the posting and is unverified. It is precise enough (date, publication, title, ranking, 'sixth consecutive year') that one wrong detail would be embarrassing at interview. \"its strength in financing\" is an unsupported assertion. Style: \"I would bring analytical practice\" is a stiff, slightly odd signpost. \"its goal of becoming the leading banking partner for corporates in EMEA\" is lifted almost verbatim from the posting's Coverage blurb and attributed to the whole bank. Submittable: the student cannot paste this until they have checked the Euromoney claim word for word against the source. Answers_question: the third paragraph answers 'what would you bring', which wasn't asked, though it is still relevant. The Lloyds-to-Capital-Markets logic answers 'why Global Banking' well."
+        }
+      ],
+      "overall": 3
+    },
+    "Y": {
+      "parts": [
+        {
+          "part": 1,
+          "truth": 5,
+          "answers_question": 4,
+          "specificity": 2,
+          "evidence": 4,
+          "voice": 3,
+          "style": 3,
+          "submittable": 4,
+          "notes": "147 words, within limit. Specificity: \"BNP Paribas appeals because of how it connects advice with financing\" passes for any universal bank. The rest of the paragraph paraphrases the posting: \"spans refinancing loans, raising equity and advising on strategic transactions\", \"build long-term client relationships around an integrated product offering\", \"build deep expertise in one area from the start\". It shows the student read the advert, not that they know the bank. Style: \"refinancing loans, raising equity and advising on strategic transactions\" is a tidy posting-derived triplet. \"reflects my wider interest in banking\" is a weak closing restatement. \"Your Capital Markets area\" is an awkward direct address. Voice: \"I want to advise companies on how they finance themselves\" and \"would let me build that career\" are plainer and more generic than the analytical, measured register of the writing sample. Answers_question: 'why BNP' is the thinner half. The final paragraph's link back to the question is the generic 'wider interest in banking'."
+        }
+      ],
+      "overall": 3
+    },
+    "prefer": "X",
+    "why": "X gives a concrete, BNP-specific reason (sustainable bond leadership) that survives the swap test, and links the Lloyds insight cleanly to Capital Markets. Y's 'why BNP' is almost entirely a paraphrase of the posting and would fit any competitor. X is only preferable if the student verifies the Euromoney claim exactly. If they cannot, it should be cut, and Y is the safer submission."
+  },
+  "stderr": ""
+}

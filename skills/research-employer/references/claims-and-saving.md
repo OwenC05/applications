@@ -19,7 +19,7 @@
 - **id:** unique, at most 40 characters. Use `fact-1`, `req-1`, `pri-1`… or meaningful ids (`fact-rotations`). Keep ids stable when you update research, because drafts cite them.
 - **text:** your plain statement of what the source supports. One fact per claim. Include the date for anything time-bound.
 - **excerpt:** a passage copied **exactly** from the page text, at most 300 characters, that supports `text`. Copy from the fetched or pasted page, not from a search snippet or memory. The checker ignores case, quote style, dash style and whitespace, and accepts "…" between fragments of the same passage, but the words must match.
-- **sourceUrls:** the page the excerpt is on (public http or https). One URL is normal.
+- **sourceUrls:** the page the excerpt is on (public http or https). One URL is normal. For the posting text saved with the application (`jobDescription`), use `"posting"`: the excerpt is checked against that saved text, so it works for pasted postings and pages behind a login.
 
 ## Good and bad claims
 
@@ -53,7 +53,7 @@ List what you looked for and didn't find, so the student knows the gaps: "Which 
 | `verified` | Excerpt found on the page | None |
 | `not_found` | The page loaded but the excerpt isn't on it | Re-copy the excerpt exactly from the page text (watch for paraphrase, spelling, or text that appears only in an image), or replace the source. Save again. |
 | `unreachable` | The page didn't load (timeout, error) | Try again once; otherwise find another public page for the same fact |
-| `blocked` | The URL isn't public (login, private address) | Use a public page for the same fact. A posting behind a login can't be verified: keep its requirements (the posting text is saved with the application) and tell the student they weren't checked automatically. |
+| `blocked` | The URL isn't public (login, private address) | Use a public page for the same fact. For a posting behind a login, save the posting text as the application's `jobDescription` and cite `"posting"` instead of the URL. |
 | `skipped` | Not checked | Usually fine; say so |
 
 Status becomes `researched` with at least one company fact and one requirement; otherwise `incomplete`. Research stays current for 30 days and is discarded if the role details (company, role, sector, URLs, job description) change; changing only questions, location, deadline or notes keeps it.
