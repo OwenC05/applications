@@ -781,9 +781,9 @@ export function createTools({
           };
         }
         if (!Object.keys(patch).length) throw new ToolError('Nothing to update: send the fields that change (for example deadline, questions, addQuestions, notes or aiPolicy).');
-        // The question list was built from the snapshot read above. The store's updateApplication takes no
-        // expected revision, so an edit made in the app between that read and this write is overwritten.
-        updated = run(() => s.updateApplication(profile.id, existing.id, patch));
+        // The question list was built from the snapshot read above: if the application changed since
+        // (for example in the app), the store refuses with 409 instead of overwriting that edit.
+        updated = run(() => s.updateApplication(profile.id, existing.id, { ...patch, expectedInputRevision: existing.inputRevision }));
         app = updated.applications.find(item => item.id === existing.id);
         const researchKept = Boolean(existing.research) && Boolean(app.research);
         const draftStale = Boolean(app.draft) && !isDraftCurrent(updated, app);
@@ -832,6 +832,8 @@ export function createTools({
           if (bad.length) throw new ToolError(`Hiring priority ${priority.id} cites unknown supportingClaimIds: ${bad.join(', ')}. supportingClaimIds must name companyFacts or requirements ids from this same save.`);
         }
         const all = [...lists.companyFacts, ...lists.requirements, ...lists.hiringPriorities];
+        // Verification can take minutes; if the role changes meanwhile, the store refuses the save (409).
+        const expected = { expectedRoleRevision: app.roleRevision, expectedInputRevision: app.inputRevision };
         const stamp = now().toISOString();
         const verdicts = verify
           ? await verifyAll(app, all)
@@ -845,7 +847,7 @@ export function createTools({
         const updated = run(() => s.saveHostResearch(profile.id, app.id, {
           summary, unknowns, host: host ?? '',
           companyFacts: lists.companyFacts.map(toStore), requirements: lists.requirements.map(toStore), hiringPriorities: lists.hiringPriorities.map(toStore),
-        }));
+        }, expected));
         const saved = updated.applications.find(item => item.id === app.id);
         const claims = claimLists(saved.research).map(claim => ({ id: claim.id, verification: { status: claim.verification.status, url: claim.verification.url, detail: claim.verification.detail } }));
         const byStatus = status => claims.filter(claim => claim.verification.status === status).map(claim => claim.id);
