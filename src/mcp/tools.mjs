@@ -41,7 +41,7 @@ const DETAIL_TEXT = {
   unknownQuestionIds: ['unknown questionIds', 'use the question ids from get_application'],
   badSupportingClaimIds: ['unknown supportingClaimIds', 'name companyFacts or requirements ids from this same save'],
   unknownClaimIds: ['unknown research claim ids', 'use claim ids from get_application research'],
-  blockingChecks: ['checks that block "reviewed"', ''],
+  blockingChecks: ['checks that block "reviewed" and "submitted"', ''],
 };
 
 // ---------------------------------------------------------------------------
@@ -197,6 +197,9 @@ const hasWebSource = claim => (claim.sourceUrls ?? []).some(url => url !== POSTI
 // verify_research (the only open-world tool) then checks web excerpts against their live pages.
 const UNCHECKED_DETAIL = 'Not checked yet: call verify_research.';
 const RECHECK = new Set(['unchecked', 'not_found', 'unreachable']);
+// What save_research's `next` counts as still needing verify_research: never checked, or a page that
+// could not be reached. A kept not_found needs a new excerpt or source, not another fetch.
+const NEEDS_VERIFY = new Set(['unchecked', 'unreachable']);
 
 /** A "posting" excerpt checked against the job description saved with the application. */
 function postingVerdict(jobDescription, excerpt, checkedAt) {
@@ -235,7 +238,7 @@ function researchResult(research, { retry }) {
 const RESEARCH_CHECK_CODES = Object.freeze([RESEARCH_WITHDRAWN, RESEARCH_NOT_FOUND, RESEARCH_UNVERIFIED]);
 const UNVERIFIED_WORDS = { unchecked: 'not checked yet', unreachable: 'its page could not be reached', blocked: 'its site blocked the check', skipped: 'skipped' };
 const joinAnd = items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
-const BLOCKS_REVIEW = 'then save_draft. The draft can\'t be marked reviewed until then.';
+const BLOCKS_REVIEW = 'then save_draft. The draft can\'t be marked reviewed or submitted until then.';
 
 /** The sourced claims a target cites, each once: `{ id, status, via }`, via naming the priorities it was cited through. */
 function citedSourcedClaims(research, ids) {
@@ -255,10 +258,38 @@ function citedSourcedClaims(research, ids) {
   return [...cited.values()].map(({ id, status, direct, via }) => ({ id, status, via: direct ? [] : via }));
 }
 
-/** `{ draftChecks, nextSteps }` for the application's current draft, or null when it has none. */
-function researchDraftReport(profile, app) {
+/**
+ * save_research's word on cited claims that are (still) not_found: an identical re-save keeps that
+ * result (L21), so the draft goes on citing a claim whose excerpt is not on its page. [] when none.
+ */
+function citedNotFoundNote(app) {
+  const draft = app.draft;
+  if (!draft) return [];
+  const targets = [...(draft.answers ?? []).map(answer => [answer.questionId, answer.text, answer.researchIds]), ['coverLetter', draft.coverLetter, draft.coverLetterResearchIds]];
+  const where = new Map();
+  for (const [target, text, ids] of targets) {
+    if (!nonEmpty(text)) continue;
+    for (const claim of citedSourcedClaims(app.research, ids)) {
+      if (claim.status !== 'not_found') continue;
+      const list = where.get(claim.id) ?? [];
+      list.push(target === 'coverLetter' ? 'the cover letter' : target);
+      where.set(claim.id, list);
+    }
+  }
+  if (!where.size) return [];
+  const one = where.size === 1;
+  return [`The draft still cites ${[...where].map(([id, targets]) => `${id} (in ${joinAnd(targets)})`).join(', ')}, which ${one ? 'wasn\'t' : 'weren\'t'} found on ${one ? 'its page' : 'their pages'} when last checked: rewrite ${one ? 'that part' : 'those parts'} without ${one ? 'it' : 'them'} or cite verified claims, or fix the excerpt or source and save_research again.`];
+}
+
+/**
+ * `{ draftChecks, nextSteps }` for the application's current draft, or null when it has none.
+ * `reopened`: this verification found a blocking problem in a reviewed application, so the store
+ * moved it back to draft (review M10). A submitted application stays submitted.
+ */
+function researchDraftReport(profile, app, { reopened = false } = {}) {
   const draft = app.draft;
   if (!draft) return null;
+  const submitted = app.status === 'submitted';
   const checks = draftChecks(profile, app, draft).filter(check => RESEARCH_CHECK_CODES.includes(check.code))
     .map(({ target, code, severity, detail }) => ({ target, code, severity, detail }));
   const cited = target => citedSourcedClaims(app.research, target === 'coverLetter' ? draft.coverLetterResearchIds : draft.answers?.find(answer => answer.questionId === target)?.researchIds);
@@ -267,14 +298,21 @@ function researchDraftReport(profile, app) {
   const named = claim => (claim.via.length ? `${claim.id} (behind ${claim.via.join(', ')})` : claim.id);
   const byCode = code => checks.filter(check => check.code === code);
   const nextSteps = [];
+  // What to do once the text is fixed depends on where the application stands.
+  const afterFix = reopened ? 'Then save_draft and review again.'
+    : submitted ? 'The application was already submitted, so tell the student; fix this before reusing the text.'
+      : 'Then save_draft. The draft can\'t be marked reviewed or submitted until then.';
   // Blocking first: withdrawn and not-found citations, one line per answer or letter.
-  for (const check of byCode(RESEARCH_WITHDRAWN)) nextSteps.push(`${subject(check.target)}: ${check.detail} Then save_draft. The draft can't be marked reviewed until then.`);
+  for (const check of byCode(RESEARCH_WITHDRAWN)) nextSteps.push(`${subject(check.target)}: ${check.detail} ${afterFix}`);
   for (const check of byCode(RESEARCH_NOT_FOUND)) {
     const claims = cited(check.target).filter(claim => claim.status === 'not_found');
+    if (!claims.length) { nextSteps.push(`${subject(check.target)}: ${check.detail} ${afterFix}`); continue; }
     const one = claims.length === 1;
-    nextSteps.push(claims.length
-      ? `${subject(check.target)} cites ${joinAnd(claims.map(named))}, which ${one ? 'wasn\'t' : 'weren\'t'} found on ${one ? 'its page' : 'their pages'}: rewrite ${object(check.target)} without ${one ? 'it' : 'them'} or cite a verified claim, ${BLOCKS_REVIEW}`
-      : `${subject(check.target)}: ${check.detail} Then save_draft. The draft can't be marked reviewed until then.`);
+    const what = `${object(check.target)} cites ${joinAnd(claims.map(named))}, which ${one ? 'wasn\'t' : 'weren\'t'} found on ${one ? 'its page' : 'their pages'}`;
+    const fix = `rewrite ${object(check.target)} without ${one ? 'it' : 'them'} or cite a verified claim`;
+    if (reopened) nextSteps.push(`The application went back to draft because ${what}. ${fix.charAt(0).toUpperCase()}${fix.slice(1)}, save_draft, then review again.`);
+    else if (submitted) nextSteps.push(`${subject(check.target)}${what.slice(object(check.target).length)}. ${afterFix}`);
+    else nextSteps.push(`${subject(check.target)}${what.slice(object(check.target).length)}: ${fix}, ${BLOCKS_REVIEW}`);
   }
   // Then one line for the student about every unverified claim, wherever it is cited.
   const unverified = new Map();
@@ -957,8 +995,19 @@ export function createTools({
           summary, unknowns, host: host ?? '',
           companyFacts: lists.companyFacts.map(toStore), requirements: lists.requirements.map(toStore), hiringPriorities: lists.hiringPriorities.map(toStore),
         }, expected));
+        // Report what was stored, not what was sent: a claim whose id, sources and excerpt are all
+        // unchanged keeps its earlier result (review L21), so an identical re-save stays verified or
+        // not_found instead of going back to unchecked.
         const saved = updated.applications.find(item => item.id === app.id);
         const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry: 'then call save_research again with the same ids.' });
+        const stored = claimLists(saved.research);
+        const sentUnchecked = new Set([...lists.companyFacts, ...lists.requirements].filter(claim => localVerdict(app.jobDescription, claim, stamp).status === 'unchecked').map(claim => claim.id));
+        const kept = stored.filter(claim => sentUnchecked.has(claim.id) && claim.verification.status !== 'unchecked').map(claim => claim.id);
+        const toVerify = stored.filter(claim => hasWebSource(claim) && NEEDS_VERIFY.has(claim.verification.status)).map(claim => claim.id);
+        const next = [
+          ...(toVerify.length ? [`Call verify_research with this applicationId to check ${toVerify.length === 1 ? 'the web excerpt' : `${toVerify.length} web excerpts`} that still ${toVerify.length === 1 ? 'needs' : 'need'} checking (${toVerify.join(', ')}) against ${toVerify.length === 1 ? 'its page' : 'their pages'}. The host may ask the student to approve it, because it fetches public pages.`] : []),
+          ...citedNotFoundNote(saved),
+        ].join(' ');
         return {
           researchId: saved.research.id,
           status: saved.research.status,
@@ -966,8 +1015,9 @@ export function createTools({
           unchecked,
           total: claims.length,
           claims,
+          ...(kept.length ? { keptResults: kept } : {}),
           ...(hint ? { hint } : {}),
-          ...(unchecked ? { next: 'Call verify_research with this applicationId to check the web excerpts against their pages. The host may ask the student to approve it, because it fetches public pages.' } : {}),
+          ...(next ? { next } : {}),
           ...(app.draft ? { note: 'The existing draft is now out of date: re-check it against the new research before submitting.' } : {}),
         };
       },
@@ -1011,8 +1061,14 @@ export function createTools({
         const updated = run(() => s.updateResearchVerification(profile.id, app.id, { researchId: research.id, results: [...verdicts].map(([id, verification]) => ({ id, verification })) }));
         const saved = updated.applications.find(item => item.id === app.id);
         const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry });
-        // Re-read: the store has just recomputed the draft's research checks from the new statuses.
-        return { status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}), ...researchDraftReport(updated, saved) };
+        // Re-read: the store has just recomputed the draft's research checks from the new statuses,
+        // and moved a reviewed application back to draft if one of them now blocks review (M10).
+        const reopened = app.status === 'reviewed' && saved.status === 'draft';
+        return {
+          status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}),
+          ...(reopened ? { applicationStatus: saved.status } : {}),
+          ...researchDraftReport(updated, saved, { reopened }),
+        };
       },
     },
     {
@@ -1145,7 +1201,7 @@ export function createTools({
     {
       name: 'update_application_status',
       title: 'Record review, submission or outcome',
-      description: 'Record what happened to an application, only as the student tells you. The event "reviewed" means the student has read this exact draft and is happy with it (each answer is then also saved as a pending fact for reuse); "submitted" means they sent it, and needs "reviewed" first. The outcome records later news: interview, offer, rejected or withdrawn ("none" clears it). A "reviewed" event is refused while a research_not_found or research_withdrawn check is open (rewrite without that claim or cite a verified one, save_draft, then try again); for research_unverified, first tell the student which cited claims could not be checked.',
+      description: 'Record what happened to an application, only as the student tells you. The event "reviewed" means the student has read this exact draft and is happy with it (each answer is then also saved as a pending fact for reuse); "submitted" means they sent it, and needs "reviewed" first. The outcome records later news: interview, offer, rejected or withdrawn ("none" clears it). A "reviewed" event is refused while a blocking check such as research_not_found or research_withdrawn is open, and so is "submitted" (rewrite without that claim or cite a verified one, save_draft, then try again); for research_unverified, first tell the student which cited claims could not be checked.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,

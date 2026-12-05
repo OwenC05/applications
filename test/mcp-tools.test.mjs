@@ -286,7 +286,7 @@ test('happy path: every tool in a realistic order', async () => {
   assert.deepEqual(Object.fromEntries(research.claims.map(claim => [claim.id, claim.verification.status])),
     { 'fact-councils': 'unchecked', 'fact-2': 'unchecked', 'fact-3': 'unchecked', 'fact-4': 'unchecked', 'req-1': 'verified', 'pri-1': 'skipped' });
   assert.equal(research.claims.find(claim => claim.id === 'fact-3').verification.detail, 'Not checked yet: call verify_research.');
-  assert.equal(research.next, 'Call verify_research with this applicationId to check the web excerpts against their pages. The host may ask the student to approve it, because it fetches public pages.');
+  assert.equal(research.next, 'Call verify_research with this applicationId to check 4 web excerpts that still need checking (fact-councils, fact-2, fact-3, fact-4) against their pages. The host may ask the student to approve it, because it fetches public pages.');
   assert.equal(research.hint, undefined);
   assert.deepEqual(net.calls, [], 'save_research makes no network call');
   const checkedResearch = await ok('verify_research', { applicationId: appId });
@@ -710,8 +710,8 @@ test('verify_research reports what the statuses mean for the current draft: its 
   for (const check of result.draftChecks) assert.deepEqual(Object.keys(check), ['target', 'code', 'severity', 'detail']);
   assert.ok(!codes.some(code => code.startsWith('q3 ')), 'a verified posting claim raises nothing');
   assert.deepEqual(result.nextSteps.toSorted(), [
-    'q1 cites fact-leeds, which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.',
-    'The cover letter cites fact-leeds, which wasn\'t found on its page: rewrite the cover letter without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.',
+    'q1 cites fact-leeds, which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed or submitted until then.',
+    'The cover letter cites fact-leeds, which wasn\'t found on its page: rewrite the cover letter without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed or submitted until then.',
     'Tell the student these cited claims couldn\'t be checked: fact-news in q2 and the cover letter (its page could not be reached).',
   ].toSorted());
   // The store recorded the same checks on the draft, which stays current; "reviewed" is refused.
@@ -719,7 +719,7 @@ test('verify_research reports what the statuses mean for the current draft: its 
   assert.deepEqual([full.draft.id, full.draft.current, full.draft.stale], [saved.draftId, true, false]);
   const refused = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Fix these before marking the draft reviewed/);
   const details = refused.slice(refused.indexOf('Details: '));
-  assert.match(details, /^Details: checks that block "reviewed": /);
+  assert.match(details, /^Details: checks that block "reviewed" and "submitted": /);
   assert.match(details, /q1 \(research_not_found\)/);
   assert.match(details, /coverLetter \(research_not_found\)/);
   assert.doesNotMatch(refused, /object Object|research_unverified/, 'readable, and only the blocking checks');
@@ -739,7 +739,7 @@ test('verify_research reports what the statuses mean for the current draft: its 
   await ok('save_draft', { applicationId: app.id, baseDraftId: fixed.draftId, answers: [] });
   const withdrawn = await ok('verify_research', { applicationId: app.id, claimIds: ['fact-about'] });
   assert.ok(withdrawn.draftChecks.some(check => check.target === 'q2' && check.code === 'research_withdrawn' && check.severity === 'must_fix'), JSON.stringify(withdrawn.draftChecks));
-  assert.ok(withdrawn.nextSteps.some(line => /^q2: .*fact-news.* Then save_draft\. The draft can't be marked reviewed until then\.$/.test(line)), JSON.stringify(withdrawn.nextSteps));
+  assert.ok(withdrawn.nextSteps.some(line => /^q2: .*fact-news.* Then save_draft\. The draft can't be marked reviewed or submitted until then\.$/.test(line)), JSON.stringify(withdrawn.nextSteps));
 });
 
 test('verify_research next steps name a claim cited through a hiring priority as the store does ("behind" the priority)', async () => {
@@ -757,7 +757,95 @@ test('verify_research next steps name a claim cited through a hiring priority as
   const result = await ok('verify_research', { applicationId: app.id });
   assert.deepEqual(result.draftChecks.map(check => `${check.target} ${check.code}`), ['q1 research_not_found']);
   assert.match(result.draftChecks[0].detail, /fact-leeds \(".*", behind pri-north\)/, 'the store names the priority');
-  assert.deepEqual(result.nextSteps, ['q1 cites fact-leeds (behind pri-north), which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed until then.']);
+  assert.deepEqual(result.nextSteps, ['q1 cites fact-leeds (behind pri-north), which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed or submitted until then.']);
+});
+
+// Research for the M10/L21 tests: one claim the page contains, one it does not, one whose page is down.
+const ACME_PAGES = { 'https://acme.example/about': html('<p>Acme sells widgets to schools across the north of England.</p>') };
+const acmeResearch = applicationId => ({
+  applicationId, summary: 'Synthetic.', host: 'claude',
+  companyFacts: [
+    { id: 'fact-about', text: 'Acme sells widgets to schools.', sourceUrls: ['https://acme.example/about'], excerpt: 'Acme sells widgets to schools' },
+    { id: 'fact-leeds', text: 'Acme opened a Leeds office.', sourceUrls: ['https://acme.example/about'], excerpt: 'Acme opened an office in Leeds' },
+    { id: 'fact-news', text: 'Acme won a schools award.', sourceUrls: ['https://acme.example/news'], excerpt: 'Acme won the schools award' },
+  ],
+  requirements: [{ id: 'req-sql', text: 'SQL.', sourceUrls: ['posting'], excerpt: 'SQL and curiosity about data' }],
+});
+async function acmeApplication(ok, store) {
+  const profileId = (await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] })).profile.id;
+  await ok('propose_facts', { facts: [{ category: 'experience', label: 'Shop job (synthetic)', content: 'I sold stationery to schools every Saturday for a year.' }] });
+  store.reviewMemories(profileId, [{ memoryId: 'F1', action: 'confirm' }], { via: 'app' });
+  return (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Requirements: SQL and curiosity about data.', questions: [{ id: 'q1', text: 'Why Acme?' }] })).application;
+}
+
+test('L21: save_research reports the stored statuses; an identical re-save keeps earlier results, and next counts only what still needs checking', async () => {
+  const net = fakeNet(ACME_PAGES);
+  const { ok, store } = harness({ net });
+  const app = await acmeApplication(ok, store);
+  const research = acmeResearch(app.id);
+  const first = await ok('save_research', research);
+  assert.equal(first.keptResults, undefined, 'nothing to keep the first time');
+  assert.match(first.next, /^Call verify_research with this applicationId to check 3 web excerpts that still need checking \(fact-about, fact-leeds, fact-news\) against their pages\./);
+  const checked = await ok('verify_research', { applicationId: app.id });
+  assert.deepEqual(Object.fromEntries(checked.claims.map(claim => [claim.id, claim.verification.status])), { 'fact-about': 'verified', 'fact-leeds': 'not_found', 'fact-news': 'unreachable', 'req-sql': 'verified' });
+  await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'Acme opened a Leeds office, and I sold stationery to schools every Saturday.', evidenceIds: ['F1'], researchIds: ['fact-leeds', 'fact-about'] }] });
+
+  // The same research again: every result is kept, only the unreachable page needs another try,
+  // and the draft is told it still cites the claim that was not found.
+  net.calls.length = 0;
+  const again = await ok('save_research', research);
+  assert.deepEqual(net.calls, [], 'save_research still never fetches');
+  assert.deepEqual(Object.fromEntries(again.claims.map(claim => [claim.id, claim.verification.status])), { 'fact-about': 'verified', 'fact-leeds': 'not_found', 'fact-news': 'unreachable', 'req-sql': 'verified' }, 'the stored statuses, re-read');
+  assert.deepEqual([again.verified, again.unchecked], [2, 0]);
+  assert.deepEqual(again.keptResults, ['fact-about', 'fact-leeds', 'fact-news']);
+  assert.equal(again.next, 'Call verify_research with this applicationId to check the web excerpt that still needs checking (fact-news) against its page. The host may ask the student to approve it, because it fetches public pages. The draft still cites fact-leeds (in q1), which wasn\'t found on its page when last checked: rewrite that part without it or cite verified claims, or fix the excerpt or source and save_research again.');
+
+  // A changed excerpt is a new claim to check; the claim the page contains stays verified.
+  const fixed = await ok('save_research', { ...research, companyFacts: research.companyFacts.map(claim => (claim.id === 'fact-leeds' ? { ...claim, excerpt: 'across the north of England' } : claim)) });
+  assert.equal(fixed.claims.find(claim => claim.id === 'fact-leeds').verification.status, 'unchecked');
+  assert.deepEqual(fixed.keptResults, ['fact-about', 'fact-news']);
+  assert.equal(fixed.next, 'Call verify_research with this applicationId to check 2 web excerpts that still need checking (fact-leeds, fact-news) against their pages. The host may ask the student to approve it, because it fetches public pages.');
+});
+
+test('M10: verification that finds a cited claim missing moves a reviewed application back to draft, and next steps say so', async () => {
+  const net = fakeNet(ACME_PAGES);
+  const { ok, fails, store } = harness({ net });
+  const app = await acmeApplication(ok, store);
+  await ok('save_research', acmeResearch(app.id));
+  const saved = await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'Acme opened a Leeds office, and I sold stationery to schools every Saturday.', evidenceIds: ['F1'], researchIds: ['fact-leeds'] }] });
+  assert.ok(saved.checks.improve.some(check => check.target === 'q1' && check.code === 'research_unverified'), 'unchecked: does not block review');
+  await ok('update_application_status', { applicationId: app.id, event: 'reviewed' });
+
+  const result = await ok('verify_research', { applicationId: app.id });
+  assert.equal(result.applicationStatus, 'draft');
+  assert.deepEqual(result.draftChecks.map(check => `${check.target} ${check.code}`), ['q1 research_not_found']);
+  assert.deepEqual(result.nextSteps, ['The application went back to draft because q1 cites fact-leeds, which wasn\'t found on its page. Rewrite q1 without it or cite a verified claim, save_draft, then review again.']);
+  assert.equal((await ok('get_application', { applicationId: app.id })).status, 'draft');
+  // It can be neither reviewed nor submitted until q1 is fixed.
+  const refused = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed" and "submitted": q1 \(research_not_found\)/);
+  assert.doesNotMatch(refused, /object Object/);
+  // "submitted" gets the same refusal as "reviewed" (the store checks blocking checks first), not "review first".
+  const notSent = await fails('update_application_status', { applicationId: app.id, event: 'submitted' }, /^Fix these before recording the application submitted: q1 \(research_not_found\)\./, /Details: checks that block "reviewed" and "submitted": q1 \(research_not_found\)\.$/);
+  assert.doesNotMatch(notSent, /object Object|Record "reviewed" first/);
+
+  // Checked again with nothing new: no reopening to report, and the usual wording.
+  const again = await ok('verify_research', { applicationId: app.id, claimIds: ['fact-leeds'] });
+  assert.equal(again.applicationStatus, undefined);
+  assert.deepEqual(again.nextSteps, ['q1 cites fact-leeds, which wasn\'t found on its page: rewrite q1 without it or cite a verified claim, then save_draft. The draft can\'t be marked reviewed or submitted until then.']);
+});
+
+test('M10: a submitted application stays submitted when a cited claim turns out missing; next steps do not ask for a review', async () => {
+  const net = fakeNet(ACME_PAGES);
+  const { ok, store } = harness({ net });
+  const app = await acmeApplication(ok, store);
+  await ok('save_research', acmeResearch(app.id));
+  await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'Acme opened a Leeds office, and I sold stationery to schools every Saturday.', evidenceIds: ['F1'], researchIds: ['fact-leeds'] }] });
+  await ok('update_application_status', { applicationId: app.id, event: 'reviewed' });
+  await ok('update_application_status', { applicationId: app.id, event: 'submitted' });
+  const result = await ok('verify_research', { applicationId: app.id });
+  assert.equal(result.applicationStatus, undefined);
+  assert.equal((await ok('get_application', { applicationId: app.id })).status, 'submitted');
+  assert.deepEqual(result.nextSteps, ['q1 cites fact-leeds, which wasn\'t found on its page. The application was already submitted, so tell the student; fix this before reusing the text.']);
 });
 
 test('L20: a refused "reviewed" names each blocking check as target (code), never [object Object]', async () => {
@@ -765,7 +853,7 @@ test('L20: a refused "reviewed" names each blocking check as target (code), neve
   await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
   const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic posting.', questions: [{ id: 'q1', text: 'Why do you want to join Acme?' }] })).application;
   await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'I want to join [Company] because I like building tools.' }], coverLetter: 'Dear Acme team, [TODO: say why].' });
-  const error = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed": /);
+  const error = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed" and "submitted": /);
   assert.doesNotMatch(error, /object Object/);
   const details = error.slice(error.indexOf('Details: '));
   assert.match(details, /q1 \(placeholder_left\)/);
