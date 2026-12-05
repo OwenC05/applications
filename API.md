@@ -10,9 +10,11 @@ All JSON API requests except GET /api/status require X-Copilot-Token from status
 ## Store module (src/store.mjs)
 Export class BrainStore, constructor({directory}); synchronous methods and serialized atomic writes. ID lookup checks profile ownership for every nested resource. Persist data in directory/state.json; no dependencies/secrets. Return deep-cloned objects. Errors carry status.
 
-Profile: {id,name,sectors:[tech|finance],isDemo:false,cloudConsent:false,writingPreferences:'',revision,brainRevision,createdAt,updatedAt,memories:[],interview:{answers:[],skippedQuestionIds:[],completed:false},applications:[]}.
+Sectors (exported as SECTORS; used for profiles and applications): tech|finance|consulting|engineering|law|marketing|public-sector|healthcare|research|creative|other. The interview bank is unchanged: common questions plus the tech and finance packs when those sectors are selected.
+
+Profile: {id,name,sectors:[one or more SECTORS],isDemo:false,cloudConsent:false,writingPreferences:'',revision,brainRevision,createdAt,updatedAt,memories:[],interview:{answers:[],skippedQuestionIds:[],completed:false},applications:[]}.
 Memory: {id,category,label,content,status:pending|verified|superseded|rejected,source:{kind,id?,label?},supersedes:null|id,createdAt,confirmedAt:null|string}. Pending cannot silently overwrite verified memory. Only verified changes increment brainRevision. Source and extracted content are untrusted text.
-Application: {id,company,role,sector,location,url,companyUrl,jobDescription,questions:[{id,text,maxWords:null|number,maxChars:null|number}],status:draft|reviewed|submitted,inputRevision,createdAt,updatedAt,research:null|object,draft:null|object,history:[]}.
+Application: {id,company,role,sector (one of SECTORS),location,url,companyUrl,jobDescription,questions:[{id,text,maxWords:null|number,maxChars:null|number}],status:draft|reviewed|submitted,inputRevision,createdAt,updatedAt,research:null|object,draft:null|object,history:[]}.
 Draft provider shape: {mode:offline|cloud,coverLetter,answers:[{questionId,text,evidenceIds:[],researchIds:[]}],evidenceIds:[],researchIds:[],missingFacts:[],warnings:[],quality?:null|object}. Store adds id,brainRevision,inputRevision,researchId,createdAt,stale:boolean,humanEdited:boolean. Research shape described below; store adds id,inputRevision. Sources and research are public company info, not personal facts.
 
 Optional quality: {version:1,status:assessed|needs_work|stale,checkedAt:ISO,rewriteCount:0|1,summary,questionPlans:[{questionId,kind:factual|motivation|behavioral|technical|commercial|other,approach,evidenceIds:[],researchIds:[],missingFacts:[]}],issues:[{target:coverLetter|questionId,category:truthfulness|specificity|role_fit|question_coverage|clarity|format|voice,severity:must_fix|improve,detail,evidenceIds:[],researchIds:[]}]}. Strict schema/enums, exact current question coverage and known verified/research refs when saving. Assessed requires no unresolved issues, missing facts or limit violations and is an advisory editorial pass only. Legacy/offline absent/null remains valid. Prose/input/brain/research changes stale the assessment; clients cannot supply or edit quality. History retains its immutable assessment snapshot; historical/stale reference IDs are structurally validated because replaced research is not retained.
@@ -51,9 +53,9 @@ All schema output/error/refusal/incomplete handling validated; model-produced ev
 src/listings.mjs optional export parseListings(data) -> normalized application-input candidates with provenance; import fixed licensed tech repo only on user action, max 100 entries, UK filtering and actual source schema validation. No Trackr scraping. Finance supports manual entry equally.
 
 ## HTTP endpoints (server owned by Main)
-GET /api/status -> {token,provider:{configured,model},version}; no secrets.
+GET /api/status -> {app:'application-copilot',token,provider:{configured,model},version,dataDir}; version is read from package.json at runtime; dataDir is the resolved data folder. `app` lets the MCP server tell this app apart from an unrelated service on the port. No secrets.
 GET /api/profiles -> metadata[]
-POST /api/profiles {name,sectors} -> full profile
+POST /api/profiles {name,sectors} -> full profile (sectors: one or more SECTORS)
 GET /api/profiles/:id -> full profile
 PATCH /api/profiles/:id {name?,sectors?,cloudConsent?,writingPreferences?} -> full profile
 DELETE /api/profiles/:id -> {deleted:true}
