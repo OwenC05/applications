@@ -27,8 +27,21 @@ export const CHECK_LABELS = Object.freeze({
   ai_phrase: 'Sounds generic or AI-written', spelling_variant: 'Spelling differs from your setting',
   repeated_evidence: 'Same example used too often', not_first_person: 'Not in your own voice',
   cover_letter_length: 'Cover letter length', generic_opening: 'Generic opening',
-  carried_over: 'Carried over from an older draft', ai_policy_banned: 'Employer bans AI-written applications'
+  carried_over: 'Carried over from an older draft', ai_policy_banned: 'Employer bans AI-written applications',
+  evidence_withdrawn: 'A fact this answer used was corrected or removed — re-draft it',
+  role_changed: 'Written for an earlier version of this role'
 });
+// One set of input limits, the same numbers as the store and the MCP tools. The local
+// server validates with these and the forms use them for maxlength/max.
+export const LIMITS = Object.freeze({
+  questions: 100, questionId: 200, questionText: 10000, questionLimit: 100000,
+  company: 1000, role: 1000, jobDescription: 100000, location: 4000, url: 4000,
+  notes: 10000, policyQuote: 1000, policyUrl: 2000,
+  answers: 100, answer: 100000, coverLetter: 100000
+});
+// The store refuses to mark a draft reviewed while one of these checks is open.
+export const REVIEW_BLOCKING_CODES = Object.freeze(['placeholder_left', 'evidence_withdrawn', 'role_changed']);
+export const HOST_LABELS = Object.freeze({ claude: 'Claude', chatgpt: 'ChatGPT', codex: 'Codex', other: 'another assistant' });
 export const SOURCE_LABELS = Object.freeze({
   cv: 'CV', chat: 'Chat', document: 'Document', interview: 'Interview', user: 'Added by you', manual: 'Added by you',
   application: 'Application answer', demo: 'Synthetic demo'
@@ -110,6 +123,13 @@ export function formatDateTime(iso) {
   const ms = Date.parse(iso ?? '');
   return Number.isFinite(ms) ? DATE_TIME.format(new Date(ms)) : '';
 }
+// "14:05" (local time, 24-hour) for an ISO timestamp, '' otherwise.
+export function formatTime(iso) {
+  const ms = Date.parse(iso ?? '');
+  if (!Number.isFinite(ms)) return '';
+  const date = new Date(ms);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 // Due badge for an application deadline. Levels: overdue, urgent (0-3 days), soon
 // (4-7 days), later, and done (submitted or closed: the date is shown without urgency).
@@ -180,6 +200,94 @@ export function checkCounts(checks) {
   return { mustFix, improve };
 }
 export const checksFor = (checks, target) => list(checks).filter(c => c?.target === target);
+// The open checks that stop the draft being marked reviewed.
+export const reviewBlockers = app => draftChecks(app).filter(c => REVIEW_BLOCKING_CODES.includes(c?.code));
+// "Cover letter", "Question 2" or "Whole draft" for a check target.
+export function targetLabel(app, target) {
+  if (target === 'coverLetter') return 'Cover letter';
+  if (target === 'draft') return 'Whole draft';
+  const index = list(app?.questions).findIndex(q => q?.id === target);
+  return index < 0 ? 'A removed question' : `Question ${index + 1}`;
+}
+// "Cover letter (placeholder left in); Question 2 (written for an earlier version of this
+// role)": the answers to fix, from draft checks or the store's blockingChecks.
+export function blockerList(app, checks) {
+  const seen = new Set();
+  return list(checks).filter(c => { const key = `${c?.target}|${c?.code}`; if (seen.has(key)) return false; seen.add(key); return true; })
+    .map(c => { const label = checkLabel(c.code); return `${targetLabel(app, c.target)} (${label.charAt(0).toLowerCase()}${label.slice(1)})`; }).join('; ');
+}
+// Who wrote a draft version: the assistant, in-app AI or the offline template.
+export function draftWriter(d) {
+  if (d?.mode === 'host') return HOST_LABELS[d.host] ?? (str(d.host) || 'Claude or ChatGPT');
+  return d?.mode === 'cloud' ? 'in-app AI' : 'the offline template';
+}
+// "Claude" or "Claude, then edited by you": the author named when marking it reviewed.
+export const draftAuthor = d => (d?.humanEdited ? `${draftWriter(d)}, then edited by you` : draftWriter(d));
+
+// Forgetting a fact clears drafts only if a draft could have cited it: one that was ever
+// confirmed (the store's rule). Pending and rejected facts never reach a draft.
+export const forgetClearsDrafts = m => m?.status === 'verified' || m?.status === 'superseded' || Boolean(m?.confirmedAt);
+// "<data folder>/exports/" with the data folder's own separator.
+export function exportsFolder(dataDir) {
+  const dir = str(dataDir).replace(/[\\/]+$/, '');
+  if (!dir) return 'the exports folder in your data folder';
+  const sep = dir.includes('\\') && !dir.includes('/') ? '\\' : '/';
+  return `${dir}${sep}exports${sep}`;
+}
+
+// ---------------------------------------------------------------------------
+// Changed fields: forms send only what the student changed
+// ---------------------------------------------------------------------------
+
+// The value a form control saves: trimmed, with textarea line endings as LF.
+export const normaliseText = value => String(value ?? '').replace(/\r\n?/g, '\n').trim();
+// Links compare by their parsed form, so "https://a.example" equals "https://a.example/".
+export function normaliseUrl(value) {
+  const text = normaliseText(value);
+  if (!text) return '';
+  try { return new URL(text).href; } catch { return text; }
+}
+const limitValue = value => (value === '' || value === undefined || value === null ? null : Number(value));
+export const normaliseQuestions = questions => list(questions).map(q => ({ id: String(q?.id ?? ''), text: normaliseText(q?.text), maxWords: limitValue(q?.maxWords), maxChars: limitValue(q?.maxChars) }));
+const URL_FIELDS = new Set(['url', 'companyUrl']);
+const dateOf = value => /^\d{4}-\d{2}-\d{2}/.exec(str(value))?.[0] ?? '';
+// The fields in `values` that differ from the saved application after normalisation,
+// as the values to send. An unchanged field is left out, so saving one field never
+// rewrites another (a role field rewritten with the same text would discard research).
+export function changedApplicationFields(saved, values) {
+  const changed = {};
+  for (const [key, value] of Object.entries(values ?? {})) {
+    if (key === 'questions') {
+      if (JSON.stringify(normaliseQuestions(value)) !== JSON.stringify(normaliseQuestions(saved?.questions))) changed.questions = value;
+    } else if (key === 'aiPolicy') {
+      const policy = policyChange(saved?.aiPolicy, value);
+      if (policy) changed.aiPolicy = policy;
+    } else {
+      const same = URL_FIELDS.has(key) ? normaliseUrl(value) === normaliseUrl(saved?.[key]) : normaliseText(value) === normaliseText(saved?.[key]);
+      if (!same) changed[key] = normaliseText(value);
+    }
+  }
+  return changed;
+}
+// The AI policy is saved as one object: null when nothing changed, else the saved policy
+// with only the changed parts replaced (an unchanged check date keeps its full timestamp).
+function policyChange(saved = {}, value = {}) {
+  const policy = { status: str(saved?.status) || 'unknown', quote: str(saved?.quote), url: str(saved?.url), checkedAt: str(saved?.checkedAt) };
+  let changed = false;
+  if (str(value.status) !== policy.status) { policy.status = str(value.status); changed = true; }
+  if (normaliseText(value.quote) !== normaliseText(policy.quote)) { policy.quote = normaliseText(value.quote); changed = true; }
+  if (normaliseUrl(value.url) !== normaliseUrl(policy.url)) { policy.url = normaliseText(value.url); changed = true; }
+  if (dateOf(value.checkedAt) !== dateOf(policy.checkedAt)) { policy.checkedAt = dateOf(value.checkedAt); changed = true; }
+  return changed ? policy : null;
+}
+// The question rows a form shows: the saved questions minus the ones the student
+// removed, then the rows they added. Recomputed on every render, so a list changed
+// elsewhere keeps the student's additions and removals.
+export function questionRowIds(questions, rows) {
+  const removed = new Set(list(rows?.removed));
+  const saved = list(questions).map(q => q?.id).filter(id => !removed.has(id));
+  return [...saved, ...list(rows?.added).filter(id => !removed.has(id) && !saved.includes(id))];
+}
 
 // none | stale | needs_work | ready, with a label for badges.
 export function draftState(profile, app) {
