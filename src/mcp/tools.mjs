@@ -14,7 +14,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ToolError } from './protocol.mjs';
 import { AI_POLICY_STATUSES, OUTCOMES, POSTING_SOURCE, SECTORS, SPELLINGS, findMemory, isDraftCurrent, researchIsCurrent } from '../store.mjs';
-import { AI_PHRASES, checkDraft, classifyQuestion, countChars, countWords } from '../checks.mjs';
+import { AI_PHRASES, checkDraft, classifyQuestion, countChars, countWords, phrasesInSamples } from '../checks.mjs';
 import { exportApplication, exportFileName } from '../export.mjs';
 import { excerptMatches, verifyClaims } from '../verify.mjs';
 import { getInterviewProgress, getInterviewQuestions } from '../interview.mjs';
@@ -192,16 +192,6 @@ function applicationListItem(profile, app, today) {
   };
 }
 const questionsOut = app => app.questions.map(q => ({ id: q.id, text: q.text, maxWords: q.maxWords ?? null, maxChars: q.maxChars ?? null }));
-
-// Mirrors src/checks.mjs: AI phrases that appear in the student's own writing samples are not flagged.
-function phrasesInSamples(profile) {
-  const samples = profile.writingSamples.map(sample => sample.text
-    .replace(/`[^`\n]*`/gu, ' ').replace(/\b(?:https?:\/\/|www\.)\S+/giu, ' ').replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu, ' '));
-  return new Set(AI_PHRASES.filter(entry => {
-    const global = new RegExp(entry.pattern.source, `${entry.pattern.flags.replace('g', '')}g`);
-    return samples.some(sample => [...sample.matchAll(global)].length >= (entry.minCount ?? 1));
-  }).map(entry => entry.label));
-}
 
 function queryTerms(query) {
   return [...new Set((query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter(term => !STOPWORDS.has(term)))];
@@ -477,7 +467,8 @@ export function createTools({
       annotations: READ_ONLY,
       handler: ({ profileId }) => {
         const { profile } = context(profileId);
-        const allowed = phrasesInSamples(profile);
+        // The same list checkDraft uses, so get_voice and check_draft can never disagree.
+        const allowed = new Set(phrasesInSamples(profile));
         return {
           writingPreferences: profile.writingPreferences,
           spelling: profile.settings.spelling,

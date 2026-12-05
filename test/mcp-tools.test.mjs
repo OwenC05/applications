@@ -538,6 +538,21 @@ test('check_draft for a cover letter only, and for the whole saved draft', async
   assert.equal(whole.notSent, undefined);
 });
 
+test('get_voice and check_draft agree: a phrase in allowedFromSamples is not flagged, a phrase outside the samples is', async () => {
+  const { ok } = harness();
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  await ok('update_voice', { addSample: { label: 'Blog (synthetic)', text: 'I am deeply passionate about rowing, and I am a team player at the club.' } });
+  const voice = await ok('get_voice');
+  assert.ok(voice.allowedFromSamples.includes('deeply passionate'));
+  assert.ok(voice.allowedFromSamples.includes('team player'));
+  assert.ok(voice.flaggedPhrases.includes('results-driven'));
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic.', questions: [{ id: 'q1', text: 'Tell us about yourself.', maxWords: 100 }] })).application;
+  const checked = await ok('check_draft', { applicationId: app.id, answers: [{ questionId: 'q1', text: 'I am deeply passionate about rowing and a team player. I am also results-driven at work.' }] });
+  const phraseChecks = checked.checks.improve.filter(check => check.code === 'ai_phrase').map(check => check.detail);
+  assert.equal(phraseChecks.length, 1, phraseChecks.join('\n'));
+  assert.match(phraseChecks[0], /"results-driven"/);
+});
+
 // --- Launcher ---------------------------------------------------------------------------------------------
 
 function listen(handler) {
