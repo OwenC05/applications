@@ -254,7 +254,7 @@ test('ai_phrase reports each distinct hit with its matched text, case-insensitiv
   const draft = clean();
   draft.answers[1].text = `${TEAM_GOOD} I am PASSIONATE ABOUT delivery and thrive in a fast-paced environment, which is a Testament To my drive. I want to delve deeper. I am passionate about it.`;
   const checks = checkDraft({ application: APP, draft }).filter(check => check.code === 'ai_phrase');
-  assert.deepEqual(checks.map(check => check.detail.match(/"([^"]+)"/)[1]), ['PASSIONATE ABOUT', 'thrive in a fast-paced', 'Testament To', 'delve'], 'overlapping phrases count once, in text order');
+  assert.deepEqual(checks.map(check => check.detail.match(/"([^"]+)"/)[1]), ['PASSIONATE ABOUT', 'thrive in a fast-paced', 'Testament', 'delve'], 'overlapping phrases count once, in text order');
   assert.match(checks[0].detail, /used 2 times/);
   const near = clean();
   near.answers[1].text = `${TEAM_GOOD} The tapestries were delved... no: compassionate aboutness, esteemedly, delvedeeper.`;
@@ -271,18 +271,59 @@ test('em dashes fire only at three or more in one answer', () => {
   assert.match(hits[0].detail, /3 em dashes/);
 });
 
-test('AI_PHRASES is a curated list of at least 60 entries with safe non-global patterns', () => {
+test('AI_PHRASES covers the brief and the skills avoid list, with labels and safe non-global patterns', () => {
   assert.ok(AI_PHRASES.length >= 60, `${AI_PHRASES.length}`);
-  const required = ['I am writing to express my interest', 'passionate about', 'I have always been fascinated', 'fast-paced environment', 'leverage my skills', 'delve', 'tapestry', 'testament to', 'unique opportunity', 'esteemed', 'cutting-edge', 'synergy', "in today's rapidly evolving", 'not only … but also'];
-  for (const phrase of required) assert.ok(AI_PHRASES.some(entry => entry.phrase === phrase), phrase);
+  const required = [
+    'I am writing to express my interest', 'I am excited to apply', 'I am thrilled', 'I have always been fascinated by', 'from a young age', "in today's fast-paced world",
+    'I believe I would be a great fit', 'I look forward to the opportunity to contribute', 'industry-leading', 'world-class', 'renowned', 'esteemed', 'prestigious',
+    'cutting-edge', 'innovative company', 'fast-paced environment', 'at the forefront', 'unique opportunity', 'passionate about', 'highly motivated', 'team player',
+    'results-driven', 'go-getter', 'proven track record', 'delve', 'leverage (verb)', 'harness', 'foster', 'bolster', 'underscore', 'showcase', 'embark on a journey',
+    'unwavering', 'resonate with', 'aligns perfectly with my values', 'realm', 'tapestry', 'testament', 'synergy', 'holistic approach', 'multifaceted', 'elevate',
+    'stands as / serves as a …', 'plays a pivotal role', ', highlighting my …', 'not only … but also', "it's not just X, it's Y", 'This experience taught me the importance of',
+    'three or more em dashes',
+  ];
+  const labels = AI_PHRASES.map(entry => entry.label);
+  for (const label of required) assert.ok(labels.includes(label), label);
+  assert.equal(new Set(labels).size, labels.length, 'labels are unique');
   for (const entry of AI_PHRASES) {
-    assert.ok(!entry.pattern.global && entry.pattern.ignoreCase && entry.pattern.unicode, entry.phrase);
+    assert.equal(typeof entry.label, 'string');
+    assert.ok(entry.label.length <= 60, entry.label);
+    assert.ok(!entry.pattern.global && entry.pattern.ignoreCase && entry.pattern.unicode, entry.label);
     assert.ok(Object.isFrozen(entry));
   }
-  const samples = { "In today’s rapidly evolving world": "in today's rapidly evolving", 'not only fast but also cheap': 'not only … but also', 'I’ve always been fascinated by markets': 'I have always been fascinated', 'Cutting edge research': 'cutting-edge', 'synergies across teams': 'synergy', 'leveraging my experience': 'leverage my skills' };
-  for (const [text, phrase] of Object.entries(samples)) assert.ok(AI_PHRASES.find(entry => entry.phrase === phrase).pattern.test(text), text);
-  const plain = 'I built a robust parser using dynamic programming, analysed the competitive landscape and passed my driving test. I care about passion projects.';
-  assert.deepEqual(AI_PHRASES.filter(entry => !entry.minCount && entry.pattern.test(plain)).map(entry => entry.phrase), []);
+  const samples = {
+    'In today’s rapidly evolving world': "in today's fast-paced world", 'In today\'s fast-paced world': "in today's fast-paced world", 'not only fast but also cheap': 'not only … but also',
+    'I’ve always been fascinated by markets': 'I have always been fascinated by', 'Cutting edge research': 'cutting-edge', 'synergies across teams': 'synergy',
+    'leveraging my experience': 'leverage (verb)', 'I want to leverage data': 'leverage (verb)', 'This stands as a testament to': 'stands as / serves as a …',
+    'Music plays a pivotal role in my life': 'plays a pivotal role', 'I led the team, highlighting my commitment to': ', highlighting my …',
+    "It's not just a job, it's a calling": "it's not just X, it's Y", 'This experience taught me the importance of listening': 'This experience taught me the importance of',
+    'I believe I would be a great fit': 'I believe I would be a great fit', 'I look forward to the opportunity to contribute': 'I look forward to the opportunity to contribute',
+    'a world-renowned firm': 'renowned', 'an innovative company': 'innovative company', 'fostering collaboration': 'foster', 'bolstered': 'bolster',
+    'harnessing my skills': 'harness', 'this aligns with my values': 'aligns perfectly with my values', 'in the realm of finance': 'realm', 'elevate my game': 'elevate',
+  };
+  for (const [text, label] of Object.entries(samples)) assert.ok(AI_PHRASES.find(entry => entry.label === label).pattern.test(text), text);
+  const plain = [
+    'I built a robust parser using dynamic programming, analysed the competitive landscape and passed my driving test. I care about passion projects.',
+    'I served as treasurer of the society. The leveraged buyout used high leverage. I volunteered with a foster care charity.',
+    'Elevated blood pressure is a vital sign. We read the Old Testament. This highlights a crucial step. The results highlight how robust it is.',
+    'Our innovative design won. I played a key role. I was thrilled? No. The team stood firm.',
+  ].join(' ');
+  assert.deepEqual(AI_PHRASES.filter(entry => !entry.minCount && entry.pattern.test(plain)).map(entry => entry.label), [], 'common words and legitimate senses are not flagged');
+});
+
+test('phrases and spellings the student uses in their own writing samples are not flagged', () => {
+  const profile = { settings: { spelling: 'en-GB' }, writingSamples: [
+    { id: 's1', label: 'Blog', text: 'I am PASSIONATE about rowing — and early mornings — and cold rivers — honestly. I organized a regatta and organized the kit.', createdAt: '2026-12-01T00:00:00.000Z' },
+    { id: 's2', label: 'Essay', text: 'My favorite colour is green. My favourite book is long.' },
+  ] };
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} I am passionate about rowing — and coding — and teams — really. I organize events, delve into data, and my favorite color is blue.`;
+  const checks = checkDraft({ application: APP, draft, profile }).filter(check => ['ai_phrase', 'spelling_variant'].includes(check.code));
+  assert.deepEqual(checks.map(check => check.detail.match(/"([^"]+)"/)?.[1]), ['delve', 'favorite', 'color'],
+    'own phrases, own em-dash habit and own consistent spellings pass; mixed spellings (favorite/favourite) and new tells still flag');
+  const withoutSamples = checkDraft({ application: APP, draft, profile: { settings: { spelling: 'en-GB' } } }).filter(check => ['ai_phrase', 'spelling_variant'].includes(check.code));
+  assert.equal(withoutSamples.length, 6);
+  assert.ok(Array.isArray(checkDraft({ application: APP, draft, profile: { writingSamples: [null, { text: 5 }, 'x'] } })));
 });
 
 test('generic openings are flagged once, after skipping salutations and address lines', () => {

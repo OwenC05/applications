@@ -158,106 +158,126 @@ export function classifyQuestion(text) {
 // Generic and AI-sounding phrases
 // ---------------------------------------------------------------------------
 
-function phrasePattern(phrase) {
-  const source = phrase.trim().split(/\s+/u).map(word => word
+function phrasePattern(label) {
+  const source = label.trim().split(/\s+/u).map(word => word
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     .replace(/'/g, "['’]")
     .replace(/-/g, '[-‐‑ ]?')).join('\\s+');
   return new RegExp(`${BOUND_START}${source}${BOUND_END}`, 'iu');
 }
-const p = (phrase, source) => Object.freeze({ phrase, pattern: source ? new RegExp(`${BOUND_START}(?:${source})${BOUND_END}`, 'iu') : phrasePattern(phrase) });
+const p = (label, source) => Object.freeze({ label, pattern: source ? new RegExp(`${BOUND_START}(?:${source})${BOUND_END}`, 'iu') : phrasePattern(label) });
 
 /**
- * Curated phrases that read as generic or machine-written in application prose. Each
- * entry is `{ phrase, pattern, minCount? }`; `pattern` is case-insensitive, Unicode-aware
- * and bounded by word edges (non-global, so `.test()` is safe). `minCount` (em dashes
- * only) means the entry fires only when it occurs that many times in one text.
- * Deliberately conservative: legitimate subject words ("robust", "dynamic programming",
- * "competitive landscape") are not listed.
+ * Curated phrases that read as generic or machine-written in application prose, aligned
+ * with the skills' avoid list. Each entry is `{ label, pattern, minCount? }`:
+ * - `label` is short and human-readable (show `AI_PHRASES.map(entry => entry.label)` to a model);
+ * - `pattern` is case-insensitive, Unicode-aware and bounded by word edges (non-global, so
+ *   `.test()` is safe);
+ * - `minCount` (em dashes only) means it fires only at that many uses in one text.
+ * Multi-word phrases are listed freely. Single words only when they are clearly filler
+ * ("delve", "tapestry", "synergy"); common words such as "crucial", "vital", "robust" or
+ * "highlight" are never flagged alone, and verbs with a legitimate noun sense ("leverage"
+ * in finance, "foster care") are matched only in their filler use.
  */
 export const AI_PHRASES = Object.freeze([
+  // Openers and closers
   p('I am writing to express my interest', "i(?:\\s+am|['’]m)\\s+writing\\s+to\\s+express\\s+my\\s+(?:keen\\s+|strong\\s+|sincere\\s+|great\\s+)?interest"),
   p('I would like to express my interest', "i\\s+would\\s+like\\s+to\\s+express\\s+my\\s+(?:keen\\s+|strong\\s+|sincere\\s+)?interest"),
-  p('passionate about'),
-  p('deeply passionate'),
-  p('I have always been fascinated', "i(?:\\s+have|['’]ve)\\s+always\\s+been\\s+(?:fascinated|passionate|captivated|enthralled|intrigued)"),
+  p('I am excited to apply', "i(?:\\s+am|['’]m)\\s+(?:so\\s+|very\\s+|really\\s+|incredibly\\s+|extremely\\s+)?excited\\s+to\\s+apply"),
+  p('I am thrilled', "i(?:\\s+am|['’]m)\\s+(?:so\\s+|absolutely\\s+|truly\\s+|really\\s+)?thrilled"),
+  p('I have always been fascinated by', "i(?:\\s+have|['’]ve)\\s+always\\s+been\\s+(?:fascinated|passionate|captivated|enthralled|intrigued)"),
   p('ever since I was a child', 'ever\\s+since\\s+i\\s+was\\s+(?:a\\s+child|young|little|a\\s+kid)'),
   p('from a young age'),
-  p('fast-paced environment', 'fast[-‐‑ ]?paced\\s+(?:environment|world|industry|setting|workplace)'),
-  p('leverage my skills', 'leverag(?:e|ing)\\s+my\\s+(?:skills?|experience|expertise|knowledge|background|abilities|strengths)'),
-  p('delve', 'delv(?:e|es|ed|ing)'),
-  p('tapestry', 'tapestr(?:y|ies)'),
-  p('testament to'),
-  p('unique opportunity'),
+  p("in today's fast-paced world", "in\\s+today['’]s\\s+(?:rapidly|ever|fast|increasingly|highly|constantly)[-‐‑ ]?(?:evolving|changing|paced|competitive|digital|connected)"),
+  p('I believe I would be a great fit', 'i\\s+(?:believe|think|feel|am\\s+confident)\\s+(?:that\\s+)?i\\s+(?:would|will)\\s+be\\s+(?:a\\s+)?(?:great|perfect|ideal|excellent|strong|good|natural)\\s+fit'),
+  p('I look forward to the opportunity to contribute', 'look(?:ing)?\\s+forward\\s+to\\s+the\\s+(?:opportunity|chance)\\s+to\\s+contribute'),
+  // Hype about the employer
+  p('industry-leading', 'industry[-‐‑ ]leading'),
+  p('world-class', 'world[-‐‑ ]class'),
+  p('renowned', '(?:world[-‐‑ ]?)?renowned'),
   p('esteemed'),
+  p('prestigious'),
   p('cutting-edge', 'cutting[-‐‑ ]edge'),
-  p('synergy', 'synerg(?:y|ies|istic)'),
-  p("in today's rapidly evolving", "in\\s+today['’]s\\s+(?:rapidly|ever|fast|increasingly|highly|constantly)[-‐‑ ]?(?:evolving|changing|paced|competitive|digital|connected)"),
-  p('not only … but also', 'not\\s+only\\s+[^.!?\\n]{1,120}?\\s+but\\s+also'),
-  p('ever-evolving landscape', '(?:ever[-‐‑ ](?:evolving|changing)|rapidly\\s+(?:evolving|changing)|constantly\\s+(?:evolving|changing))\\s+(?:landscape|world|industry|field|environment)'),
-  p('valuable asset'),
-  p('make a meaningful impact', 'make\\s+a\\s+(?:meaningful|lasting|real|significant|tangible)\\s+(?:impact|difference|contribution)'),
-  p('hit the ground running'),
-  p('team player'),
-  p('self-starter', 'self[-‐‑ ]starter'),
-  p('go-getter', 'go[-‐‑ ]getter'),
-  p('think outside the box', '(?:think|thinking)\\s+outside\\s+(?:of\\s+)?the\\s+box'),
-  p('results-driven', 'results[-‐‑ ](?:driven|oriented|focused)'),
-  p('proven track record'),
-  p('wealth of experience', 'wealth\\s+of\\s+(?:experience|knowledge|expertise)'),
-  p('honed my skills', 'hon(?:e|ed|ing)\\s+my'),
-  p('invaluable experience', 'invaluable\\s+(?:experience|insights?|skills|lessons|opportunity)'),
-  p('aligns perfectly with', 'align(?:s|ed)?\\s+(?:perfectly|seamlessly|flawlessly)\\s+with'),
-  p('resonates with me', 'resonat(?:e|es|ed)\\s+(?:deeply\\s+|strongly\\s+)?with\\s+me'),
-  p('navigate the complexities', 'navigat(?:e|ing)\\s+the\\s+(?:complexities|intricacies)'),
-  p('foster a culture of', 'foster(?:s|ed|ing)?\\s+a\\s+culture\\s+of'),
-  p('ideal candidate', '(?:an|the)\\s+ideal\\s+candidate'),
-  p('perfect fit', 'a\\s+perfect\\s+fit'),
-  p('thrive under pressure', 'thriv(?:e|es|ed|ing)\\s+(?:under\\s+pressure|in\\s+(?:a\\s+)?(?:fast[-‐‑ ]?paced|dynamic|high[-‐‑ ]pressure))'),
-  p('pivotal role'),
-  p('crucial role'),
-  p('embark on', 'embark(?:s|ed|ing)?\\s+(?:on|upon)'),
-  p('exciting journey', '(?:exciting|incredible|rewarding|transformative|fulfilling)\\s+journey'),
-  p('unwavering', 'unwavering(?:ly)?'),
-  p('commitment to excellence', '(?:commitment\\s+to|pursuit\\s+of|strive\\s+for|striving\\s+for|dedication\\s+to)\\s+excellence'),
-  p('relentless pursuit'),
-  p('myriad', 'myriad'),
-  p('plethora'),
-  p('multifaceted', 'multi[-‐‑ ]?faceted'),
-  p('intricacies'),
-  p('underscore', 'underscor(?:e|es|ed|ing)'),
-  p('showcase my', 'showcas(?:e|ing)\\s+my'),
-  p('harness the power of', 'harness(?:ing)?\\s+the\\s+power\\s+of'),
-  p('unlock my full potential', 'unlock(?:ing)?\\s+(?:my|your|their|its|the)\\s+(?:full\\s+)?potential'),
-  p('game-changer', 'game[-‐‑ ]?chang(?:er|ers|ing)'),
-  p('paradigm shift'),
-  p('at the forefront of'),
-  p('elevate my', 'elevat(?:e|ing)\\s+my'),
-  p('in the realm of'),
+  p('innovative company', '(?:an?|your|the)\\s+(?:truly\\s+|highly\\s+|incredibly\\s+)?innovative\\s+(?:company|firm|organi[sz]ation|business|bank|culture|environment|team|leader|workplace)'),
+  p('innovative solutions'),
+  p('fast-paced environment', 'fast[-‐‑ ]?paced\\s+(?:environment|world|industry|setting|workplace)'),
+  p('at the forefront', 'at\\s+the\\s+(?:very\\s+)?forefront(?:\\s+of)?'),
+  p('unique opportunity'),
   p('vibrant culture', 'vibrant\\s+(?:culture|community|team|environment|workplace)'),
+  p('ever-evolving landscape', '(?:ever[-‐‑ ](?:evolving|changing)|rapidly\\s+(?:evolving|changing)|constantly\\s+(?:evolving|changing))\\s+(?:landscape|world|industry|field|environment)'),
   p('bustling'),
-  p('meticulous attention to detail'),
-  p('keen eye for detail', '(?:keen|sharp)\\s+eye\\s+for\\s+detail'),
-  p('I possess', 'i\\s+(?:believe\\s+i\\s+)?possess'),
-  p('in conclusion'),
-  p('it is worth noting', "(?:it\\s+is|it['’]s)\\s+(?:worth\\s+noting|important\\s+to\\s+note)"),
-  p('dream job', 'dream\\s+(?:job|company|firm|role|career)'),
-  p('to the next level'),
+  // Hype about the student
+  p('passionate about'),
+  p('deeply passionate'),
+  p('highly motivated', 'highly[-‐‑ ]motivated'),
+  p('team player'),
+  p('results-driven', 'results[-‐‑ ](?:driven|oriented|focused)'),
+  p('go-getter', 'go[-‐‑ ]getter'),
+  p('self-starter', 'self[-‐‑ ]starter'),
+  p('proven track record'),
+  p('quick learner', '(?:quick|fast|rapid)\\s+learner'),
+  p('wealth of experience', 'wealth\\s+of\\s+(?:experience|knowledge|expertise)'),
+  p('thrive under pressure', 'thriv(?:e|es|ed|ing)\\s+(?:under\\s+pressure|in\\s+(?:a\\s+)?(?:fast[-‐‑ ]?paced|dynamic|high[-‐‑ ]pressure))'),
+  p('think outside the box', '(?:think|thinking)\\s+outside\\s+(?:of\\s+)?the\\s+box'),
+  p('hit the ground running'),
   p('wear many hats'),
   p('above and beyond'),
   p('second to none'),
-  p('world-class', 'world[-‐‑ ]class'),
-  p('prestigious'),
-  p('industry-leading', 'industry[-‐‑ ]leading'),
-  p('quick learner', '(?:quick|fast|rapid)\\s+learner'),
-  p('valuable insights', 'valuable\\s+insights?'),
+  p('valuable asset'),
+  p('ideal candidate', '(?:an|the)\\s+ideal\\s+candidate'),
+  p('perfect fit', 'a\\s+perfect\\s+fit'),
+  p('keen eye for detail', '(?:keen|sharp)\\s+eye\\s+for\\s+detail'),
+  p('meticulous attention to detail'),
+  p('I possess', 'i\\s+(?:believe\\s+i\\s+)?possess'),
+  p('dream job', 'dream\\s+(?:job|company|firm|role|career)'),
+  // AI vocabulary used as filler
+  p('delve', 'delv(?:e|es|ed|ing)'),
+  p('leverage (verb)', '(?:to|will|can|could|would|i|we|and)\\s+leverage|leverag(?:e|es|ed|ing)\\s+(?:my|our|their|his|her|its|this|these|those|your)'),
+  p('harness', 'harness(?:es|ed|ing)?\\s+(?:the\\s+power\\s+of|my|our|their|the|this|these|its|his|her)'),
+  p('foster', 'foster(?:s|ed|ing)?\\s+(?:a\\s+(?:culture|sense|spirit|collaborative|strong)|an\\s+(?:environment|atmosphere|inclusive|open)|collaboration|innovation|growth|teamwork|relationships|inclusion|inclusivity|creativity|connections|engagement|trust)'),
+  p('bolster', 'bolster(?:s|ed|ing)?'),
+  p('underscore', 'underscor(?:e|es|ed|ing)'),
+  p('showcase', 'showcas(?:e|es|ed|ing)\\s+(?:my|our|their|his|her|the|this|these|its)'),
+  p('embark on a journey', 'embark(?:s|ed|ing)?\\s+(?:on|upon)'),
+  p('exciting journey', '(?:exciting|incredible|rewarding|transformative|fulfilling)\\s+journey'),
+  p('unwavering', 'unwavering(?:ly)?'),
+  p('resonate with', 'resonat(?:e|es|ed|ing)\\s+(?:deeply\\s+|strongly\\s+|so\\s+much\\s+)?with'),
+  p('aligns perfectly with my values', 'align(?:s|ed|ing)?\\s+(?:perfectly|seamlessly|flawlessly)\\s+with|align(?:s|ed)?\\s+(?:closely\\s+|strongly\\s+)?with\\s+my\\s+(?:own\\s+|personal\\s+|core\\s+)?values'),
+  p('realm', '(?:the\\s+)?realms?\\s+of'),
+  p('tapestry', 'tapestr(?:y|ies)'),
+  p('testament', '(?<!(?:old|new)\\s)testaments?'),
+  p('synergy', 'synerg(?:y|ies|istic)'),
+  p('holistic approach', 'holistic\\s+(?:approach|understanding|view|perspective|manner|way|outlook)'),
+  p('multifaceted', 'multi[-‐‑ ]?faceted'),
+  p('elevate', 'elevat(?:e|es|ed|ing)\\s+(?:my|our|the|their|your|this|its)'),
+  p('myriad'),
+  p('plethora'),
+  p('intricacies'),
+  p('navigate the complexities', 'navigat(?:e|ing)\\s+the\\s+(?:complexities|intricacies)'),
+  p('unlock my full potential', 'unlock(?:ing)?\\s+(?:my|your|their|its|the)\\s+(?:full\\s+)?potential'),
+  p('game-changer', 'game[-‐‑ ]?chang(?:er|ers|ing)'),
+  p('paradigm shift'),
   p('nuanced understanding'),
   p('comprehensive understanding'),
-  p('holistic approach', 'holistic\\s+(?:approach|understanding|view|perspective)'),
-  p('innovative solutions'),
+  p('valuable insights', 'valuable\\s+insights?'),
+  p('invaluable experience', 'invaluable\\s+(?:experience|insights?|skills|lessons|opportunity)'),
+  p('honed my skills', 'hon(?:e|ed|ing)\\s+my'),
+  p('make a meaningful impact', 'make\\s+a\\s+(?:meaningful|lasting|real|significant|tangible)\\s+(?:impact|difference|contribution)'),
   p('drive innovation', 'driv(?:e|es|ing)\\s+innovation'),
   p('excited by the prospect of', 'excited\\s+(?:about|by)\\s+the\\s+prospect\\s+of'),
-  Object.freeze({ phrase: 'three or more em dashes', pattern: /—/iu, minCount: 3 }),
+  p('commitment to excellence', '(?:commitment\\s+to|pursuit\\s+of|strive\\s+for|striving\\s+for|dedication\\s+to)\\s+excellence'),
+  p('relentless pursuit'),
+  p('to the next level'),
+  p('in conclusion'),
+  p('it is worth noting', "(?:it\\s+is|it['’]s)\\s+(?:worth\\s+noting|important\\s+to\\s+note)"),
+  // Patterns
+  p('stands as / serves as a …', '(?:stands?|stood|standing)\\s+as\\s+(?:a|an|the)(?:\\s+testament\\s+to)?|(?:serves?|served|serving)\\s+as\\s+(?:a|an)\\s+(?:testament|reminder|catalyst|cornerstone|bridge|beacon|springboard|foundation|reflection|platform|gateway)(?:\\s+(?:to|of|for))?'),
+  p('plays a pivotal role', '(?:play(?:s|ed|ing)?\\s+an?\\s+(?:pivotal|crucial|vital|instrumental)\\s+role)|pivotal\\s+roles?|crucial\\s+role'),
+  p(', highlighting my …', '(?<=,\\s{0,3})(?:highlighting|showcasing|underscoring|emphasi[sz]ing|reinforcing)\\s+(?:my|our|their|the|a|an|how)'),
+  p('not only … but also', 'not\\s+only\\s+[^.!?\\n]{1,120}?\\s+but\\s+also'),
+  p("it's not just X, it's Y", "(?:it|this)(?:['’]s|\\s+is)\\s+not\\s+(?:just|only|simply)\\s+(?:about\\s+)?[^.!?\\n]{1,80}?[,;:—–-]\\s*(?:it|this)(?:['’]s|\\s+is)"),
+  p('This experience taught me the importance of', '(?:this|that|the)\\s+(?:experience|role|project|internship|opportunity|placement)\\s+(?:has\\s+|really\\s+)?taught\\s+me\\s+the\\s+(?:importance|value)\\s+of'),
+  Object.freeze({ label: 'three or more em dashes', pattern: /—/iu, minCount: 3 }),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -316,14 +336,25 @@ aluminium:aluminum plough:plow ploughed:plowed sceptical:skeptical sceptic:skept
 moustache:mustache pyjamas:pajamas aeroplane:airplane aeroplanes:airplanes cosy:cozy mould:mold moulds:molds moulded:molded moulding:molding
 `;
 
+// Word families ("organise", "organised", "organisation" …) let one writing sample that
+// uses a variant cover its inflections too.
+const SPELLING_FAMILY = new Map();
 function buildSpellingPairs() {
   const pairs = [];
+  const add = (gb, us, family) => { pairs.push([gb, us]); SPELLING_FAMILY.set(gb, family); SPELLING_FAMILY.set(us, family); };
   for (const entry of ISE_STEMS) {
     const [stem, extra] = entry.split(':');
     const us = `${stem.slice(0, -1)}z`;
-    for (const suffix of ['e', 'es', 'ed', 'ing', ...extra.split(',').filter(Boolean)]) pairs.push([stem + suffix, us + suffix]);
+    for (const suffix of ['e', 'es', 'ed', 'ing', ...extra.split(',').filter(Boolean)]) add(stem + suffix, us + suffix, `ise:${stem}`);
   }
-  for (const token of EXPLICIT.trim().split(/\s+/u)) pairs.push(token.split(':'));
+  let head = '';
+  for (const token of EXPLICIT.trim().split(/\s+/u)) {
+    const [gb, us] = token.split(':');
+    let shared = 0;
+    while (shared < gb.length && gb[shared] === head[shared]) shared++;
+    if (!head || shared < Math.max(5, head.length - 3)) head = gb;
+    add(gb, us, `word:${head}`);
+  }
   return Object.freeze(pairs.map(pair => Object.freeze(pair)));
 }
 
@@ -340,8 +371,34 @@ const SPELLING_INDEX = (() => {
   return {
     'en-GB': { wrong: toGb, regex: new RegExp(`${BOUND_START}(?:${alternation(toGb.keys())})${BOUND_END}`, 'giu'), wrongName: 'US', rightName: 'UK English (en-GB)' },
     'en-US': { wrong: toUs, regex: new RegExp(`${BOUND_START}(?:${alternation(toUs.keys())})${BOUND_END}`, 'giu'), wrongName: 'UK', rightName: 'US English (en-US)' },
+    any: new RegExp(`${BOUND_START}(?:${alternation([...toGb.keys(), ...toUs.keys()])})${BOUND_END}`, 'giu'),
+    gb: new Set(toUs.keys()),
   };
 })();
+
+/**
+ * What the student's own writing samples show about their voice:
+ * - `phrases`: AI_PHRASES entries the samples use (at their minCount within one sample);
+ * - `spelling`: per word family, how often the samples use the British and US variants.
+ * A phrase or spelling the student writes that way themselves is their voice, not an AI tell.
+ */
+function voiceOf(profile) {
+  const samples = asArray(profile?.writingSamples).map(sample => (isText(sample?.text) ? maskNonProse(sample.text) : '')).filter(Boolean);
+  const phrases = new Set();
+  AI_PHRASES.forEach((entry, index) => {
+    if (samples.some(sample => [...sample.matchAll(AI_PHRASE_GLOBAL[index])].length >= (entry.minCount ?? 1))) phrases.add(entry);
+  });
+  const spelling = new Map();
+  for (const sample of samples) {
+    for (const match of sample.matchAll(SPELLING_INDEX.any)) {
+      const word = match[0].toLowerCase();
+      const family = SPELLING_FAMILY.get(word);
+      if (!spelling.has(family)) spelling.set(family, { gb: 0, us: 0 });
+      spelling.get(family)[SPELLING_INDEX.gb.has(word) ? 'gb' : 'us']++;
+    }
+  }
+  return { phrases, spelling };
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -409,13 +466,15 @@ const AI_PHRASE_GLOBAL = AI_PHRASES.map(entry => new RegExp(entry.pattern.source
 /**
  * Phrase hits in order of first appearance, one per AI_PHRASES entry. Overlapping matches
  * ("thrive in a fast-paced environment") count once, for the earliest and longest match.
- * Matches inside an already-flagged generic opening are skipped.
+ * Matches inside an already-flagged generic opening are skipped, and so are entries the
+ * student uses in their own writing samples (`voice.phrases`).
  */
-function phraseHits(text, opening) {
+function phraseHits(text, opening, voice) {
   const masked = maskNonProse(text);
   const spans = [];
   const counted = [];
   AI_PHRASES.forEach((entry, index) => {
+    if (voice.phrases.has(entry)) return;
     const matches = [...masked.matchAll(AI_PHRASE_GLOBAL[index])].filter(match => !(opening && match.index >= opening.start && match.index < opening.end));
     if (entry.minCount) { if (matches.length >= entry.minCount) counted.push({ entry, count: matches.length, start: matches[0].index, text: '—' }); return; }
     for (const match of matches) spans.push({ entry, start: match.index, end: match.index + match[0].length });
@@ -446,7 +505,7 @@ function matchCase(model, word) {
   if (model[0] === model[0].toUpperCase()) return word[0].toUpperCase() + word.slice(1);
   return word;
 }
-function spellingHits(text, spelling) {
+function spellingHits(text, spelling, voice) {
   const index = SPELLING_INDEX[spelling];
   if (!index) return [];
   const masked = maskNonProse(text);
@@ -458,6 +517,9 @@ function spellingHits(text, spelling) {
     if (found.length > 1 && found === found.toUpperCase()) continue;
     if (found[0] !== found[0].toLowerCase() && !atSentenceStart(text, match.index)) continue;
     const key = found.toLowerCase();
+    // The student's own samples consistently use this variant: it is their spelling.
+    const own = voice.spelling.get(SPELLING_FAMILY.get(key));
+    if (own && (spelling === 'en-GB' ? own.us > 0 && own.gb === 0 : own.gb > 0 && own.us === 0)) continue;
     if (!seen.has(key)) seen.set(key, { found, suggestion: matchCase(found, index.wrong.get(key)) });
   }
   return [...seen.values()].map(hit => ({ ...hit, wrongName: index.wrongName, rightName: index.rightName }));
@@ -514,17 +576,18 @@ export function checkDraft({ application, draft, profile } = {}) {
   const company = isText(app.company) ? app.company.trim() : '';
   const spelling = profile?.settings?.spelling;
   const memories = asArray(profile?.memories);
+  const voice = voiceOf(profile);
   const checks = [];
   const add = (target, code, detail) => checks.push({ target, code, severity: SEVERITY[code], detail });
 
   const proseChecks = (target, text, { kind = 'other', isCoverLetter = false } = {}) => {
     const opening = genericOpening(text);
     if (opening) add(target, 'generic_opening', `Opens with a stock phrase (${quote(opening.text)}). Start with something specific about you or ${company || 'the employer'} instead.`);
-    for (const hit of phraseHits(text, opening)) {
+    for (const hit of phraseHits(text, opening, voice)) {
       if (hit.entry.minCount) add(target, 'ai_phrase', `Uses ${hit.count} em dashes (—). Three or more in one ${isCoverLetter ? 'letter' : 'answer'} reads as machine-written; use commas, full stops or brackets for some of them.`);
       else add(target, 'ai_phrase', `Generic or AI-sounding phrase ${quote(hit.text)}${hit.count > 1 ? ` (used ${hit.count} times)` : ''}. Replace it with something specific and plain.`);
     }
-    for (const hit of spellingHits(text, spelling)) add(target, 'spelling_variant', `${hit.wrongName} spelling ${quote(hit.found)}; your profile is set to ${hit.rightName}, which uses ${quote(hit.suggestion)}.`);
+    for (const hit of spellingHits(text, spelling, voice)) add(target, 'spelling_variant', `${hit.wrongName} spelling ${quote(hit.found)}; your profile is set to ${hit.rightName}, which uses ${quote(hit.suggestion)}.`);
     if ((kind === 'motivation' || isCoverLetter) && company && !namesCompany(text, company)) add(target, 'company_not_named', `Never names ${company}. Say why this employer specifically.`);
   };
 
