@@ -119,14 +119,25 @@ Open the application to see the draft:
 
 - **Read every answer** aloud and change anything that doesn't sound like you.
   The counters update as you type.
-- **Fix every "Must fix" item.** "Improve" items are suggestions.
+- **Check the research each answer cites.** Next to each answer and the cover
+  letter, every cited claim shows its status in words: **Verified**, **Not
+  found on the page**, **Not checked yet**, **Couldn't be fetched**, or
+  **Skipped** with the reason. Open the source yourself for any claim that
+  wasn't verified.
+- **Fix every "Must fix" item.** "Improve" items are suggestions. You can't mark
+  the draft reviewed while any of these is left:
+  - a placeholder;
+  - a fact you removed;
+  - research that is no longer saved;
+  - research whose quote wasn't found on its page.
 - **Save edits** when you are done. The version you replace stays under
   **Previous versions**, so you can restore it.
 - **Mark reviewed** when you are happy with this exact version.
 - **Paste the answers** into the employer's form, with the **Copy** buttons, and
   submit it yourself. Then **Mark submitted**. Nothing is ever submitted for you.
-- **Download Markdown** or **Download text** gives you a copy. Record the
-  **Outcome** later: interview, offer, rejected or withdrawn.
+- **Download Markdown** or **Download text** gives you a copy. Its "Research
+  cited" section lists every claim the draft uses and whether it was checked.
+  Record the **Outcome** later: interview, offer, rejected or withdrawn.
 
 ## Next
 
