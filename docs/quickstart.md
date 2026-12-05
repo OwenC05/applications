@@ -27,7 +27,7 @@ Then paste your CV as text. The assistant:
 Each fact is **pending** until you confirm it. The assistant may also offer a
 short interview to find more examples.
 
-You can also do this in the app: **Brain → Import CV** lets you paste your CV,
+You can also do this in the app: **Brain → Import your CV** lets you paste your CV,
 preview the facts it finds, and choose which to add as pending.
 
 ## 2. Open your workspace and confirm your facts (about 2 minutes)
@@ -37,9 +37,10 @@ workspace app if it isn't running and opens it in your browser, usually at
 `http://127.0.0.1:4317/`.
 
 - If you have a copy of the repository, you can start the app yourself with
-  `npm start` in that folder.
-- An app the assistant started keeps running in the background until you restart
-  your computer.
+  `npm start` in that folder. It runs until you stop it with Ctrl+C.
+- An app the assistant started stops on its own after 2 hours without use; an
+  open workspace page keeps it running. Your data is saved, and the next "Open my
+  workspace" starts it again.
 
 ![The Overview page: counts of confirmed facts, facts to confirm, active applications and deadlines, a list of next actions, and example prompts to copy](screenshots/overview-desktop.png)
 
@@ -83,19 +84,26 @@ question's word or character limit. The assistant then:
 1. **Saves the application:** company, role, deadline, every question with its
    limit, and the employer's AI policy if it finds one. If the employer says
    applications must not be written with AI, it stops, tells you, and quotes the
-   policy.
+   policy. The app shows where and when the policy was checked.
 2. **Researches the employer** from official sources, and saves each claim with a
-   short quote from its source. Your computer then checks every quote against its
-   page.
+   short quote from its source.
+   - Quotes from the job posting are checked straight away.
+   - Quotes from web pages are saved as **Not checked yet**. The assistant then
+     asks your computer to check them on the live pages (`verify_research`).
+   - Your app may ask you to allow that, because it fetches public web pages. If
+     you say no, the research is still saved and those quotes stay unchecked.
 3. **Drafts each answer** from your strongest confirmed facts, in your voice, and
    inside the limit. It critiques the draft and rewrites once, then runs the
-   checks: limits, leftover placeholders, clichés, spelling and evidence. It
-   fixes anything marked must-fix, then saves the draft.
+   checks: limits, leftover placeholders, clichés, spelling and evidence. They
+   also flag a "why this job" answer that cites no reason of yours, and relative
+   dates such as "last summer". It fixes anything marked must-fix, then saves
+   the draft.
 4. **Shows you paste-ready answers.** Each comes with its word count and the fact
    codes behind it, plus up to 5 questions that would make it stronger. A gap is
    left as a visible `[CONFIRM: …]` placeholder, never a guess.
 
-Each research claim in the app shows whether its quote was found on the page:
+Each research claim in the app shows whether its quote was found on the page.
+**Not checked yet** means the check hasn't run:
 
 ![Research claims with badges: "Verified" when the quoted excerpt was found on the source page, "Excerpt not found" when it was not](screenshots/research-mobile.png)
 
