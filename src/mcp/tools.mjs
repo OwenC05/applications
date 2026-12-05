@@ -16,7 +16,7 @@ import { ToolError } from './protocol.mjs';
 import { AI_POLICY_STATUSES, OUTCOMES, POSTING_SOURCE, SECTORS, SPELLINGS, findMemory, isDraftCurrent, researchIsCurrent } from '../store.mjs';
 import { AI_PHRASES, checkDraft, classifyQuestion, countChars, countWords, phrasesInSamples } from '../checks.mjs';
 import { exportApplication, exportFileName } from '../export.mjs';
-import { excerptMatches, verifyClaims } from '../verify.mjs';
+import { excerptMatches, excerptProblem, verifyClaims } from '../verify.mjs';
 import { getInterviewProgress, getInterviewQuestions } from '../interview.mjs';
 import { exportsDir, resolvePort } from '../paths.mjs';
 import { PLUGIN_ROOT, PROBE_TIMEOUT_MS, appUrl, dataDirWarning, openWorkspace, probeApp } from './launcher.mjs';
@@ -355,7 +355,8 @@ export function createTools({
       if (byId.has(claim.id)) candidates.push(byId.get(claim.id));
       if (claim.sourceUrls.includes(POSTING_SOURCE)) {
         const excerpt = claim.excerpt.trim();
-        if (excerpt.length < 10) candidates.push({ status: 'skipped', url: POSTING_SOURCE, checkedAt: stamp, detail: 'Excerpt is too short to verify (under 10 characters).' });
+        const weak = excerptProblem(excerpt);
+        if (weak) candidates.push({ status: 'skipped', url: POSTING_SOURCE, checkedAt: stamp, detail: weak });
         else if (excerptMatches(app.jobDescription, excerpt)) candidates.push({ status: 'verified', url: POSTING_SOURCE, checkedAt: stamp, detail: 'Excerpt found in the job posting saved with this application.' });
         else candidates.push({ status: 'not_found', url: POSTING_SOURCE, checkedAt: stamp, detail: 'The excerpt is not in the job posting saved with this application.' });
       }

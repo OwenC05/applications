@@ -520,6 +520,26 @@ test('save_research with verify: false fetches nothing; save_application keeps r
   assert.ok(workspace.nextSteps.some(step => /past the deadline but not marked submitted: Acme \(synthetic\) \(2026-12-01\)/.test(step)), workspace.nextSteps.join('\n'));
 });
 
+test('save_research skips weak posting excerpts instead of reporting them not found', async () => {
+  const net = fakeNet({});
+  const { ok } = harness({ net });
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'We are hiring a data intern for the analytics team. Requirements: SQL and curiosity about data.' })).application;
+  const saved = await ok('save_research', {
+    applicationId: app.id, summary: 'Synthetic.', host: 'claude',
+    companyFacts: [{ id: 'fact', text: 'Acme hires data interns.', sourceUrls: ['posting'], excerpt: 'We are hiring a data intern for the analytics team' }],
+    requirements: [
+      { id: 'weak', text: 'Team.', sourceUrls: ['posting'], excerpt: 'We are … the … team' },
+      { id: 'strong', text: 'SQL.', sourceUrls: ['posting'], excerpt: 'Requirements: SQL and curiosity about data' },
+    ],
+  });
+  const byId = Object.fromEntries(saved.claims.map(claim => [claim.id, claim.verification]));
+  assert.equal(byId.weak.status, 'skipped');
+  assert.match(byId.weak.detail, /too weak to verify/);
+  assert.equal(byId.strong.status, 'verified');
+  assert.equal(net.calls.length, 0, 'posting claims are checked locally');
+});
+
 test('check_draft for a cover letter only, and for the whole saved draft', async () => {
   const { ok } = harness();
   await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
