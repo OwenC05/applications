@@ -423,9 +423,6 @@ npm run mcp            # run the MCP server by hand on stdio
 
 - Node 24 or newer and the standard library only: no npm dependencies.
 - On Windows, two tests are skipped by design: Unix file modes, and SIGTERM exit.
-- A few tests in `test/checks.test.mjs` time `checkDraft` against wall-clock
-  limits and can fail on a busy machine. If one fails, rerun that file alone:
-  `node --test --test-isolation=none test/checks.test.mjs`.
 - Tests use synthetic profiles, injected provider responses and temporary local
   HTTP servers. `--test-isolation=none` runs every test file in one process.
 - Some workspace tests import `backend/ui`.

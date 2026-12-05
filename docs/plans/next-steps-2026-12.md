@@ -17,7 +17,7 @@ Built on `feat/plugin-and-app` against the
 
 | Stage | Status | What exists, and what is still open |
 |---|---|---|
-| **0. Tidy up and decide** | Partly done | **Done:** `npm test` passes on Windows apart from now-and-then timing failures in `test/checks.test.mjs` (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
+| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
 | **1. Skills-only plugin, then the quality check** | Built and evaluated; **human check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3), tuned over two eval iterations (W7). **Packaging:** both manifests (W4). **Evals:** [evaluation.md](../evaluation.md); see it for the latest pass. In pass 3, 8 of 9 cases passed every deterministic check, and a blind judge preferred the plugin to plain Claude in both comparison cases. **Open (owner):** the Stage 1 human check with 5 real postings, and its gate ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)). |
 | **2. Local MCP server on the shared data** | Built; **done-when met with synthetic students only** | The W7 evals drafted and saved validated drafts from confirmed facts in Claude Code and in Codex, on real postings with synthetic profiles. Not yet with a real student's own facts. See the notes below the table. |
 | **3. Local app as the workspace** | Built | See the notes below the table. |
@@ -84,9 +84,7 @@ limits.
 
 **Verified** (Windows, Node 24.21.0):
 
-- `npm test`, apart from timing tests in `test/checks.test.mjs` that fail now and
-  then on a busy machine (see
-  [implementation status](../implementation-status.md));
+- `npm test` (951 tests, 0 failures, 2 skipped by design);
 - Claude Code 2.1.337 loading the folder and the zip;
 - the W7 eval cases in Claude Code and Codex CLI 0.174.0.
 

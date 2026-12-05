@@ -40,15 +40,10 @@ citations and the idle stop.
 
 **Verified on this Windows machine** (Node 24.21.0):
 
-- **Tests.** `npm test` on the code at `18591d5`: 950 tests, 947 pass, 2 skipped,
-  1 fail, in each of two full runs. The two skips are by design (Unix file modes,
-  SIGTERM). The W5 suite also passed in full on Linux (WSL).
-  - **The failure is a timing test.** Each time it was a wall-clock assertion in
-    `test/checks.test.mjs`, and a different one in each run ("checkDraft took
-    64.7 / 78.0 / 73.0 ms", limit 50; "under 300 ms at 50,000 characters").
-  - **Rerun alone,** that file passed 6 times out of 8.
-  - **Load:** the runs shared the machine with other evaluation work. These
-    limits look too tight for a busy machine.
+- **Tests.** `npm test` on the code at `47d36a6`: 951 tests, 949 pass, 0 fail,
+  2 skipped by design (Unix file modes, SIGTERM). The timing tests that failed now
+  and then under load at `18591d5` were made deterministic in `47d36a6`. The W5
+  suite also passed in full on Linux (WSL).
 - **Claude Code 2.1.337, loading the folder** (W5). Haiku called `get_workspace`,
   `create_profile` and `propose_facts` against a temporary data folder.
 - **Claude Code 2.1.337, real cases** (W7). Eight cases ran end to end with Opus
