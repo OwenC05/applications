@@ -341,9 +341,12 @@ function researchSection(state, app) {
     ${r.mode === 'cloud' ? inAppAI(state, app, { research: true }) : ''}
   </section>`;
 }
+// Must-fix checks first (the store appends the ones it computes, such as research_not_found,
+// after the deterministic checks); otherwise the store's order.
 function checkList(checks) {
   if (!checks.length) return '';
-  return `<ul class="check-list">${checks.map(c => `<li class="check-item ${c.severity === 'must_fix' ? 'must' : 'improve'}"><span class="badge ${c.severity === 'must_fix' ? 'stale' : 'pending'}">${esc(L.SEVERITY_LABELS[c.severity] ?? c.severity)}</span> <strong>${esc(L.checkLabel(c.code))}</strong><span class="check-detail">${esc(c.detail)}</span></li>`).join('')}</ul>`;
+  const ordered = [...checks].sort((a, b) => Number(b.severity === 'must_fix') - Number(a.severity === 'must_fix'));
+  return `<ul class="check-list">${ordered.map(c => `<li class="check-item ${c.severity === 'must_fix' ? 'must' : 'improve'}"><span class="badge ${c.severity === 'must_fix' ? 'stale' : 'pending'}">${esc(L.SEVERITY_LABELS[c.severity] ?? c.severity)}</span> <strong>${esc(L.checkLabel(c.code))}</strong><span class="check-detail">${esc(c.detail)}</span></li>`).join('')}</ul>`;
 }
 // Each cited research claim says how it stands in words as well as colour: verified, not
 // found on the page (must fix, like a withdrawn fact), not checked yet, couldn't be fetched,
