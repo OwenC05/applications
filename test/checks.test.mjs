@@ -250,6 +250,31 @@ test('company_not_named accepts common name forms', () => {
   assert.deepEqual(codes(checkDraft({ application: { company: '', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'I like you.', researchIds: ['r'] }] } })), []);
 });
 
+test('company_not_named matches on word boundaries and stays linear on pathological input (review L6)', () => {
+  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, researchIds: ['r'] }] } }));
+  assert.deepEqual(ask('Acme', 'Acmeville is near me.'), ['q:company_not_named'], 'no match inside a longer word');
+  assert.deepEqual(ask('Acme', 'I like Nacme.'), ['q:company_not_named']);
+  assert.deepEqual(ask('Acme', '"Acme", I said.'), []);
+  assert.deepEqual(ask('Acme', 'I like acme_tools.'), ['q:company_not_named'], 'underscore is a word character');
+  assert.deepEqual(ask('A&O Shearman', 'I admire A & O Shearman.'), []);
+  assert.deepEqual(ask('İş Bank', 'I admire İş Bank.'), []);
+  assert.deepEqual(ask('J.P. Morgan', 'I admire J. P. Morgan, J/P not so much.'), []);
+  assert.deepEqual(ask('J.P. Morgan', 'I admire J/P/Morgan.'), ['q:company_not_named'], 'only spaces, dots, hyphens, ampersands and apostrophes join letters');
+  const long = `Global ${'Very Long Name '.repeat(12)}Holdings`;
+  assert.deepEqual(ask(long, `I want to join ${long} because of its scheme.`), [], 'names over 100 characters still match in full');
+
+  // The reviewer's case took 23.7 s (quadratic name regex, and a quadratic email mask).
+  // Warm up once, then take the best of three, so the figure measures the algorithm, not JIT or GC.
+  const pathological = () => checkDraft({ application: { company: 'A'.repeat(1000), questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'a'.repeat(100000), researchIds: ['r'] }] } });
+  const result = pathological();
+  const times = [1, 2, 3].map(() => { const started = performance.now(); pathological(); return performance.now() - started; });
+  assert.ok(Math.min(...times) < 50, `checkDraft took ${times.map(ms => ms.toFixed(1)).join(' / ')} ms`);
+  assert.ok(result.some(check => check.code === 'company_not_named'), 'a 100-character prefix of the name is not the whole word');
+  const started = performance.now();
+  checkDraft({ application: { company: 'Northwind', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'contact@'.repeat(12500), researchIds: ['r'] }] } });
+  assert.ok(performance.now() - started < 1000, 'email masking stays linear');
+});
+
 test('ai_phrase reports each distinct hit with its matched text, case-insensitively on word boundaries', () => {
   const draft = clean();
   draft.answers[1].text = `${TEAM_GOOD} I am PASSIONATE ABOUT delivery and thrive in a fast-paced environment, which is a Testament To my drive. I want to delve deeper. I am passionate about it.`;
