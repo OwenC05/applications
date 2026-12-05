@@ -204,3 +204,19 @@ test('M6: legacySkipped stays null after a migration and on every later start', 
   const later = openStore(options); t.after(() => later.store.close());
   assert.deepEqual([later.migrated, later.legacySkipped], [false, null], 'the older profiles are already here');
 });
+
+test('M6: an unreadable older file fails visibly when it would be imported, and is reported when it would not', t => {
+  const root = scratch(t); const repoData = join(root, 'repo-data'); mkdirSync(repoData);
+  writeFileSync(join(repoData, 'state.json'), '{ not json');
+  const env = { XDG_DATA_HOME: join(root, 'xdg'), APPDATA: join(root, 'xdg') };
+  const options = { env, platform: process.platform, homedir: root };
+  // The plugin created the folder empty: the older file would be imported, so it fails visibly.
+  const mcp = openStore({ ...options, legacyDir: join(root, 'plugin-cache', '.data') }); mcp.store.close();
+  assert.throws(() => openStore({ ...options, legacyDir: repoData }), error => error.status === 500 && /could not be read, so it was not imported: invalid JSON/.test(error.message));
+  // Once the folder has data, nothing would be imported: the app starts and reports the older folder.
+  const writer = openStore({ ...options, legacyDir: join(root, 'plugin-cache', '.data') });
+  writer.store.createProfile({ name: 'Synthetic chat profile', sectors: ['tech'] }); writer.store.close();
+  const app = openStore({ ...options, legacyDir: repoData }); t.after(() => app.store.close());
+  assert.deepEqual([app.migrated, app.legacySkipped], [false, { from: repoData }]);
+  assert.equal(readFileSync(join(repoData, 'state.json'), 'utf8'), '{ not json', 'left as it is');
+});
