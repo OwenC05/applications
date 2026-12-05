@@ -95,7 +95,7 @@ the next session on.
 To try the zip for one session only:
 `claude --plugin-dir application-copilot-0.2.0.zip`.
 
-- **Verified:** installing from a local folder, a local git repository, and the zip.
+- **Verified:** loading the folder or the zip with `--plugin-dir`, and installing from a local folder or a local git repository.
 - **Not verified:** installing from GitHub.
 
 ### ChatGPT desktop and Codex
@@ -107,7 +107,7 @@ codex plugin marketplace add OwenC05/applications
 codex plugin add application-copilot@application-copilot
 ```
 
-- **Codex:** that's all. **Verified** with a local folder; not yet against GitHub.
+- **Codex:** that's all. **Verified** with a local folder and a test build of the tools; not yet against GitHub.
 - **ChatGPT desktop** (from OpenAI's documentation; not verified here: it needs the
   GUI):
   1. Run the `marketplace add` command above. The desktop app reads the same
@@ -133,9 +133,12 @@ cd applications
 npm start
 ```
 
-The same note applies: `main` does not have this version yet. Open the address it prints (`http://localhost:4317`) and stop it with Ctrl+C. It
-also prints the data folder it uses. `npm start` needs no `npm install`: there
-are no dependencies.
+The note at the top of this section applies: `main` does not have this version
+yet.
+
+- Open the address it prints (`http://localhost:4317`). Stop it with Ctrl+C.
+- It also prints the data folder it uses.
+- `npm start` needs no `npm install`: there are no dependencies.
 
 ## First run
 
@@ -262,10 +265,10 @@ used by another program`)
 - Use a place where the data tools run: Cowork, Claude Code, ChatGPT desktop or
   Codex. Plain chat has none.
 - Start a new session after installing.
-- **Claude Code loads plugin tools on demand** ("deferred tools"). They are not in
-  the starting tool list; Claude finds them with its tool search when it needs
-  them. To get it going, ask directly: "Use the Application Copilot get_workspace
-  tool". The tool's full name is
+- **Claude Code can load plugin tools on demand** ("deferred tools"). Then they
+  are not loaded at the start, and Claude finds them with its tool search when it
+  needs them. To get it going, ask directly: "Use the Application Copilot
+  get_workspace tool". The tool's full name is
   `mcp__plugin_application-copilot_application-copilot__get_workspace`.
   - `/mcp` shows whether the server `plugin:application-copilot:application-copilot`
     is connected.
@@ -371,9 +374,11 @@ npm run package        # -> dist/application-copilot-<version>.zip
 `test/package.test.mjs` asserts the same things. It is skipped outside a git
 checkout.
 
-**How the zip was tested.** A clean `claude --plugin-dir <zip>` run (the command in
-[docs/plugin-packaging.md §3](docs/plugin-packaging.md#3-clean-headless-runs-for-e2e-tests-and-evals))
-loaded the zip and called `get_workspace` once. Details are in
+**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip
+and called `get_workspace` once. It used Claude Code 2.1.337 with Haiku on
+Windows, and the command in
+[docs/plugin-packaging.md §3](docs/plugin-packaging.md#3-clean-headless-runs-for-e2e-tests-and-evals).
+Details are in
 [docs/implementation-status.md](docs/implementation-status.md). Claude Desktop's
 **Upload plugin** has not been tried.
 
