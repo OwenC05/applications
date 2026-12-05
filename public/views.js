@@ -328,7 +328,7 @@ function researchSection(state, app) {
       <p class="empty">No research yet. Ask Claude or ChatGPT: <q>${esc(prompt)}</q> ${button('Copy', 'copy-text', { cls: 'small', data: { text: prompt, what: 'prompt' }, aria: 'Copy research prompt' })}</p>
       ${inAppAI(state, app, { research: true })}</section>`;
   }
-  const by = r.mode === 'host' ? `Saved by ${r.host ? esc(r.host) : 'Claude or ChatGPT'}` : 'In-app AI research';
+  const by = r.mode === 'host' ? `Saved by ${esc(L.draftWriter({ mode: 'host', host: r.host }))}` : 'In-app AI research';
   return `<section class="card section-gap" id="research" aria-labelledby="research-h">
     <div class="row spread"><h2 id="research-h">Research</h2>${badge(rs.label, RESEARCH_KIND[rs.state])}</div>
     <p class="meta">${by} · ${esc(L.formatDateTime(r.retrievedAt) || 'date unknown')}. What the employer publicly says, with sources — not what a recruiter privately thinks.</p>
