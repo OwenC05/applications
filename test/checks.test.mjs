@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countWords, countChars, classifyQuestion, checkDraft, phrasesInSamples, AI_PHRASES, SPELLING_PAIRS } from '../src/checks.mjs';
+import { countWords, countChars, classifyQuestion, checkDraft, phrasesInSamples, AI_PHRASES, SPELLING_PAIRS, DRAFT_CHECK_CODES } from '../src/checks.mjs';
 
 // Synthetic UK application questions across sectors, labelled by hand. Labels follow the
 // product meaning of each kind: factual = direct fact; motivation = why this employer/role,
@@ -148,11 +148,13 @@ const APP = {
 const words = n => Array.from({ length: n }, (_, i) => (i === 0 ? 'I' : 'word')).join(' ');
 const codes = checks => checks.map(check => `${check.target}:${check.code}`);
 
-const MOTIVATION_GOOD = 'I want to join Acme because its payments platform team publishes its design reviews, and I learned to write clear technical proposals while leading my university hackathon team. I enjoy turning messy requirements into small, testable steps. Last summer I built a booking tool for a local charity that cut double bookings, and I would like to bring that habit of measuring results to a product used by millions of customers. Acme’s graduate scheme rotates through three teams, which suits how I learn best: by shipping real work and getting fast feedback from experienced engineers who review my code.';
+const MOTIVATION_GOOD = 'I want to join Acme because its payments platform team publishes its design reviews, and I learned to write clear technical proposals while leading my university hackathon team. I enjoy turning messy requirements into small, testable steps. In summer 2025 I built a booking tool for a local charity that cut double bookings, and I would like to bring that habit of measuring results to a product used by millions of customers. Acme’s graduate scheme rotates through three teams, which suits how I learn best: by shipping real work and getting fast feedback from experienced engineers who review my code.';
 const TEAM_GOOD = 'In my second year I worked with three classmates on a timetable app for our department. I noticed we kept duplicating work, so I set up a shared task board and a fifteen-minute check-in every Monday. I took on the database layer and paired with a teammate who was new to SQL. We delivered a week early, the department adopted the app for the following term, and my teammate later told me the pairing sessions gave her the confidence to lead the next project. I learned that a little structure early saves a lot of rework later, and I now set up the same routine whenever I join a new group or start a new piece of coursework with other people.';
 
+// Like a host draft from the store: the draft-level evidenceIds are every fact the answers cite.
 const clean = () => ({
   coverLetter: '',
+  evidenceIds: ['m1', 'm2', 'm3'],
   answers: [
     { questionId: 'why', text: MOTIVATION_GOOD, evidenceIds: ['m1'], researchIds: ['fact-1'] },
     { questionId: 'team', text: TEAM_GOOD, evidenceIds: ['m2'], researchIds: [] },
@@ -237,7 +239,7 @@ test('under_length uses 60% of words or 50% of characters, and skips factual que
 });
 
 test('company_not_named accepts common name forms', () => {
-  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, researchIds: ['r'] }] } }));
+  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, evidenceIds: ['F1'], researchIds: ['r'] }] } }));
   assert.deepEqual(ask('Acme Software Ltd', 'I want to join Acme Software because of its graduate scheme.'), []);
   assert.deepEqual(ask('Acme Software Ltd', 'I want to join Acme because of its graduate scheme.'), []);
   assert.deepEqual(ask('J.P. Morgan', 'I admire JPMorgan for its research.'), []);
@@ -247,11 +249,11 @@ test('company_not_named accepts common name forms', () => {
   assert.deepEqual(ask('Bank of England', 'I want to work at a central bank.'), ['q:company_not_named']);
   assert.deepEqual(ask('Acme Software Ltd', 'I want to join your firm because of its graduate scheme.'), ['q:company_not_named']);
   assert.deepEqual(ask('Arm', 'I broke my arm once.'), [], 'permissive: a possible mention never fires');
-  assert.deepEqual(codes(checkDraft({ application: { company: '', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'I like you.', researchIds: ['r'] }] } })), []);
+  assert.deepEqual(codes(checkDraft({ application: { company: '', questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text: 'I like you.', evidenceIds: ['F1'], researchIds: ['r'] }] } })), []);
 });
 
 test('company_not_named matches on word boundaries and stays linear on pathological input (review L6)', () => {
-  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, researchIds: ['r'] }] } }));
+  const ask = (company, text) => codes(checkDraft({ application: { company, questions: [{ id: 'q', text: 'Why us?' }] }, draft: { answers: [{ questionId: 'q', text, evidenceIds: ['F1'], researchIds: ['r'] }] } }));
   assert.deepEqual(ask('Acme', 'Acmeville is near me.'), ['q:company_not_named'], 'no match inside a longer word');
   assert.deepEqual(ask('Acme', 'I like Nacme.'), ['q:company_not_named']);
   assert.deepEqual(ask('Acme', '"Acme", I said.'), []);
@@ -361,7 +363,7 @@ test('generic openings are flagged once, after skipping salutations and address 
   const answerDraft = clean();
   answerDraft.answers[0].text = `I am writing to explain why I want this. ${MOTIVATION_GOOD}`;
   assert.deepEqual(codes(checkDraft({ application: APP, draft: answerDraft })), ['why:generic_opening']);
-  const fine = { ...clean(), coverLetter: `Dear Hiring Manager,\n\nLast summer I rebuilt a charity’s booking system. ${letterBody}` };
+  const fine = { ...clean(), coverLetter: `Dear Hiring Manager,\n\nIn summer 2025 I rebuilt a charity’s booking system. ${letterBody}` };
   assert.deepEqual(checkDraft({ application: APP, draft: fine }), []);
 });
 
@@ -464,4 +466,89 @@ test('phrasesInSamples lists the AI_PHRASES labels the student writes themselves
   assert.match(flagged[0], /"team player"/);
   const allowed = new Set(phrasesInSamples(profile));
   assert.ok(AI_PHRASES.filter(entry => allowed.has(entry.label)).every(entry => !flagged.some(detail => detail.includes(entry.label))));
+});
+
+// --- Final-round checks from the end-to-end evals (docs/evaluation.md §5, risks 1 and 4) ----------
+
+const MOTIVATION_WITHOUT_FACT = 'Nothing cited says why the student wants this. Ask them for their reasons (a sentence in their own words is enough), or cite a motivation or interest fact. Never write reasons for them.';
+
+test('motivation_without_fact: motivation answers and the cover letter must cite a motivation or interest fact', () => {
+  const profile = { memories: [
+    { id: 'm-mot', code: 'F1', category: 'motivation' }, { id: 'm-int', code: 'F2', category: 'Interests' },
+    { id: 'm-dir', code: 'F3', category: 'Career direction' }, { id: 'm-exp', code: 'F4', category: 'experience' },
+    { id: 'm-mots', code: 'F5', category: 'MOTIVATIONS' }, { id: 'm-int1', code: 'F6', category: 'interest' }, { id: 'm-x', code: 'F7' },
+  ] };
+  const app = { company: 'Acme', questions: [
+    { id: 'why', text: 'Why do you want to join Acme?' }, { id: 'team', text: 'Tell us about a time you worked in a team.' }, { id: 'about', text: 'Tell us about yourself.' },
+  ] };
+  const run = (whyIds, { letterIds, letter = '', withProfile = true } = {}) => checkDraft({ application: app, profile: withProfile ? profile : undefined, draft: {
+    coverLetter: letter, ...(letterIds ? { evidenceIds: letterIds } : {}),
+    answers: [
+      { questionId: 'why', text: 'I want to join Acme because I build tools for small charities.', evidenceIds: whyIds, researchIds: ['r1'] },
+      { questionId: 'team', text: 'I led a four-person project.', evidenceIds: ['F4'] },
+      { questionId: 'about', text: 'I study maths at Leeds.', evidenceIds: [] },
+    ],
+  } }).filter(check => check.code === 'motivation_without_fact');
+
+  const flagged = run([]);
+  assert.deepEqual(flagged, [{ target: 'why', code: 'motivation_without_fact', severity: 'improve', detail: MOTIVATION_WITHOUT_FACT }], 'nothing cited; non-motivation questions are never flagged');
+  for (const ids of [['F4'], ['F7'], ['F99'], ['m-exp']]) assert.equal(run(ids).length, 1, `only non-motivation facts cited: ${ids}`);
+  for (const ids of [['F1'], ['m-int'], ['F3'], ['F5'], ['F4', 'F6'], ['m-mot', 'F4']]) assert.deepEqual(run(ids), [], `a motivation or interest fact is cited: ${ids}`);
+
+  const letter = `Dear Hiring Manager,\n\nI want to join Acme. ${'I build tools for charities and measure what they change. '.repeat(25)}`;
+  assert.deepEqual(run(['F1'], { letter }).map(check => check.target), ['coverLetter'], 'the cover letter uses the draft-level evidenceIds');
+  assert.deepEqual(run(['F1'], { letter, letterIds: ['F4', 'F1'] }), []);
+  assert.deepEqual(run(['F1'], { letter, letterIds: ['F4'] }).map(check => check.target), ['coverLetter']);
+  assert.deepEqual(run(['F1'], { letter: '   ', letterIds: [] }), [], 'no cover letter, no check');
+  assert.deepEqual(run(['F4'], { withProfile: false }), [], 'cited facts that cannot be looked up (no memories) are not judged');
+  assert.equal(run([], { withProfile: false }).length, 1, 'nothing cited is flagged even without memories');
+
+  const order = checkDraft({ application: app, profile, draft: { answers: [{ questionId: 'why', text: 'I want to join Acme because I like it.', evidenceIds: [] }] } }).filter(check => check.target === 'why').map(check => check.code);
+  assert.deepEqual(order, ['motivation_without_research', 'motivation_without_fact']);
+});
+
+test('relative_date: one check per target naming each distinct relative time phrase', () => {
+  const app = { company: 'Acme', questions: [{ id: 'about', text: 'Tell us about yourself.' }, { id: 'rtw', text: 'When can you start?' }] };
+  const run = (text, letter = '') => checkDraft({ application: app, draft: { coverLetter: letter, evidenceIds: ['F1'], answers: [{ questionId: 'about', text }, { questionId: 'rtw', text: 'I can start in June 2026.' }] } }).filter(check => check.code === 'relative_date');
+
+  assert.deepEqual(run('I volunteered at a food bank last summer.'), [{ target: 'about', code: 'relative_date', severity: 'improve', detail: "'last summer' goes stale and a recruiter can't place it. Use the date from the fact (e.g. 'in summer 2025')." }]);
+  const many = run('Last summer I joined a lab. I recently led a study, and last summer I also tutored. This year I chair the society; two years ago I started coding.');
+  assert.equal(many.length, 1, 'one check per target');
+  assert.equal(many[0].detail, "'Last summer', 'recently', 'This year' and 'two years ago' go stale and a recruiter can't place them. Use the dates from the facts (e.g. 'in summer 2025').");
+
+  const flagged = ['last summer', 'this winter', 'next spring', 'last autumn', 'this fall', 'next year', 'last term', 'this semester', 'next month', 'recently', 'a few weeks ago', 'two months ago', 'three years ago', 'a couple of months ago', 'a year ago', '6 months ago', 'LAST  YEAR'];
+  for (const phrase of flagged) assert.equal(run(`I did it ${phrase} with friends.`).length, 1, phrase);
+
+  const plain = [
+    'I am currently in my final year.', 'In my last year at school I captained the team.', 'The last term of the series converges.', 'This term refers to the yield curve.',
+    'This fall in prices hurt margins.', 'In summer 2025 I interned at Example Bank.', 'Lastly, thisyear is not a word.', 'See https://example.com/last-summer and `last year` in code.',
+    'I am recent graduate material.', 'Over the summer of 2024 I learned SQL.',
+  ];
+  for (const text of plain) assert.deepEqual(run(text), [], text);
+
+  const letter = `Dear Hiring Manager,\n\nI want to join Acme. Next year I graduate. ${'I build tools for charities and measure what they change. '.repeat(25)}`;
+  assert.deepEqual(run('Nothing relative here.', letter).map(check => [check.target, check.detail.split(' goes')[0]]), [['coverLetter', "'Next year'"]]);
+
+  const sampled = checkDraft({ application: app, profile: { writingSamples: [{ text: 'Last summer I hiked.' }] }, draft: { answers: [{ questionId: 'about', text: 'Last summer I hiked the Pennine Way.' }] } });
+  assert.ok(sampled.some(check => check.code === 'relative_date'), 'staleness is not a matter of voice: writing samples do not exempt it');
+});
+
+test('the new codes are improve checks that checkDraft produces', () => {
+  for (const code of ['motivation_without_fact', 'relative_date']) assert.ok(DRAFT_CHECK_CODES.includes(code), code);
+  assert.ok(!DRAFT_CHECK_CODES.includes('carried_over'));
+});
+
+test('a realistic full draft stays fast and linear with the new checks', () => {
+  const app = { company: 'Northwind Analytics Ltd', questions: Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, text: i % 2 ? 'Why do you want to join Northwind?' : 'Tell us about a time you solved a problem.', maxWords: 400 })) };
+  const sentence = 'Last summer I recently organized a data project at Northwind with three classmates, and it went well. ';
+  const draft = n => ({ coverLetter: sentence.repeat(n), evidenceIds: ['F1'], answers: app.questions.map(q => ({ questionId: q.id, text: sentence.repeat(n), evidenceIds: ['F1'], researchIds: ['r'] })) });
+  const profile = { settings: { spelling: 'en-GB' }, memories: [{ id: 'm1', code: 'F1', category: 'experience' }] };
+  const time = n => { checkDraft({ application: app, draft: draft(n), profile }); const started = performance.now(); checkDraft({ application: app, draft: draft(n), profile }); return performance.now() - started; };
+  const small = time(17); // 20 answers of about 300 words, plus a cover letter
+  const large = time(170); // ten times the text
+  assert.ok(small < 200, `realistic draft took ${small.toFixed(1)} ms`);
+  assert.ok(large < Math.max(small * 30, 400), `10x the text took ${large.toFixed(1)} ms against ${small.toFixed(1)} ms`);
+  const checks = checkDraft({ application: app, draft: draft(17), profile });
+  assert.equal(checks.filter(check => check.code === 'relative_date').length, 21, 'one per answer and one for the letter');
+  assert.equal(checks.filter(check => check.code === 'motivation_without_fact').length, 11, 'ten motivation answers and the letter cite only an experience fact');
 });
