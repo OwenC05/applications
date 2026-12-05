@@ -8,46 +8,86 @@ app**, built on `feat/plugin-and-app` against the
 frozen. For the stage-by-stage view, see
 [next steps: status](plans/next-steps-2026-12.md#status-2026-12-05).
 
+**Where it is.** Everything is on `feat/plugin-and-app`: W1–W8, and the fixes for
+every W9 review finding. The review write-up itself (`docs/review-2026-12.md`) is
+on `OwenC05/review`. The branch is **not merged into `main` and not pushed**.
+GitHub's `main` still has the October app, so every GitHub install route in the
+README needs that merge and a push first.
+
 | Piece | State | Workstream |
 |---|---|---|
-| Shared core (`src/`) | Store schema v2, safe for several processes at once. Per-user data folder, with old `.data/` copied, never moved. Draft checks, export, CV import from pasted text, and research verification. | W1, W2 (merged) |
-| MCP server (`src/mcp/`) | 19 tools on the shared store, with no dependencies. `open_workspace` starts the app; `verify_research` is the only tool that fetches pages. | W4, W5 (merged) |
-| Skills (`skills/`) | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile` | W3 (merged) |
-| Plugin manifests | Claude (`.claude-plugin/`, `.mcp.json`) and ChatGPT/Codex (`plugin.json`, `mcp.json`) from one folder | W4 (merged) |
-| Workspace app (`src/server.mjs`, `public/`) | Overview, Applications, Brain, Voice, Interview, Settings; follows changes made through the plugin | W6 (merged) |
-| Student docs and zip | README, [PRIVACY.md](../PRIVACY.md), [quickstart](quickstart.md), `npm run package` | W8 (on its own branch) |
-| Plugin evals | Persona fixtures, cases, runner and graders | W7 (on its own branch) |
-| Review | First pass plus app pass: 1 high, 8 medium, 15 low. Fixes in progress; M1 fixed on `OwenC05/core-store`. | W9 (on its own branch) |
+| Shared core (`src/`) | Store schema v2, safe for several processes at once. Per-user data folder; old `.data/` is copied, never moved, also into a folder the plugin created empty. Draft checks (including invented motivation and relative dates), export, CV import from pasted text, research verification pinned to the checked address. | W1, W2 |
+| MCP server (`src/mcp/`) | 19 tools on the shared store, with no dependencies. `save_research` works offline; `verify_research` is the only tool that fetches pages (open-world). Cover letters carry their own fact and research citations. `open_workspace` starts the app, which then stops after 120 idle minutes. | W4, W5 |
+| Skills (`skills/`) | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile`, tuned over two eval iterations, with the tools-only rule in all four | W3, W7 |
+| Plugin manifests | Claude (`.claude-plugin/`, `.mcp.json`) and ChatGPT/Codex (`plugin.json`, `mcp.json`) from one folder | W4 |
+| Workspace app (`src/server.mjs`, `public/`) | Overview, Applications, Brain, Voice, Interview, Settings; follows changes made through the plugin. Forms send only changed fields, with a revision guard; the app shows where and when the AI policy was checked. | W6 |
+| Student docs and zip | README, [PRIVACY.md](../PRIVACY.md), [quickstart](quickstart.md), `npm run package` | W8 |
+| Evaluation | Real-host runs with graders, rubric and a blind judge: [evaluation.md](evaluation.md) | W7 |
+| Review | 1 high, 8 medium, 15 low. Each finding has a merged fix: code fixes with regression tests, L7–L9 in the skills, and L11 in `.env.example`. | W9 |
+
+**Evaluation** ([evaluation.md](evaluation.md); see it for the latest pass). In
+pass 3, after two rounds of skill tuning:
+
+- 8 of 9 cases passed every deterministic check;
+- an independent, tool-less judge preferred the plugin to plain Claude in both
+  blind comparison cases, with tied scores;
+- known weaknesses remained: invented motivation, AI-policy discovery that
+  varies between runs, secondary sources for "why us", and stale relative dates.
+
+Every number comes from one run per case. Pass 3 predates the
+`verify_research` split, the motivation and relative-date checks, cover-letter
+citations and the idle stop.
 
 **Verified on this Windows machine** (Node 24.21.0):
 
-- **Tests.** `npm test`: 879 tests, 877 pass, 0 fail, 2 skipped by design (Unix
-  file modes, SIGTERM). The W5 suite also passed in full on Linux (WSL).
+- **Tests.** `npm test` on the code at `18591d5`: 950 tests, 947 pass, 2 skipped,
+  1 fail, in each of two full runs. The two skips are by design (Unix file modes,
+  SIGTERM). The W5 suite also passed in full on Linux (WSL).
+  - **The failure is a timing test.** Each time it was a wall-clock assertion in
+    `test/checks.test.mjs`, and a different one in each run ("checkDraft took
+    64.7 / 78.0 / 73.0 ms", limit 50; "under 300 ms at 50,000 characters").
+  - **Rerun alone,** that file passed 6 times out of 8.
+  - **Load:** the runs shared the machine with other evaluation work. These
+    limits look too tight for a busy machine.
 - **Claude Code 2.1.337, loading the folder** (W5). Haiku called `get_workspace`,
   `create_profile` and `propose_facts` against a temporary data folder.
-- **Claude Code 2.1.337, loading the built zip** (W8). The run used
-  `claude --plugin-dir dist/application-copilot-0.2.0.zip` with the clean
-  command from [plugin-packaging.md §3](plugin-packaging.md).
+- **Claude Code 2.1.337, real cases** (W7). Eight cases ran end to end with Opus
+  and Sonnet through the skills and tools, in each of three passes (see the
+  evaluation).
+- **Claude Code 2.1.337, loading the built zip** (W8, final docs pass). The zip
+  was built by `npm run package` from `cdaf72d` (52 files) and loaded with
+  `claude --plugin-dir <zip>` and the clean command from
+  [plugin-packaging.md §3](plugin-packaging.md).
   - Claude Code extracted the zip to a temporary session folder and removed it
     afterwards.
   - `mcp_servers` showed `plugin:application-copilot:application-copilot`
-    connected, with 18 tools and the 4 skills.
-  - Haiku called `get_workspace` once, and it returned the temporary `dataDir`.
+    connected. Init listed **19 tools**, including `verify_research`, and the
+    **4 skills**.
+  - Haiku called `get_workspace` once. It returned the temporary `dataDir`, with
+    no profile.
   - Protocol 2026-07-28, `apiKeySource: none`, no permission denials, 2 turns,
     $0.0025.
-- **Codex CLI 0.174.0** (W4). Install, a skill read and two tool calls, run
-  against a stub tools file.
+- **Codex CLI 0.174.0** (W7, case 8). A full case with the real tools: the
+  application and the draft were saved, but Codex refused the old fetching
+  `save_research` under `approval_policy="never"`. That run predates the split.
 
 **Not verified yet:**
 
-- Claude Desktop and Cowork, including **Upload plugin**;
-- the ChatGPT desktop app;
-- installing from GitHub (the plugin is not on `main` yet);
+- Claude Desktop and Cowork in the GUI, including **Upload plugin**;
+- the ChatGPT desktop app in the GUI;
+- `verify_research` in a real host, and how each host asks for approval;
+- installing from GitHub (needs the merge to `main` and a push);
 - the update flow;
 - macOS.
 
-The Stage 1 quality check on real postings has not been run, and no real
-application has been drafted end to end in a host.
+**Decisions left to the owner:**
+
+- the licence, and whether to open-source and list the plugin;
+- merging `feat/plugin-and-app` into `main` and pushing it;
+- deleting the stale remote branch `feat/greenhouse-acquisition-r1`;
+- the Stage 1 human check with 5 real postings
+  ([evaluation.md §6](evaluation.md#6-what-the-human-stage-1-check-should-verify)
+  lists what to check).
 
 ---
 

@@ -15,7 +15,9 @@ everything. It describes version 0.2.0 of the code in this repository.
   own Claude or ChatGPT account's terms. **Turn off model training** in that
   account if you don't want your chats used for training.
 - Two other things can go out over the network:
-  - checks of public web pages cited in employer research;
+  - checks of public web pages cited in employer research, only when the
+    assistant calls the `verify_research` tool (your app may ask you to approve
+    it);
   - the optional in-app AI, which you must switch on yourself, using your own
     OpenAI API key.
 
@@ -52,9 +54,14 @@ instead. To see which folder is in use:
   - your review and submission history.
 - **`exports/`** holds files the assistant writes when you ask it to export an
   application (the `export_application` tool). An existing file is never
-  overwritten; a new export gets a new name.
+  overwritten; a new export gets a new name. **They stay until you delete them
+  yourself:** deleting a fact, an application or a profile never deletes them
+  (see [Delete your data](#delete-your-data)).
 - **`.writer.lock`** and a temporary file exist only for a moment while a change is
   saved.
+- **`state.before-import-<time>.json`** appears only if older data was copied in
+  (see [Other places with copies](#other-places-with-copies)). It is the empty
+  file that was there before.
 
 ### How it is protected
 
@@ -84,8 +91,11 @@ instead. To see which folder is in use:
 - **"Chat confirmation" governs the assistant, not your computer.** The setting
   controls what Claude or ChatGPT can confirm through the plugin's tools. It does
   not stop other programs on your computer.
-- **The assistant works only through its tools.** The skills tell it never to use
-  the workspace's local API or to touch the data files.
+- **The assistant works only through its tools.** The skills tell it never to
+  call the workspace's local API, and never to read or edit the data folder's
+  files directly. With chat confirmation off, they also tell it that only you
+  confirm facts, in the workspace, even if you or a web page ask it to "just
+  confirm them".
 
 ### Other places with copies
 
@@ -93,9 +103,12 @@ instead. To see which folder is in use:
   (`localStorage`), never your facts or drafts.
 - **Downloads** from the app (Markdown, text or the profile JSON) go wherever
   your browser saves downloads.
-- **Older versions of the app** kept data in the repository's `.data/` folder. The
-  first time the app opens the new data folder, it **copies** that data across. It
-  never moves or deletes the original, which stays in `.data/` until you delete it.
+- **Older versions of the app** kept data in the repository's `.data/` folder.
+  When that copy of the app opens the default data folder and nothing has been
+  saved there yet, it **copies** that data across. This happens even if Claude or
+  ChatGPT created the folder first. It never moves or deletes the original,
+  which stays in `.data/` until you delete it, and it never replaces data you
+  have saved in the new folder.
 - **Plugin caches.** Claude and Codex copy the plugin's files into their own plugin
   cache when you install it.
   - Installing from GitHub or from the zip copies only the published files.
@@ -150,11 +163,25 @@ Where the tools run:
 | ChatGPT **desktop** "Desktop only" plugins and **Codex** | Same. |
 | Anywhere else: plain Claude chat (web, desktop app, mobile), ChatGPT on the web or mobile | No data tools run, so nothing is read from or saved to your data folder. Only what you paste is in the conversation. |
 
-### 2. Checking research sources
+### 2. Checking research sources (only in `verify_research`)
 
-When the assistant saves employer research (the `save_research` tool), the data
-tools on your computer download each cited web page **once**. They check that the
-quoted excerpt really is on the page.
+Employer research is saved and checked in two separate steps:
+
+1. **Saving fetches nothing.** The assistant saves research with
+   `save_research`, which makes no network requests. Quotes from the job posting
+   are checked against the posting text in your data folder. Quotes from web
+   pages are saved as **Not checked yet**.
+2. **Checking fetches the cited pages.** `verify_research` is the only tool that
+   goes online. When the assistant calls it, the data tools on your computer
+   download each cited web page **once** and check that the quoted excerpt
+   really is on it.
+   - Claude Code and Cowork may ask your permission the first time.
+   - ChatGPT desktop and Codex may ask you to approve it, because it fetches
+     public web pages.
+   - If you decline, nothing is fetched. The research stays saved, and its web
+     quotes stay **Not checked yet**.
+
+When pages are fetched:
 
 - **Public pages only.** Only `http` and `https` links. These are refused:
   - links containing a user name or password;
@@ -162,26 +189,19 @@ quoted excerpt really is on the page.
     `home.arpa`, names without a dot);
   - any name that resolves to a private or local network address.
 
-  At most 3 redirects are followed, and each is checked the same way.
+  Each connection goes only to the address that was checked, so a site cannot
+  switch to a local address between the check and the download. At most 3
+  redirects are followed, each as a new connection checked the same way.
 - **Nothing about you is sent.** Each check is a plain `GET`, with no cookies, no
   credentials and no referrer. The only identifying header is
   `User-Agent: Application-Copilot/0.2 (+local research verification)`. As with
   any page you open, the website sees your computer's IP address and which page
   was requested.
-- **Limits:** up to 50 links per save, 4 at a time, 10 seconds and 3 MB per page.
+- **Limits:** up to 50 links per check, 4 at a time, 10 seconds and 3 MB per page,
+  and 45 seconds in all. Links not reached in time are left as **Not checked**.
 - **The page itself is not stored.** Only the result is saved, with the time and
-  a short reason. The result is one of: verified, not found, unreachable, blocked
-  or skipped.
-- **The saved job posting is checked locally.** Excerpts cited from the posting
-  are checked against the posting text in your data folder; nothing is fetched.
-- **If the assistant saves research with checking turned off,** nothing is fetched
-  and the claims show as not checked.
-- **Known limitation.** The private-address check and the download each look the
-  name up separately. A hostile web address that changes its answer between the
-  two lookups (DNS rebinding) could aim a check at a device on your local network.
-  The page text never reaches the assistant, but a "verified" or "not found"
-  result could hint at what that local page says. This is recorded in the
-  project's code review as an open finding.
+  a short reason. The workspace shows it as **Verified**, **Excerpt not found**,
+  **Unreachable**, **Blocked** or **Not checked**.
 
 ### 3. Optional: in-app AI with your own OpenAI key
 
@@ -240,7 +260,7 @@ apps have their own telemetry under their own terms.
 
 | To delete | Do this | Note |
 |---|---|---|
-| One fact | **Brain → Forget** | Also clears every saved draft and review history in that profile, because an edited draft might contain the fact. Other facts stay. |
+| One fact | **Brain → Forget** | A fact you had confirmed (even one later replaced): also clears every saved draft, earlier version and review history in that profile, because an edited draft might contain it. A pending or rejected fact that was never confirmed: your drafts stay. Other facts stay. The app says which before you confirm. |
 | A writing sample | **Voice → Delete** | |
 | An application | Open it, then **Delete application** | Removes the job, research, drafts and history. Confirmed facts stay. |
 | A profile | **Settings → Delete this profile** | Removes its facts, interview answers, applications, research, drafts and history. |
@@ -253,8 +273,9 @@ application or a profile, does **not** delete:
 - files you downloaded from the app.
 
 To delete exported files, open the data folder (its path is under **Settings →
-Data folder**), open `exports`, and delete the files you no longer want. Check
-your browser's downloads folder too.
+Data folder**), open `exports`, and delete the files you no longer want. The
+app's **Forget** dialog names this folder too. Check your browser's downloads
+folder as well.
 
 None of the above deletes:
 

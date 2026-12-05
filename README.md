@@ -140,6 +140,11 @@ yet.
 - It also prints the data folder it uses.
 - `npm start` needs no `npm install`: there are no dependencies.
 
+**When it stops.** An app that Claude or ChatGPT started stops on its own after
+**2 hours without use**. An open workspace page counts as use. Your data is saved;
+the next "Open my workspace" starts it again. An app you started with `npm start`
+runs until you stop it.
+
 ## First run
 
 The [quickstart](docs/quickstart.md) walks through this with screenshots.
@@ -159,18 +164,58 @@ The [quickstart](docs/quickstart.md) walks through this with screenshots.
 
 | Say | What you get back |
 |---|---|
-| "Help me apply to <job link>" (paste the questions and their limits if they are behind a login) | The application saved with its deadline and questions; employer research with checked quotes; paste-ready answers inside each word or character limit, each with its word count and the fact codes behind it; up to 5 questions that would make it stronger. The draft is saved to your workspace. |
+| "Help me apply to <job link>" (paste the questions and their limits if they are behind a login) | The application saved with its deadline and questions; employer research with its quotes checked (see below); paste-ready answers inside each word or character limit, each with its word count and the fact codes behind it; up to 5 questions that would make it stronger. The draft is saved to your workspace. |
 | "Answer this question for my <company> application:", then the question | One answer, added to that application. |
-| "Write a cover letter for <company>, <role>" | A tailored letter (usually 250–400 words), saved with the application. |
-| "Research <company> for my <role> application" | Sourced company facts, the posting's actual requirements kept apart from inferred priorities, dated news and open unknowns. Each quote is checked against its page. |
+| "Write a cover letter for <company>, <role>" | A tailored letter (usually 250–400 words), saved with the application. Like an answer, it cites the confirmed facts and research it relies on. |
+| "Research <company> for my <role> application" | Sourced company facts, the posting's actual requirements kept apart from inferred priorities, dated news and open unknowns. Each claim carries a short quote from its source. |
 | "Interview me to find more examples for my applications" | Questions one at a time. Your answers become facts to confirm. |
+
+### How research is checked
+
+Research is saved first and checked second:
+
+1. **Saving uses no network.** The assistant saves research with
+   `save_research`. Quotes from the job posting are checked straight away
+   against the posting saved with the application. Quotes from web pages are
+   saved as **Not checked yet**.
+2. **Checking fetches the pages.** The assistant then calls `verify_research`.
+   Your computer opens each cited public page once and checks that the quote is
+   really there. It is the only tool that goes online.
+   - Claude Code and Cowork may ask your permission the first time.
+   - ChatGPT desktop and Codex may ask you to approve it, because it fetches
+     public web pages.
+3. **If you decline,** nothing is fetched. The research stays saved, its web
+   quotes stay **Not checked yet**, and the assistant should tell you which
+   claims are unchecked. Drafts can still use them, so check those sources
+   yourself.
+
+In the workspace, each claim shows **Verified**, **Excerpt not found**,
+**Unreachable**, **Blocked**, **Not checked** or **Not checked yet**.
+
+This two-step flow is new. Automated tests cover it, but when this was written no
+recorded run in a real host had called `verify_research` yet. The permission
+prompts above come from the hosts' rules for tools that reach the web, not from
+a test. See [docs/evaluation.md](docs/evaluation.md) for the latest evaluation
+pass.
+
+### The rules it follows
 
 The assistant follows the same rules every time:
 
 - **It never invents experience.** A missing fact becomes a question for you, or a
   visible `[CONFIRM: …]` placeholder that the checks flag as must-fix.
+- **Answers and cover letters cite their facts.** Only confirmed facts and the
+  application's own research can be cited. A draft that cites anything else is
+  not saved.
 - **It respects the employer's AI policy.** If the employer says applications must
-  not be written with AI, it stops and tells you.
+  not be written with AI, it stops and tells you. The workspace shows where and
+  when the policy was checked, for example "Source: Saved job posting · checked
+  5 Dec 2026".
+- **The checks flag two common slips** as "Improve" items:
+  - **Invented motivation:** a "why this job" answer or a cover letter that cites
+    no fact giving your own reason for wanting it.
+  - **Relative dates** such as "last summer" or "two years ago", which go stale
+    and a recruiter can't place.
 - **It leaves assessments to you.** It won't do online tests, video interviews or
   coding assessments for you.
 - **Nothing is submitted for you.** You review the draft in the workspace, mark it
@@ -184,7 +229,7 @@ The assistant follows the same rules every time:
 | **Claude Cowork**, in a task on your computer | Yes | Yes | No: from Claude's documentation |
 | **Plain Claude chat** on the web, in the desktop app or on mobile | Yes, from what you paste | No: nothing is saved | No: from Claude's documentation |
 | **ChatGPT desktop** ("Desktop only" plugin, local threads) | Yes | Yes | No: from OpenAI's documentation |
-| **Codex** | Yes | Yes | Partly: install, a skill and two tool calls with a test build of the tools (local folder) |
+| **Codex** | Yes | Yes | Partly: one full evaluation case with the real tools (local folder). The application and draft were saved, but research was refused; that run predates the change that keeps `save_research` offline (see [How research is checked](#how-research-is-checked)) |
 
 Claude Free cannot use plugins or skills. Without the data tools, the skills say
 so and remind you that nothing is saved.
@@ -208,9 +253,12 @@ plugin's data tools share it.
 - **`COPILOT_DATA_DIR`** chooses a different folder. Set it in the environment that
   starts Claude as well as the app, or they will use different folders. Codex
   never passes it to the plugin, so don't use it with Codex.
-- **Older versions** of the app kept data in the repository's `.data/` folder. The
-  first time the app opens the new folder, it **copies** that data across. It never
-  moves or deletes the original.
+- **Older versions** of the app kept data in the repository's `.data/` folder.
+  When that copy of the app opens the default data folder and nothing has been
+  saved there yet, it **copies** that data across, even if Claude or ChatGPT
+  created the folder first. It never moves or deletes the original, and never
+  replaces data you have saved in the new folder (see
+  [Troubleshooting](#troubleshooting)).
 
 ## Privacy
 
@@ -223,17 +271,27 @@ Full details: [PRIVACY.md](PRIVACY.md).
   becomes part of that conversation, under your own account's data terms. That
   includes your facts, your writing samples and your applications. **Turn off
   model training** in your Claude or ChatGPT settings.
-- **Research checks:** your computer fetches public pages cited in research, once
-  each, to confirm the quotes. No cookies or credentials are sent, and the
-  `User-Agent` is `Application-Copilot/0.2 (+local research verification)`.
+- **Research checks:** only when the assistant calls `verify_research`, which your
+  app may ask you to approve. Your computer then fetches each public page cited
+  in the research, once, to confirm the quotes. No cookies or credentials are
+  sent, and the `User-Agent` is
+  `Application-Copilot/0.2 (+local research verification)`. Saving research
+  fetches nothing.
 - **In-app AI:** optional, with your own OpenAI API key, and only after you allow
   it for the profile in Settings.
 - **No telemetry,** no accounts and no servers of ours.
 - **Trust model:** any program running as you can read or change the data folder.
   "Chat confirmation" only limits what the assistant can confirm through its
-  tools.
-- **Deleting a fact, an application or a profile does not delete exported
-  files.** Delete those yourself from `<data folder>/exports/` and your downloads.
+  tools. The skills tell the assistant to use only those tools, never the
+  workspace's local API or the data files.
+- **Deleting a fact:**
+  - a fact you had confirmed (even one later replaced) also clears the saved
+    drafts and review history in that profile, because an edited draft might
+    contain it;
+  - a pending or rejected fact that was never confirmed leaves your drafts alone.
+- **Exported files are never deleted for you,** whatever you delete in the app.
+  They are in the `exports` folder inside your data folder (**Settings → Data
+  folder** shows where), plus anything you downloaded.
 
 ## Troubleshooting
 
@@ -296,9 +354,34 @@ set it in both places.
 
 **My data from an older version is missing**
 
-Older versions kept data in `.data/` inside the repository. The app copies it into
-the new data folder the first time it opens that folder. The original is never
-moved or deleted, so it is still in `.data/state.json`.
+Older versions kept data in `.data/` inside the repository. Run `npm start` from
+that copy of the repository: it copies `.data/state.json` into the default data
+folder if nothing has been saved there yet.
+
+- This works even if Claude or ChatGPT created the new folder first. The empty
+  file is kept beside it as `state.before-import-<time>.json`.
+- Nothing is copied if `COPILOT_DATA_DIR` is set, or if you have already created
+  a profile or saved anything in the new folder. Your new data is never replaced.
+- The original is never moved or deleted, so it is still in `.data/state.json`.
+
+To start from the old data instead of the new:
+
+1. Stop the app and close every Claude or ChatGPT session that uses the plugin.
+2. Rename the new folder's `state.json` (for example to `state.keep.json`), so
+   nothing is lost.
+3. Run `npm start` again.
+
+**The workspace link doesn't open, or the page shows "Offline"**
+
+If Claude or ChatGPT started the app, it stops after 2 hours without use. Your
+data is saved. Say "Open my Application Copilot workspace" again, or run
+`npm start`.
+
+**Research claims say "Not checked yet"**
+
+The research was saved, but `verify_research` has not run, or you declined it.
+Ask "Check the research quotes for my <company> application" and allow the
+check, or open each source yourself.
 
 **Updating the plugin**
 
@@ -340,9 +423,46 @@ npm run mcp            # run the MCP server by hand on stdio
 
 - Node 24 or newer and the standard library only: no npm dependencies.
 - On Windows, two tests are skipped by design: Unix file modes, and SIGTERM exit.
+- A few tests in `test/checks.test.mjs` time `checkDraft` against wall-clock
+  limits and can fail on a busy machine. If one fails, rerun that file alone:
+  `node --test --test-isolation=none test/checks.test.mjs`.
 - Tests use synthetic profiles, injected provider responses and temporary local
   HTTP servers. `--test-isolation=none` runs every test file in one process.
 - Some workspace tests import `backend/ui`.
+
+### Evaluation
+
+[docs/evaluation.md](docs/evaluation.md) records end-to-end runs of the plugin in
+real hosts (Claude Code and Codex), with synthetic students and real public job
+postings saved as text. Every number in it comes from one run per case, so treat
+the results as indicative. See it for the latest pass; the headline results of
+pass 3, after two rounds of skill tuning, were:
+
+- **Checks:** 8 of 9 cases passed every deterministic check. The ninth, a cover
+  letter, kept one honest `[CONFIRM: …]` placeholder where the student's facts
+  give no reason for choosing that area.
+- **Blind comparison with plain Claude:** in both cases compared, an independent
+  judge (a tool-less Claude session) preferred the plugin's answer. This
+  comparison used the same model, with the student's facts pasted in. The
+  judge's scores were tied (4 v 4 and 3 v 3); the plugin's edge was
+  employer-specific detail and correct dates. The plugin was slower: 2–4
+  minutes and about 15 tool calls a run, against 20–30 seconds.
+- **Known weaknesses:**
+  - invented motivation sentences;
+  - finding the employer's AI policy varies from run to run;
+  - a "why us" reason taken from trade press rather than the employer;
+  - facts saved with relative wording such as "last summer";
+  - at the time, Codex refused `save_research`, and the workspace app kept
+    running after the session.
+
+Several of its recommendations have since been built, and pass 3 does not
+measure them:
+
+- the split into `save_research` and `verify_research`;
+- the motivation and relative-date checks;
+- cover-letter citations;
+- the idle stop;
+- showing where the AI policy was checked.
 
 ### Building the zip
 
@@ -360,8 +480,8 @@ npm run package        # -> dist/application-copilot-<version>.zip
   - `package.json`, `README.md`, `PRIVACY.md`;
   - `docs/quickstart.md` and the screenshots it embeds.
 
-  Nothing else goes in: no `.env`, `.data/`, `backend/`, `test/`, `eval/` or
-  `scripts/`.
+  Nothing else goes in: no `.env`, `.data/`, `backend/`, `test/`, `eval/`,
+  `evals/` or `scripts/`.
 - **Layout:** the plugin sits at the zip root, with exactly one
   `.claude-plugin/plugin.json`, as [docs/plugin-packaging.md](docs/plugin-packaging.md)
   §4–5 describes.
@@ -374,9 +494,10 @@ npm run package        # -> dist/application-copilot-<version>.zip
 `test/package.test.mjs` asserts the same things. It is skipped outside a git
 checkout.
 
-**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip
-and called `get_workspace` once. It used Claude Code 2.1.337 with Haiku on
-Windows, and the command in
+**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip.
+The data tools' server connected with all 19 tools and the 4 skills, and Haiku
+called `get_workspace` once. It used Claude Code 2.1.337 on Windows, and the
+command in
 [docs/plugin-packaging.md §3](docs/plugin-packaging.md#3-clean-headless-runs-for-e2e-tests-and-evals).
 Details are in
 [docs/implementation-status.md](docs/implementation-status.md). Claude Desktop's
@@ -389,6 +510,7 @@ Details are in
 | `COPILOT_DATA_DIR` | app and data tools | Data folder instead of the per-user default. |
 | `COPILOT_PORT`, then `PORT` | app and data tools | Workspace port (default 4317). |
 | `COPILOT_NO_BROWSER=1` | data tools | `open_workspace` starts the app but does not open a browser. |
+| `COPILOT_IDLE_EXIT_MINUTES` | app | Stop after this many minutes without requests. Unset (as with `npm start`): run until stopped. `open_workspace` sets 120 unless the variable is already set. |
 | `COPILOT_MCP_DEBUG=1` | data tools | Logs protocol method names (no content) to stderr. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | app only | Optional in-app AI (below). |
 
@@ -420,7 +542,8 @@ Details are in
 | `public/` | Workspace UI (vanilla HTML, CSS and ES modules) |
 | `test/` | `node:test` suite |
 | `scripts/` | `check.mjs` (syntax check), `package.mjs` (zip) |
-| `docs/` | Quickstart, packaging, implementation status, writing method, plans, screenshots |
+| `evals/` | End-to-end plugin evaluation: runner, personas, cases, graders and results ([docs/evaluation.md](docs/evaluation.md)) |
+| `docs/` | Quickstart, evaluation, packaging, implementation status, writing method, plans, screenshots |
 | `backend/`, `eval/`, `Dockerfile`, `compose.yaml` | Frozen Python evidence workbench (below) |
 
 ### Documentation
@@ -432,6 +555,8 @@ Details are in
 - [docs/plugin-packaging.md](docs/plugin-packaging.md): manifests, the names each
   host shows, verified install and headless-run commands, and what each install
   copies.
+- [docs/evaluation.md](docs/evaluation.md): end-to-end runs in real hosts, with
+  results, known weaknesses and the latest pass.
 - [API.md](API.md): HTTP routes and modules. [DESIGN.md](DESIGN.md): the UI.
 - [docs/implementation-status.md](docs/implementation-status.md): current status
   and history.
