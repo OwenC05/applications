@@ -32,7 +32,9 @@ const block = (html, target, appId) => {
   return html.slice(start, end < 0 ? undefined : end);
 };
 const SKIP_DETAIL = 'Not an HTML or text page (application/pdf), so the excerpt was not checked.';
-const NOT_FOUND = "A research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim";
+const NOT_FOUND = "A cited research claim wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim";
+const lower = text => text.charAt(0).toLowerCase() + text.slice(1);
+const REMOVE_HINT = 'To remove a citation, open its chip under that answer and choose Remove citation.';
 const checked = '2026-12-05T17:44:00.000Z';
 const verification = (status, detail = '') => ({ status, checkedAt: checked, url: 'https://northwind.example/about', detail });
 const claim = (id, text, status, detail) => ({ id, text, sourceUrls: ['https://northwind.example/about'], excerpt: text.split(' ').slice(0, 4).join(' '), verification: verification(status, detail) });
@@ -45,8 +47,8 @@ async function seeded(t) {
   t.after(() => app.close());
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const token = TOKEN_META.exec(await (await fetch(base + '/')).text())[1];
-  const request = async (path, body) => {
-    const response = await fetch(base + path, { method: 'POST', headers: { 'X-Copilot-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const request = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
+    const response = await fetch(base + path, { method, headers: { 'X-Copilot-Token': token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() };
   };
   const { store } = app;
@@ -119,7 +121,7 @@ test('the store\'s research checks show above the chips, and each chip says how 
   const text = visible(q1);
   // The must-fix check, with the store's detail naming C3, sits above the chips.
   assert.ok(text.indexOf(NOT_FOUND) >= 0 && text.indexOf(NOT_FOUND) < text.indexOf('Research C1'), 'the check comes before the chips');
-  assert.match(text, /Must fix .*wasn't found on its source page — rewrite or cite a verified claim.*C3/);
+  assert.match(text, /Must fix .*wasn't found on its source page — rewrite that part and remove the citation, or ask the assistant to cite a verified claim.*C3/);
   assert.match(q1, /<ul class="check-list"><li class="check-item must">/, 'must-fix checks are listed first, as the store appends its own');
   assert.ok(text.indexOf('Cites research not yet confirmed on its source page') < text.indexOf('Research C1'));
   const chips = Object.fromEntries(['C1', 'C2', 'C3', 'C4', 'C5'].map(id => [id, chipFor(q1, id)]));
@@ -164,11 +166,11 @@ test('review is refused, in the page and by the server, until the not-found clai
   let profile = store.getProfile(profileId);
   let app = profile.applications[0];
   const draftId = app.draft.id;
-  const expected = "Question 1 (a research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim); Cover letter (a research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim)";
+  const expected = `Question 1 (${lower(NOT_FOUND)}); Cover letter (${lower(NOT_FOUND)})`;
   // The page: the button is disabled and says which answers to fix.
   let html = render(profile, appId);
   assert.ok(reviewDisabled(html));
-  assert.ok(visible(statusSection(html)).includes(`Fix these first: ${expected}.`));
+  assert.ok(visible(statusSection(html)).includes(`Fix these first: ${expected}. ${REMOVE_HINT}`));
   // The server: a 422 whose blockingChecks name the same answers, which the app turns into the same list.
   const refused = await request(`${route}/record`, { status: 'reviewed', eventId: 'synthetic-review-1', expectedDraftId: draftId });
   assert.equal(refused.status, 422);
@@ -207,4 +209,118 @@ test('M6: start-up says when the real openStore found older data it did not copy
     assert.equal(legacySkippedNotice(value), null, String(value));
     assert.ok(!startupLines({ port: 4317, dataDir: app.dataDir, legacySkipped: value, env: {} }).some(l => l.startsWith('Found older data')), String(value));
   }
+});
+
+// ---------------------------------------------------------------------------
+// L22 (app half): Remove citation; M10: verification after review.
+// ---------------------------------------------------------------------------
+const patch = async (request, route, body) => request(route, body, 'PATCH');
+
+test('Remove citation is offered on every chip not confirmed on its page, by keyboard, naming the claim and answer', async t => {
+  const { store, profileId, appId } = await seeded(t);
+  const profile = store.getProfile(profileId);
+  const draftId = profile.applications[0].draft.id;
+  const html = render(profile, appId);
+  const buttons = part => [...part.matchAll(/<button type="button" class="small" data-action="remove-citation" data-app="([^"]+)" data-target="([^"]+)" data-claim="([^"]+)" data-draft="([^"]+)" aria-label="([^"]+)">Remove citation<\/button>/g)]
+    .map(([, app, target, claim, draft, aria]) => ({ app, target, claim, draft, aria }));
+  const q1 = buttons(block(html, 'q1', appId));
+  assert.deepEqual(q1.map(b => b.claim), ['C2', 'C3', 'C4', 'C5'], 'not on the verified C1');
+  assert.ok(q1.every(b => b.app === appId && b.target === 'q1' && b.draft === draftId));
+  assert.equal(q1.find(b => b.claim === 'C3').aria, 'Remove citation C3 from question 1');
+  const letter = buttons(block(html, 'coverLetter', appId));
+  assert.deepEqual(letter.map(b => [b.claim, b.target, b.aria]), [['C3', 'coverLetter', 'Remove citation C3 from the cover letter']]);
+  assert.deepEqual(buttons(block(html, 'q2', appId)), [], 'only verified research there');
+  // It sits in the chip's own panel: the chip is a <details>, so Enter or Space on it opens the panel and Tab reaches the button.
+  assert.match(block(html, 'q1', appId), /<details class="cite"><summary class="chip claim-chip stale must"[^>]*>C3<[\s\S]*?<div class="cite-body">[\s\S]*?data-claim="C3"[\s\S]*?<\/div><\/details>/);
+  // A claim gone from the research can be removed too.
+  const gone = structuredClone(profile);
+  gone.applications[0].research.companyFacts = gone.applications[0].research.companyFacts.filter(c => c.id !== 'C3');
+  assert.ok(buttons(block(render(gone, appId), 'q1', appId)).some(b => b.claim === 'C3'));
+});
+
+test('the removal edit keeps the text and the other citations', () => {
+  const draft = { coverLetterResearchIds: ['C1', 'C3'], answers: [{ questionId: 'q1', text: 'Saved.', researchIds: ['C1', 'C3', 'C4'] }, { questionId: 'q2', text: 'Other.', researchIds: ['C3'] }] };
+  assert.deepEqual(L.citationRemoval(draft, 'q1', 'C3', 'Rewritten on screen.'), { answers: [{ questionId: 'q1', text: 'Rewritten on screen.', researchIds: ['C1', 'C4'] }] });
+  assert.deepEqual(L.citationRemoval(draft, 'coverLetter', 'C3', 'Letter.'), { coverLetter: 'Letter.', coverLetterResearchIds: ['C1'] });
+  assert.deepEqual(L.citationRemoval({}, 'q9', 'C3', ''), { answers: [{ questionId: 'q9', text: '', researchIds: [] }] });
+  assert.deepEqual(['verified', 'not_found', 'unchecked', 'unreachable', 'blocked', 'skipped'].filter(status => L.citationRemovable({ verification: { status } })), ['not_found', 'unchecked', 'unreachable', 'blocked', 'skipped']);
+  assert.equal(L.citationRemovable(undefined), true, 'a claim gone from the research');
+  assert.equal(L.citationRemovable({ inference: true }), false);
+  const app = { questions: [{ id: 'q1' }] };
+  assert.equal(L.blockerMessage(app, [{ target: 'q1', code: 'research_not_found' }]), `Fix these first: Question 1 (${lower(NOT_FOUND)}). ${REMOVE_HINT}`);
+  assert.equal(L.blockerMessage(app, [{ target: 'q1', code: 'placeholder_left' }]), 'Fix these first: Question 1 (placeholder left in).', 'no hint without research');
+});
+
+test('the edit route checks the shape of citation lists before the store sees them', async t => {
+  const { store, profileId, request, route } = await seeded(t);
+  const draftId = store.getProfile(profileId).applications[0].draft.id;
+  for (const draft of [{ answers: [{ questionId: 'q1', text: 'x', researchIds: 'C1' }] }, { answers: [{ questionId: 'q1', text: 'x', researchIds: [1] }] }, { coverLetter: 'x', coverLetterResearchIds: [''] }]) {
+    const refused = await patch(request, route, { expectedDraftId: draftId, draft });
+    assert.equal(refused.status, 400, JSON.stringify(draft));
+    assert.match(refused.body.error, /^Invalid (research IDs|cover letter research IDs)\.$/);
+  }
+  assert.equal(store.getProfile(profileId).applications[0].draft.id, draftId, 'nothing saved');
+});
+
+test('removing the not-found citation clears the gate, and review goes through', async t => {
+  const { store, profileId, appId, request, route } = await seeded(t);
+  const before = store.getProfile(profileId).applications[0];
+  const d = before.draft;
+  // One edit per target, as the app sends them: the answer keeps its text, the letter too.
+  const answer = await patch(request, route, { expectedDraftId: d.id, draft: L.citationRemoval(d, 'q1', 'C3', d.answers[0].text) });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  let app = store.getProfile(profileId).applications[0];
+  assert.deepEqual(app.draft.answers.find(a => a.questionId === 'q1').researchIds, ['C1', 'C2', 'C4', 'C5']);
+  assert.equal(app.draft.answers.find(a => a.questionId === 'q1').text, d.answers[0].text);
+  assert.deepEqual(app.draft.checks.filter(c => c.code === 'research_not_found').map(c => c.target), ['coverLetter'], 'the checks were run again');
+  assert.ok(reviewDisabled(render(store.getProfile(profileId), appId)), 'the letter still cites C3');
+  const letter = await patch(request, route, { expectedDraftId: app.draft.id, draft: L.citationRemoval(app.draft, 'coverLetter', 'C3', app.draft.coverLetter) });
+  assert.equal(letter.status, 200, JSON.stringify(letter.body));
+  app = store.getProfile(profileId).applications[0];
+  assert.deepEqual(app.draft.coverLetterResearchIds, ['C1']);
+  assert.ok(!app.draft.checks.some(c => c.code === 'research_not_found'));
+  assert.ok(!(app.draft.researchIds ?? []).includes('C3'), 'the draft-level union no longer has C3');
+  const html = render(store.getProfile(profileId), appId);
+  assert.ok(!reviewDisabled(html), 'Mark reviewed is available');
+  assert.doesNotMatch(html, /data-claim="C3"/);
+  const reviewed = await request(`${route}/record`, { status: 'reviewed', eventId: 'synthetic-review-3', expectedDraftId: app.draft.id });
+  assert.equal(reviewed.status, 200, JSON.stringify(reviewed.body));
+});
+
+test('a removal can only remove, and a stale page gets the usual 409', async t => {
+  const { store, profileId, request, route } = await seeded(t);
+  const d = store.getProfile(profileId).applications[0].draft;
+  const added = await patch(request, route, { expectedDraftId: d.id, draft: { answers: [{ questionId: 'q2', text: d.answers[1].text, researchIds: ['C1', 'C3'] }] } });
+  assert.equal(added.status, 422, JSON.stringify(added.body));
+  assert.match(added.body.error, /C3/);
+  const stale = await patch(request, route, { expectedDraftId: 'an-older-draft', draft: L.citationRemoval(d, 'q1', 'C3', d.answers[0].text) });
+  assert.equal(stale.status, 409);
+  assert.equal(store.getProfile(profileId).applications[0].draft.id, d.id, 'nothing saved');
+});
+
+test('M10: a claim found missing after review moves the application back to draft, as the next poll shows', async t => {
+  const { store, profileId, appId, request, route } = await seeded(t);
+  let app = store.getProfile(profileId).applications[0];
+  // Fix the gate, mark reviewed, then verification finds C1 missing after all.
+  for (const target of ['q1', 'coverLetter']) {
+    const d = store.getProfile(profileId).applications[0].draft;
+    const text = target === 'coverLetter' ? d.coverLetter : d.answers.find(a => a.questionId === target).text;
+    assert.equal((await patch(request, route, { expectedDraftId: d.id, draft: L.citationRemoval(d, target, 'C3', text) })).status, 200);
+  }
+  app = store.getProfile(profileId).applications[0];
+  assert.equal((await request(`${route}/record`, { status: 'reviewed', eventId: 'synthetic-review-4', expectedDraftId: app.draft.id })).status, 200);
+  assert.ok(render(store.getProfile(profileId), appId).includes('Status: <span class="badge reviewed">'));
+  store.updateResearchVerification(profileId, appId, { researchId: app.research.id, results: [{ id: 'C1', verification: verification('not_found', 'The excerpt was not found on the page.') }] });
+  // What the open page's next poll receives (GET /api/profiles/:id), rendered as the page does.
+  const polled = await request(`/api/profiles/${profileId}`);
+  assert.equal(polled.status, 200);
+  app = polled.body.applications.find(a => a.id === appId);
+  assert.equal(app.status, 'draft');
+  const html = render(polled.body, appId);
+  assert.ok(statusSection(html).includes('Status: <span class="badge draft">'));
+  assert.ok(reviewDisabled(html));
+  assert.ok(visible(statusSection(html)).includes('Fix these first: Question 1'));
+  const submitted = await request(`${route}/record`, { status: 'submitted', eventId: 'synthetic-submit-1', expectedDraftId: app.draft.id });
+  assert.equal(submitted.status, 422);
+  assert.ok(submitted.body.details.blockingChecks.some(c => c.code === 'research_not_found'));
 });
