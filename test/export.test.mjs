@@ -60,6 +60,10 @@ ${TEAM}
 
 - Missing fact: Your predicted degree grade.
 
+## Research cited
+
+- fact-1: Acme builds payments software. **Not checked yet**. Cited in Question 1.
+
 ## Research sources
 
 Researched 2026-12-01.
@@ -90,6 +94,7 @@ Sam`);
   assert.ok(output.includes('\n1. Why Acme?\n(24 / 100 words · 143 characters)\n\n'));
   assert.ok(output.includes(`\n${app.draft.answers[1].text}\n`), 'a long answer stays on one line');
   assert.ok(output.includes('\nOPEN ITEMS\n==========\n\n- Missing fact: Your predicted degree grade.\n'));
+  assert.ok(output.includes('\nRESEARCH CITED\n==============\n\n- fact-1: Acme builds payments software. Not checked yet. Cited in Question 1.\n'));
   assert.ok(output.includes('\nRESEARCH SOURCES\n================\n\nResearched 2026-12-01.\n- About Acme: https://www.example.com/about\n- https://www.example.com/news\n'));
   assert.doesNotMatch(output, /[*_#<>]{2}|\*\*/u, 'no Markdown syntax in plain text');
 });
@@ -173,7 +178,7 @@ test('open items keep the store-added checks and always show an AI-policy ban (r
   assert.deepEqual(openItems(exportApplication({ application: banned })), [`- ${BAN}`], 'the ban shows even when the stored checks lack it');
   assert.deepEqual(openItems(exportApplication({ application: { ...banned, draft: null } })), [`- ${BAN}`, '- No draft yet.']);
 
-  // Store-only checks are kept (any severity, de-duplicated); codes checkDraft produces are recomputed instead.
+  // Store-only checks are kept (must-fix first, then the rest, de-duplicated); codes checkDraft produces are recomputed instead.
   const app = fullApplication();
   app.draft.missingFacts = [];
   const carried = { target: 'team', code: 'carried_over', severity: 'improve', detail: 'Carried over unchanged from a draft that was out of date. Check it against the current facts, role and research.' };
@@ -186,13 +191,79 @@ test('open items keep the store-added checks and always show an AI-policy ban (r
     null, 'junk', { code: 42 },
   ];
   assert.deepEqual(openItems(exportApplication({ application: app })), [
-    `- Question 2: ${carried.detail}`,
     '- Question 1: Cites F3, which you have since withdrawn.',
     '- Draft: The role changed after this draft was written.',
+    `- Question 2: ${carried.detail}`,
   ]);
 
   // A stored ban is dropped once the application's policy is no longer "banned"; with no policy recorded it is kept.
   app.draft.checks = [{ target: 'draft', code: 'ai_policy_banned', severity: 'must_fix', detail: 'Old ban.' }];
   assert.deepEqual(openItems(exportApplication({ application: { ...app, aiPolicy: { status: 'allowed' } } })), []);
   assert.deepEqual(openItems(exportApplication({ application: app })), ['- AI policy: Old ban.']);
+});
+
+test('cited research shows each claim\'s verification status, and research must-fix checks are open items (review M9)', () => {
+  const page = (status, extra = {}) => ({ status, checkedAt: '2026-12-01T09:00:00.000Z', url: null, detail: '', ...extra });
+  const app = {
+    company: 'Northwind Synthetic', role: 'Analyst',
+    questions: [{ id: 'why', text: 'Why Northwind?', maxWords: 200 }, { id: 'about', text: 'Tell us about yourself.', maxWords: 200 }],
+    research: {
+      retrievedAt: '2026-12-01T09:00:00.000Z', sources: [],
+      companyFacts: [
+        { id: 'c1', text: 'Northwind opened a Leeds office in 2025', sourceUrls: ['https://news.example.com/leeds'], verification: page('verified', { url: 'https://news.example.com/leeds' }) },
+        { id: 'c2', text: 'Northwind has 400 staff.', sourceUrls: ['https://www.example.com/about'], verification: page('not_found', { url: 'https://www.example.com/about' }) },
+        { id: 'c3', text: 'Northwind is carbon neutral.', sourceUrls: ['https://www.example.com/esg.pdf'], verification: page('skipped', { url: 'https://www.example.com/esg.pdf', detail: 'Not an HTML or text page (application/pdf), so the excerpt was not checked.' }) },
+        { id: 'c4', text: 'Northwind won an award.', sourceUrls: ['https://down.example.com/'], verification: page('unreachable', { detail: 'HTTP 503.' }) },
+        { id: 'c5', text: 'Northwind blocks robots.', sourceUrls: ['https://intranet.example.com/'], verification: page('blocked') },
+        { id: 'c6', text: 'Northwind is hiring analysts.', sourceUrls: ['https://www.example.com/jobs'], verification: page('unchecked') },
+        { id: 'c7', text: 'Northwind runs a graduate scheme.', sourceUrls: ['https://www.example.com/grads'], verification: page('skipped', { detail: 'Not checked: the verification time limit was reached.' }) },
+      ],
+      requirements: [{ id: 'r1', text: 'Requires SQL.', sourceUrls: ['posting'], verification: page('verified', { url: 'posting' }) }, { id: 'r2', text: 'Requires Rust.', sourceUrls: ['posting'], verification: page('not_found', { url: 'posting' }) }],
+      hiringPriorities: [{ id: 'p1', text: 'They want analysts who write clearly.', inference: true, supportingClaimIds: ['r1', 'c6'], sourceUrls: [], verification: page('skipped', { detail: 'Not checked.' }) }],
+    },
+    draft: {
+      coverLetter: 'Dear Hiring Manager,\n\nI want to join Northwind Synthetic.', coverLetterResearchIds: ['c1', 'r1'],
+      answers: [
+        { questionId: 'why', text: 'I want to join Northwind Synthetic because of its Leeds office.', evidenceIds: ['F1'], researchIds: ['c1', 'c2', 'c3', 'r2', 'p1'] },
+        { questionId: 'about', text: 'I study maths and build small data tools for my society.', evidenceIds: ['F2'], researchIds: ['c4', 'c5', 'c6', 'c7', 'gone'] },
+      ],
+      checks: [
+        { target: 'about', code: 'research_unverified', severity: 'improve', detail: 'Cites research not yet confirmed on its source: c6 (not checked yet). Tell the student, or cite verified claims.' },
+        { target: 'about', code: 'research_withdrawn', severity: 'must_fix', detail: "Cited research that is no longer in this application's research (gone). Check the text against the current research and cite it again." },
+        { target: 'why', code: 'research_not_found', severity: 'must_fix', detail: 'Cites c2 ("Northwind has 400 staff."), whose excerpt wasn\'t found on its source page when it was checked. Rewrite that part without it, or cite a claim that was verified.' },
+      ],
+    },
+  };
+  const md = exportApplication({ application: app });
+  const section = (output, heading, next) => output.split(heading)[1].split(next)[0].trim().split('\n');
+  assert.deepEqual(section(md, '## Research cited\n\n', '\n\n## '), [
+    '- c1: Northwind opened a Leeds office in 2025. **Verified on the page** (<https://news.example.com/leeds>). Cited in Cover letter, Question 1.',
+    '- r1: Requires SQL. **Verified in the job posting**. Cited in Cover letter.',
+    '- c2: Northwind has 400 staff. **Not found on the page** (<https://www.example.com/about>). Cited in Question 1.',
+    '- c3: Northwind is carbon neutral. **Not checked: not an HTML or text page (application/pdf), so the excerpt was not checked**. Cited in Question 1.',
+    '- r2: Requires Rust. **Not found in the job posting**. Cited in Question 1.',
+    '- p1: They want analysts who write clearly. **An inference from r1, c6, not a quote from a page**. Cited in Question 1.',
+    "- c4: Northwind won an award. **Couldn't be fetched** (<https://down.example.com/>). Cited in Question 2.",
+    "- c5: Northwind blocks robots. **Couldn't be fetched** (<https://intranet.example.com/>). Cited in Question 2.",
+    '- c6: Northwind is hiring analysts. **Not checked yet**. Cited in Question 2.',
+    '- c7: Northwind runs a graduate scheme. **Not checked: the verification time limit was reached**. Cited in Question 2.',
+    "- gone: **No longer in this application's research**. Cited in Question 2.",
+  ]);
+  // research_not_found and research_withdrawn are must-fix open items with their detail; research_unverified is
+  // shown per claim above instead (its detail is written for the assistant).
+  const open = section(md, '## Open items\n\n', '\n\n## ');
+  assert.ok(open.includes(`- Question 1: ${app.draft.checks[2].detail}`), open.join('\n'));
+  assert.ok(open.includes(`- Question 2: ${app.draft.checks[1].detail}`), open.join('\n'));
+  assert.ok(!open.some(item => item.includes('Tell the student')), open.join('\n'));
+
+  const text = exportApplication({ application: app, format: 'text' });
+  assert.ok(text.includes('\nRESEARCH CITED\n==============\n\n- c1: Northwind opened a Leeds office in 2025. Verified on the page (https://news.example.com/leeds). Cited in Cover letter, Question 1.\n'));
+  assert.ok(text.includes('\n- c2: Northwind has 400 staff. Not found on the page (https://www.example.com/about). Cited in Question 1.\n'));
+  assert.ok(text.includes(`\n- Question 1: ${app.draft.checks[2].detail}\n`));
+
+  // Older drafts list their citations only at draft level; no draft, or no citations, means no section.
+  const older = { ...app, draft: { answers: [], researchIds: ['c1'] } };
+  assert.deepEqual(section(exportApplication({ application: older }), '## Research cited\n\n', '\n\n## '), ['- c1: Northwind opened a Leeds office in 2025. **Verified on the page** (<https://news.example.com/leeds>).']);
+  assert.ok(!exportApplication({ application: { ...app, draft: null } }).includes('Research cited'));
+  assert.ok(!exportApplication({ application: { ...app, draft: { answers: [] } } }).includes('Research cited'));
 });
