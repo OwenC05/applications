@@ -29,6 +29,9 @@ const META_CLIENT_INFO = 'io.modelcontextprotocol/clientInfo';
 const META_CLIENT_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
 const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
 const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+// Modern-era caching hints, required on server/discover and tools/list. The tool list is fixed for
+// the life of the process and holds no user data.
+const CACHE_HINTS = Object.freeze({ ttlMs: 300_000, cacheScope: 'public' });
 const MAX_REPORTED_ERRORS = 10;
 
 /** A user-fixable problem. Its message is shown to the model as a tool error (`isError: true`). */
@@ -290,7 +293,9 @@ export function createMcpServer({ name, title, version, instructions, tools = []
       protocolVersion: era === 'modern' ? requested : session.protocolVersion,
       clientInfo: era === 'modern' ? (isObject(meta[META_CLIENT_INFO]) ? meta[META_CLIENT_INFO] : null) : session.clientInfo,
     };
-    const reply = result => success(message.id, era === 'modern' ? { resultType: 'complete', ...result, _meta: { ...(result._meta || {}), [META_SERVER_INFO]: serverInfo } } : result);
+    const reply = (result, { cacheable = false } = {}) => success(message.id, era === 'modern'
+      ? { resultType: 'complete', ...result, ...(cacheable ? CACHE_HINTS : {}), _meta: { ...(result._meta || {}), [META_SERVER_INFO]: serverInfo } }
+      : result);
 
     switch (message.method) {
       case 'initialize': {
@@ -311,11 +316,11 @@ export function createMcpServer({ name, title, version, instructions, tools = []
           supportedVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
           capabilities: { tools: { listChanged: false } },
           ...(typeof instructions === 'string' && instructions ? { instructions } : {}),
-        });
+        }, { cacheable: true });
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: listing });
+        return reply({ tools: listing }, { cacheable: true });
       case 'tools/call':
         return reply(await callTool(params, context));
       default:

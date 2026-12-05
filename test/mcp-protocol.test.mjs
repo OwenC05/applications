@@ -434,9 +434,13 @@ test('modern clients: server/discover, per-request _meta, resultType and version
   assert.deepEqual(discover.result.capabilities, { tools: { listChanged: false } });
   assert.equal(discover.result._meta['io.modelcontextprotocol/serverInfo'].name, 'application-copilot');
   assert.match(discover.result.instructions, /Never invent experience/);
+  assert.ok(Number.isInteger(discover.result.ttlMs) && discover.result.ttlMs >= 0);
+  assert.equal(discover.result.cacheScope, 'public');
 
   const listed = await server.request('tools/list', { _meta: META });
   assert.equal(listed.result.resultType, 'complete');
+  assert.ok(Number.isInteger(listed.result.ttlMs) && listed.result.ttlMs >= 0, 'tools/list carries the required caching hints');
+  assert.equal(listed.result.cacheScope, 'public');
   assert.ok(listed.result.tools.some(tool => tool.name === 'get_workspace'));
   const called = await server.request('tools/call', { name: 'get_workspace', arguments: {}, _meta: META });
   assert.equal(called.result.resultType, 'complete');
