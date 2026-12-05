@@ -757,24 +757,31 @@ export class BrainStore {
   // Imports an older state.json into this folder when nothing a user wrote is in
   // it: no profiles and no write since the file was created (root revision 0).
   // The replaced file is kept as state.before-import-<time>.json. A legacy file
-  // without profiles is ignored; an unreadable one fails visibly (500).
-  // Returns { migrated, backup }.
+  // without profiles is ignored; an unreadable one fails visibly (500) when it
+  // would have been imported. Returns { migrated, backup, skipped }: skipped is
+  // true when this folder already has data and the legacy file holds a non-demo
+  // profile this folder does not have (or cannot be read), so it was left alone.
   adoptLegacy(sourceFile) {
     this.#ready();
     const text = readOptional(sourceFile);
-    if (text === null) return { migrated: false, backup: null };
-    let legacy;
+    if (text === null) return { migrated: false, backup: null, skipped: false };
+    let legacy = null; let unreadable = null;
     try { legacy = upgrade(JSON.parse(text)); validateState(legacy); }
-    catch (error) { fail(`Older data in ${sourceFile} could not be read, so it was not imported: ${error instanceof SyntaxError ? 'invalid JSON' : error.message}`, 500); }
-    if (!legacy.profiles.length) return { migrated: false, backup: null };
+    catch (error) { legacy = null; unreadable = error; }
+    const used = state => state.profiles.length > 0 || state.revision !== 0;
+    const missingHere = state => !legacy || legacy.profiles.some(profile => !profile.isDemo && !state.profiles.some(own => own.id === profile.id));
+    const current = this.#load();
+    if (used(current)) return { migrated: false, backup: null, skipped: missingHere(current) };
+    if (unreadable) fail(`Older data in ${sourceFile} could not be read, so it was not imported: ${unreadable instanceof SyntaxError ? 'invalid JSON' : unreadable.message}`, 500);
+    if (!legacy.profiles.length) return { migrated: false, backup: null, skipped: false };
     return this.#mutate(state => {
-      if (state.profiles.length || state.revision !== 0) return { write: false, value: { migrated: false, backup: null } };
+      if (used(state)) return { write: false, value: { migrated: false, backup: null, skipped: missingHere(state) } };
       const current = readOptional(this.#file);
       const backup = current === null ? null : join(this.#directory, `state.before-import-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.json`);
       if (backup) writeFileSync(backup, current, { mode: 0o600, flag: 'wx' });
       for (const key of Object.keys(state)) delete state[key];
       Object.assign(state, copy(legacy));
-      return { write: true, value: { migrated: true, backup } };
+      return { write: true, value: { migrated: true, backup, skipped: false } };
     });
   }
   #profile(state, id) { const p = state.profiles.find(item => item.id === id); if (!p) fail('Profile not found', 404); return p; }

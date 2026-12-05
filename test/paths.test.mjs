@@ -135,13 +135,13 @@ test('M6: migration never replaces a data folder a user has written to, and skip
   const used = join(root, 'used'); const first = new BrainStore({ directory: used });
   first.createProfile({ name: 'Synthetic new', sectors: ['tech'] }); first.close();
   const usedBytes = readFileSync(join(used, 'state.json'), 'utf8');
-  assert.deepEqual(migrateLegacyData({ from, to: used }), { migrated: false, from: null });
+  assert.deepEqual(migrateLegacyData({ from, to: used }), { migrated: false, from: null, legacySkipped: { from } }, 'the skip is reported');
   assert.equal(readFileSync(join(used, 'state.json'), 'utf8'), usedBytes);
   // A folder whose only profile was deleted: empty, but written by the user.
   const emptied = join(root, 'emptied'); const second = new BrainStore({ directory: emptied });
   second.deleteProfile(second.createProfile({ name: 'Synthetic deleted', sectors: ['tech'] }).id); second.close();
   const emptiedBytes = readFileSync(join(emptied, 'state.json'), 'utf8');
-  assert.deepEqual(migrateLegacyData({ from, to: emptied }), { migrated: false, from: null });
+  assert.deepEqual(migrateLegacyData({ from, to: emptied }), { migrated: false, from: null, legacySkipped: { from } });
   assert.equal(readFileSync(join(emptied, 'state.json'), 'utf8'), emptiedBytes, 'deleted data never comes back');
   // A legacy file without profiles changes nothing.
   const blank = join(root, 'blank'); mkdirSync(join(root, 'legacy-empty')); writeFileSync(join(root, 'legacy-empty', 'state.json'), legacyState);
@@ -155,10 +155,52 @@ test('M6: openStore migrates after the MCP server opened the default folder firs
   writeFileSync(join(repoData, 'state.json'), JSON.stringify(legacyWithProfile()));
   const env = { XDG_DATA_HOME: join(root, 'xdg'), APPDATA: join(root, 'xdg') };
   const mcp = openStore({ env, legacyDir: join(root, 'plugin-cache', '.data'), platform: process.platform, homedir: root });
-  assert.equal(mcp.migrated, false); assert.deepEqual(mcp.store.listProfiles(), []);
+  assert.equal(mcp.migrated, false); assert.equal(mcp.legacySkipped, null); assert.deepEqual(mcp.store.listProfiles(), []);
   const app = openStore({ env, legacyDir: repoData, platform: process.platform, homedir: root });
   t.after(() => { mcp.store.close(); app.store.close(); });
   assert.equal(app.migrated, true);
   assert.deepEqual(app.store.listProfiles().map(p => p.name), ['Synthetic legacy']);
   assert.deepEqual(mcp.store.listProfiles().map(p => p.name), ['Synthetic legacy'], 'the running MCP store sees it at once');
+});
+
+// ---------------------------------------------------------------------------
+// M6 notice: openStore reports older data it did not copy
+// ---------------------------------------------------------------------------
+
+test('M6: openStore reports legacySkipped when older profiles were not copied because the folder already has data', t => {
+  const root = scratch(t); const repoData = join(root, 'repo-data'); mkdirSync(repoData);
+  writeFileSync(join(repoData, 'state.json'), JSON.stringify(legacyWithProfile()));
+  const env = { XDG_DATA_HOME: join(root, 'xdg'), APPDATA: join(root, 'xdg') };
+  const options = { env, platform: process.platform, homedir: root };
+  // The student used the plugin first: the MCP server's store (no legacy folder) gets a profile.
+  const mcp = openStore({ ...options, legacyDir: join(root, 'plugin-cache', '.data') });
+  assert.equal(mcp.legacySkipped, null, 'no older folder');
+  mcp.store.createProfile({ name: 'Synthetic chat profile', sectors: ['tech'] }); mcp.store.close();
+  const newBytes = readFileSync(join(mcp.dataDir, 'state.json'), 'utf8'); const oldBytes = readFileSync(join(repoData, 'state.json'), 'utf8');
+  const app = openStore({ ...options, legacyDir: repoData }); t.after(() => app.store.close());
+  assert.equal(app.migrated, false);
+  assert.deepEqual(app.legacySkipped, { from: repoData });
+  assert.equal(readFileSync(join(app.dataDir, 'state.json'), 'utf8'), newBytes, 'both were left as they are');
+  assert.equal(readFileSync(join(repoData, 'state.json'), 'utf8'), oldBytes);
+  assert.deepEqual(backups(app.dataDir), []);
+  // Not reported when an explicit directory or COPILOT_DATA_DIR turned migration off.
+  for (const opened of [openStore({ ...options, directory: app.dataDir, legacyDir: repoData }), openStore({ ...options, env: { ...env, COPILOT_DATA_DIR: app.dataDir }, legacyDir: repoData })]) {
+    assert.deepEqual([opened.migrated, opened.legacySkipped], [false, null]); opened.store.close();
+  }
+  // Not reported when the older folder has no profiles, or only a demo profile.
+  const emptyLegacy = join(root, 'empty-legacy'); mkdirSync(emptyLegacy); writeFileSync(join(emptyLegacy, 'state.json'), legacyState);
+  const demoLegacy = join(root, 'demo-legacy'); mkdirSync(demoLegacy);
+  const demo = legacyWithProfile(); demo.profiles[0].isDemo = true; writeFileSync(join(demoLegacy, 'state.json'), JSON.stringify(demo));
+  for (const legacyDir of [emptyLegacy, demoLegacy]) { const opened = openStore({ ...options, legacyDir }); assert.equal(opened.legacySkipped, null, legacyDir); opened.store.close(); }
+});
+
+test('M6: legacySkipped stays null after a migration and on every later start', t => {
+  const root = scratch(t); const repoData = join(root, 'repo-data'); mkdirSync(repoData);
+  writeFileSync(join(repoData, 'state.json'), JSON.stringify(legacyWithProfile()));
+  const options = { env: { XDG_DATA_HOME: join(root, 'xdg'), APPDATA: join(root, 'xdg') }, platform: process.platform, homedir: root, legacyDir: repoData };
+  const first = openStore(options);
+  assert.deepEqual([first.migrated, first.legacySkipped], [true, null]);
+  first.store.updateProfile('legacy-profile', { name: 'Synthetic legacy, renamed' }); first.store.close();
+  const later = openStore(options); t.after(() => later.store.close());
+  assert.deepEqual([later.migrated, later.legacySkipped], [false, null], 'the older profiles are already here');
 });
