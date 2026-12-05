@@ -1,0 +1,614 @@
+// In-process tests of the MCP tools (src/mcp/tools.mjs) through the real protocol layer,
+// with a temporary data folder, a fake network for research verification and a fake
+// workspace-app probe. Synthetic data only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import http from 'node:http';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { ToolError, createMcpServer } from '../src/mcp/protocol.mjs';
+import { HOSTS, TOOL_NAMES, createTools } from '../src/mcp/tools.mjs';
+import { PLUGIN_ROOT, browserCommand, openWorkspace, probeApp } from '../src/mcp/launcher.mjs';
+import { openStore } from '../src/open-store.mjs';
+import { AI_PHRASES, countWords } from '../src/checks.mjs';
+
+const CLAUDE_PREFIX = 'mcp__plugin_application-copilot_application-copilot__';
+const READ_ONLY = ['get_workspace', 'list_facts', 'get_voice', 'get_interview', 'list_applications', 'get_application', 'check_draft'];
+const CLOCK = () => new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05, local time
+const PUBLIC = [{ address: '93.184.215.14', family: 4 }];
+const dirs = [];
+const servers = [];
+
+test.after(() => {
+  for (const server of servers) server.close();
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+const refused = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
+const html = body => () => new Response(`<!doctype html><html><head><title>Northwind</title></head><body>${body}</body></html>`, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+function fakeNet(routes) {
+  const calls = [];
+  return {
+    calls,
+    lookup: async () => PUBLIC,
+    fetchImpl: async url => { calls.push(String(url)); const route = routes[String(url)]; return route ? route() : new Response('missing', { status: 404 }); },
+  };
+}
+
+function tempDir() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'copilot-mcp-tools-'));
+  dirs.push(dir);
+  return dir;
+}
+
+/** A tool host: the real protocol layer over createTools, with a fresh data folder. */
+function harness({ net = fakeNet({}), appFetch = refused, env = { COPILOT_PORT: '4999', COPILOT_NO_BROWSER: '1' }, store: storeOverride, ...rest } = {}) {
+  const dataDir = tempDir();
+  const { store } = openStore({ directory: dataDir });
+  const tools = createTools({ store: storeOverride ?? store, dataDir, env, fetchImpl: net.fetchImpl, lookup: net.lookup, clock: CLOCK, appFetch, ...rest });
+  const logged = [];
+  const server = createMcpServer({ name: 'test', version: '0.0.0', tools, log: { write: line => logged.push(line) } });
+  let id = 0;
+  const call = async (name, args = {}) => {
+    const response = await server.handle({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } });
+    assert.ok(response.result, `${name}: protocol error ${JSON.stringify(response.error)}`);
+    const result = response.result;
+    if (result.isError) return { error: result.content[0].text };
+    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent, `${name}: text and structuredContent agree`);
+    return result.structuredContent;
+  };
+  const ok = async (name, args) => {
+    const result = await call(name, args);
+    assert.equal(result.error, undefined, `${name} failed: ${result.error}`);
+    return result;
+  };
+  const fails = async (name, args, ...patterns) => {
+    const result = await call(name, args);
+    assert.ok(result.error, `${name} should fail but returned ${JSON.stringify(result).slice(0, 300)}`);
+    for (const pattern of patterns) assert.match(result.error, pattern);
+    return result.error;
+  };
+  return { store, dataDir, tools, call, ok, fails, logged, net };
+}
+
+// --- Tool definitions ------------------------------------------------------------------------------
+
+function walkSchema(schema, where, problems) {
+  if (schema.type === 'object' || schema.properties) {
+    assert.equal(schema.additionalProperties, false, `${where}: additionalProperties false`);
+    for (const [key, child] of Object.entries(schema.properties ?? {})) {
+      if (!child.description) problems.push(`${where}.${key} has no description`);
+      walkSchema(child, `${where}.${key}`, problems);
+    }
+  }
+  const types = [].concat(schema.type ?? []);
+  if (types.includes('string') && !schema.enum && !Number.isFinite(schema.maxLength)) problems.push(`${where} string without maxLength`);
+  if (types.includes('array')) {
+    if (!Number.isFinite(schema.maxItems)) problems.push(`${where} array without maxItems`);
+    walkSchema(schema.items, `${where}[]`, problems);
+  }
+}
+
+test('all 18 contract §5 tools are defined with titles, descriptions, annotations and fully described schemas', () => {
+  const { tools } = harness();
+  assert.deepEqual(tools.map(tool => tool.name), [...TOOL_NAMES]);
+  assert.equal(tools.length, 18);
+  const problems = [];
+  for (const tool of tools) {
+    assert.ok((CLAUDE_PREFIX + tool.name).length <= 78, `${tool.name} fits the verified host name length`);
+    assert.ok(tool.title, `${tool.name} has a title`);
+    const sentences = tool.description.split(/(?<=[.!?])\s+(?=[A-Z])/u).length;
+    assert.ok(sentences >= 2 && sentences <= 5, `${tool.name} description has 2–5 sentences (has ${sentences})`);
+    assert.deepEqual(Object.keys(tool.annotations).sort(), ['destructiveHint', 'idempotentHint', 'openWorldHint', 'readOnlyHint']);
+    assert.equal(tool.annotations.readOnlyHint, READ_ONLY.includes(tool.name), `${tool.name} readOnlyHint`);
+    assert.equal(tool.annotations.destructiveHint, false, `${tool.name} is not destructive`);
+    assert.equal(tool.annotations.openWorldHint, tool.name === 'save_research', `${tool.name} openWorldHint`);
+    assert.equal(tool.inputSchema.type, 'object');
+    walkSchema(tool.inputSchema, tool.name, problems);
+  }
+  assert.deepEqual(problems, []);
+  const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
+  assert.match(byName.confirm_facts.description, /exact text/);
+  assert.match(byName.confirm_facts.description, /explicitly said yes/);
+  assert.match(byName.save_draft.description, /baseDraftId/);
+  assert.match(byName.save_application.inputSchema.properties.questions.description, /REPLACES the whole question list/);
+  assert.deepEqual(byName.save_research.inputSchema.properties.host.enum, [...HOSTS]);
+  assert.deepEqual(byName.save_draft.inputSchema.properties.host.enum, ['claude', 'chatgpt', 'codex', 'other']);
+  for (const tool of tools.filter(tool => !['create_profile', 'open_workspace'].includes(tool.name))) assert.ok(tool.inputSchema.properties.profileId, `${tool.name} takes profileId`);
+});
+
+// --- Happy path --------------------------------------------------------------------------------------
+
+test('happy path: every tool in a realistic order', async () => {
+  const net = fakeNet({
+    'https://northwind.example/about': html('<p>Northwind builds route-planning software used by UK councils to schedule bin collections.</p><p>We are a team of 40 engineers in Leeds.</p>'),
+    'https://northwind.example/news': html('<p>On 3 November 2026 Northwind opened a new office in Leeds for its graduate programme.</p>'),
+  });
+  const h = harness({ net });
+  const { ok, fails, store, dataDir } = h;
+
+  // 1. Empty workspace.
+  const empty = await ok('get_workspace');
+  assert.equal(empty.profile, null);
+  assert.equal(empty.workspaceUrl, null);
+  assert.equal(empty.dataDir, dataDir);
+  assert.match(empty.nextSteps[0], /^Create a profile: ask the student their name/);
+
+  // 2. Profile.
+  const created = await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech', 'finance'] });
+  assert.equal(created.active, true);
+  assert.deepEqual(created.profile.sectors, ['tech', 'finance']);
+  assert.deepEqual(created.profile.counts, { confirmedFacts: 0, pendingFacts: 0, writingSamples: 0, applications: 0 });
+  const profileId = created.profile.id;
+  assert.equal(store.getActiveProfileId(), profileId);
+  let workspace = await ok('get_workspace');
+  assert.equal(workspace.profile.id, profileId);
+  assert.match(workspace.nextSteps[0], /CV with the build-profile skill/);
+  assert.ok(workspace.nextSteps.some(step => /writing sample/.test(step)));
+
+  // 3. Facts, with a duplicate skipped.
+  const proposed = await ok('propose_facts', { facts: [
+    { category: 'experience', label: 'Volunteer coordinator, Leeds Food Bank (synthetic), 2025', content: 'I organised a rota of 12 volunteers for Saturday shifts.', source: 'cv' },
+    { category: 'project', label: 'Dissertation project (synthetic), 2026', content: 'I built a Python tool that cleaned 5,000 survey responses and cut manual checking from two days to one hour.', source: 'cv' },
+    { category: 'teamwork', label: 'Robotics society (synthetic), 2025', content: 'I led a team of four to finish our robot two days before the competition deadline.', source: 'chat' },
+    { category: 'education', label: 'BSc Computer Science, University of Leeds (synthetic)', content: 'I expect to graduate in June 2027.', source: 'cv' },
+  ] });
+  assert.deepEqual(proposed.created.map(item => item.code), ['F1', 'F2', 'F3', 'F4']);
+  assert.ok(proposed.created.every(item => typeof item.id === 'string' && item.id.length > 10));
+  assert.equal(proposed.pendingTotal, 4);
+  assert.match(proposed.confirmHow, /stay pending until the student confirms them in the workspace/);
+  assert.match(proposed.confirmHow, /Chat confirmation is off/);
+  const duplicate = await ok('propose_facts', { facts: [{ category: 'experience', label: 'Again', content: '  i ORGANISED a rota of 12 volunteers   for Saturday shifts. ' }] });
+  assert.deepEqual(duplicate.created, []);
+  assert.deepEqual(duplicate.skipped, [{ index: 0, reason: 'duplicate', existingCode: 'F1', detail: 'Already saved as F1.' }]);
+
+  // 4. Confirmation: in the app for two facts, then in chat once the student turns it on.
+  await fails('confirm_facts', { decisions: [{ fact: 'F1', action: 'confirm' }, { fact: 'F2', action: 'confirm' }] },
+    /^Chat confirmation is off: ask the student to confirm these 2 facts in the workspace \(call open_workspace to start it and get the link\) \(or turn on chat confirmation in Settings\)\.$/);
+  assert.equal(store.getProfile(profileId).memories.filter(m => m.status === 'pending').length, 4, 'nothing was confirmed');
+  store.reviewMemories(profileId, [{ memoryId: 'F1', action: 'confirm' }, { memoryId: 'F2', action: 'confirm' }], { via: 'app' });
+  store.updateSettings(profileId, { chatConfirmation: true });
+  const confirmed = await ok('confirm_facts', { decisions: [
+    { fact: 'F3', action: 'confirm', content: 'I led a team of four to finish our robot two days before the competition deadline, by splitting the build into weekly goals.' },
+    { fact: proposed.created[3].id, action: 'confirm' },
+  ] });
+  assert.deepEqual(confirmed.confirmed.map(item => item.code), ['F3', 'F4']);
+  assert.deepEqual(confirmed.rejected, []);
+  assert.equal(confirmed.pendingLeft, 0);
+  const f3 = store.getProfile(profileId).memories.find(m => m.code === 'F3');
+  assert.equal(f3.confirmedVia, 'chat');
+  assert.match(f3.content, /weekly goals/);
+
+  // 5. Voice.
+  const voice = await ok('update_voice', {
+    addSample: { label: 'Personal statement (synthetic), 2025', text: 'I am passionate about tools that save people time. At the food bank I kept the rota on paper until I wrote a small spreadsheet.' },
+    spelling: 'en-GB', writingPreferences: 'Plain and direct. Never say "leverage".',
+  });
+  assert.deepEqual(voice.changed, ['added a writing sample', 'updated writing preferences', 'set spelling to en-GB']);
+  assert.equal(voice.samples.length, 1);
+  assert.equal(voice.samples[0].text, undefined, 'update_voice does not echo sample text');
+  const readVoice = await ok('get_voice');
+  assert.equal(readVoice.spelling, 'en-GB');
+  assert.equal(readVoice.writingPreferences, 'Plain and direct. Never say "leverage".');
+  assert.match(readVoice.samples[0].text, /food bank/);
+  assert.ok(readVoice.allowedFromSamples.includes('passionate about'), 'phrases in the student\'s own samples are not flagged');
+  assert.ok(!readVoice.flaggedPhrases.includes('passionate about'));
+  assert.ok(readVoice.flaggedPhrases.includes('team player'));
+  assert.equal(readVoice.flaggedPhrases.length + readVoice.allowedFromSamples.length, AI_PHRASES.length);
+
+  // 6. Interview.
+  const interview = await ok('get_interview', { limit: 3 });
+  assert.equal(interview.nextQuestions.length, 3);
+  assert.deepEqual(Object.keys(interview.nextQuestions[0]).sort(), ['hint', 'id', 'prompt', 'section']);
+  assert.equal(interview.progress.answered, 0);
+  const [first, second] = interview.nextQuestions;
+  const answered = await ok('save_interview_answer', {
+    questionId: first.id, answer: 'I enjoy building small tools for real users, like the rota spreadsheet. I want a software role where I see the people who use my work.',
+    facts: [
+      { category: 'direction', label: 'Career direction (synthetic)', content: 'I enjoy building small tools for real users.' },
+      { category: 'direction', label: 'Career direction (synthetic)', content: 'I want a software role where I see the people who use my work.' },
+    ],
+  });
+  assert.deepEqual(answered.facts.map(item => [item.code, item.status]), [['F5', 'pending'], ['F6', 'pending']]);
+  assert.deepEqual(answered.fact, answered.facts[0]);
+  assert.match(answered.confirmHow, /Chat confirmation is on/);
+  const skipped = await ok('save_interview_answer', { questionId: second.id, skip: true });
+  assert.equal(skipped.skipped, true);
+  assert.equal(skipped.progress.skipped, 1);
+  const progress = await ok('get_interview');
+  assert.equal(progress.progress.answered, 1);
+  assert.ok(!progress.nextQuestions.some(q => q.id === first.id || q.id === second.id));
+
+  // 7. Applications.
+  const jobDescription = 'Software Engineering Intern, Leeds (synthetic posting). You will build route-planning features with our product squads. Requirements: Experience of Python, Java or a similar language. Clear written communication.';
+  const app = await ok('save_application', { company: 'Northwind Analytics', role: 'Software Engineering Intern', sector: 'tech', jobDescription, url: 'https://northwind.example/jobs/42' });
+  assert.equal(app.created, true);
+  assert.deepEqual(app.application.questions, []);
+  assert.equal(app.application.aiPolicy.status, 'unknown');
+  const appId = app.application.id;
+  const updated = await ok('save_application', {
+    applicationId: appId, deadline: '2026-12-08',
+    questions: [
+      { text: 'Describe a time you worked in a team to meet a deadline.', maxWords: 150 },
+      { text: 'Why do you want to join Northwind Analytics?', maxWords: 120 },
+    ],
+    aiPolicy: { status: 'allowed', quote: 'You may use AI tools to refine your answers.', url: 'https://northwind.example/careers/ai' },
+  });
+  assert.deepEqual(updated.application.questions.map(q => q.id), ['q1', 'q2']);
+  assert.equal(updated.application.deadline, '2026-12-08');
+  assert.equal(updated.application.aiPolicy.status, 'allowed');
+  assert.equal(updated.application.aiPolicy.checkedAt, CLOCK().toISOString());
+  assert.equal(updated.researchKept, false);
+  const added = await ok('save_application', { applicationId: appId, addQuestions: [{ text: 'What is your expected graduation date?', maxChars: 100 }, { text: 'Why do you want to join Northwind Analytics?' }] });
+  assert.deepEqual(added.application.questions.map(q => q.id), ['q1', 'q2', 'q3']);
+  assert.deepEqual(added.skippedQuestions, ['Why do you want to join Northwind Analytics?']);
+  await ok('save_application', { company: 'Calder Bank (synthetic)', role: 'Markets Spring Week', sector: 'finance', jobDescription: 'Synthetic spring week.', deadline: '2027-01-15' });
+  await ok('save_application', { company: 'Lumen Studio (synthetic)', role: 'Design Intern', sector: 'creative', jobDescription: 'Synthetic design internship.' });
+
+  // 8. Research, verified against a fake network and the saved posting.
+  const research = await ok('save_research', {
+    applicationId: appId, host: 'claude',
+    summary: 'Northwind builds route-planning software for UK councils. The internship is in Leeds and asks for programming experience.',
+    companyFacts: [
+      { id: 'fact-councils', text: 'Northwind\'s software schedules bin collections for UK councils.', sourceUrls: ['https://northwind.example/about'], excerpt: 'route-planning software used by UK councils to schedule bin collections' },
+      { text: 'Northwind opened a Leeds office for its graduate programme on 3 November 2026.', sourceUrls: ['https://northwind.example/news'], excerpt: 'On 3 November 2026 Northwind opened a new office in Leeds', publishedAt: '2026-11-03' },
+      { text: 'Northwind is the largest employer in Yorkshire.', sourceUrls: ['https://northwind.example/about'], excerpt: 'Northwind is the largest employer in Yorkshire' },
+      { text: 'Northwind has a careers blog.', sourceUrls: ['https://northwind.example/blog'], excerpt: 'Read about life at Northwind on our blog' },
+    ],
+    requirements: [{ id: 'req-1', text: 'Experience of Python, Java or a similar language.', sourceUrls: ['posting'], excerpt: 'Experience of Python, Java or a similar language' }],
+    hiringPriorities: [{ text: 'Inferred: likely to value practical programming that serves real users.', supportingClaimIds: ['req-1', 'fact-councils'] }],
+    unknowns: ['Which squad interns join is not published.'],
+  });
+  assert.equal(research.status, 'researched');
+  assert.equal(research.total, 6);
+  assert.equal(research.verified, 3);
+  const verdict = Object.fromEntries(research.claims.map(claim => [claim.id, claim.verification.status]));
+  assert.deepEqual(verdict, { 'fact-councils': 'verified', 'fact-2': 'verified', 'fact-3': 'not_found', 'fact-4': 'unreachable', 'req-1': 'verified', 'pri-1': 'skipped' });
+  assert.equal(research.claims.find(claim => claim.id === 'req-1').verification.url, 'posting');
+  assert.match(research.hint, /fact-3/);
+  assert.match(research.hint, /re-copy the excerpt verbatim or use a different source/);
+  assert.match(research.hint, /Could not be checked .*fact-4/);
+  assert.ok(!net.calls.some(url => url.includes('posting')), 'posting claims are checked locally, never fetched');
+  assert.deepEqual([...new Set(net.calls)].sort(), ['https://northwind.example/about', 'https://northwind.example/blog', 'https://northwind.example/news']);
+
+  // 9. Dry-run checks.
+  const answer1 = 'In my robotics society I led a team of four. We split the build into weekly goals, and I kept a shared checklist so everyone knew what was left. We finished two days before the competition deadline, which gave us time to test.';
+  const answer2 = 'I want to join Northwind Analytics because your route-planning software helps councils schedule bin collections, which is the kind of practical tool I enjoy building. My dissertation tool cut manual checking from two days to one hour.';
+  const checked = await ok('check_draft', { applicationId: appId, answers: [{ questionId: 'q1', text: answer1, evidenceIds: ['F3'] }] });
+  assert.equal(checked.scope, 'the answers and cover letter you sent');
+  assert.ok(Array.isArray(checked.checks.mustFix) && Array.isArray(checked.checks.improve));
+  assert.equal(checked.checks.mustFix.length, 0, JSON.stringify(checked.checks.mustFix));
+  assert.equal(checked.notSent.mustFix, 2, 'q2 and q3 are still empty');
+  assert.equal(checked.counts.mustFix, 2);
+  assert.deepEqual(checked.answers[0], { questionId: 'q1', words: countWords(answer1), chars: [...answer1].length, maxWords: 150, maxChars: null, sent: true });
+  const noEvidence = await ok('check_draft', { applicationId: appId, answers: [{ questionId: 'q1', text: answer1 }] });
+  assert.deepEqual(noEvidence.checks.mustFix.map(check => check.code), ['behavioral_without_evidence']);
+
+  // 10. Partial save, then the rest on top of it.
+  const firstSave = await ok('save_draft', { applicationId: appId, baseDraftId: null, answers: [{ questionId: 'q1', text: answer1, evidenceIds: ['F3'] }], host: 'claude' });
+  assert.equal(firstSave.mustFix, 2);
+  assert.equal(firstSave.counts.mustFix, 2);
+  assert.deepEqual(firstSave.answers.map(item => item.words), [countWords(answer1), 0, 0]);
+  const secondSave = await ok('save_draft', {
+    applicationId: appId, baseDraftId: firstSave.draftId, host: 'claude',
+    answers: [
+      { questionId: 'q2', text: answer2, evidenceIds: ['F2'], researchIds: ['fact-councils', 'req-1'] },
+      { questionId: 'q3', text: 'June 2027.', evidenceIds: [proposed.created[3].id] },
+    ],
+    missingFacts: ['Which programming languages did the dissertation tool use?'],
+    critique: { summary: 'Specific and truthful; q2 could name the Leeds office.', issues: [{ target: 'q2', category: 'specificity', severity: 'improve', detail: 'Mention the Leeds office (fact-2).' }] },
+  });
+  assert.notEqual(secondSave.draftId, firstSave.draftId);
+  assert.equal(secondSave.mustFix, 0, JSON.stringify(secondSave.checks.mustFix));
+  assert.deepEqual(secondSave.answers.map(item => item.questionId), ['q1', 'q2', 'q3']);
+  assert.ok(secondSave.answers.every(item => item.words > 0), 'q1 carried over');
+
+  // 11. A stale baseDraftId never overwrites.
+  await fails('save_draft', { applicationId: appId, baseDraftId: firstSave.draftId, answers: [{ questionId: 'q1', text: 'Overwrite attempt.' }] },
+    /^draft changed since you read it: call get_application and merge/, new RegExp(`baseDraftId "${secondSave.draftId}"`));
+
+  // 12. The full application.
+  const full = await ok('get_application', { applicationId: appId });
+  assert.equal(full.jobDescription, jobDescription);
+  assert.deepEqual(full.questions.map(q => q.kind), ['behavioral', 'motivation', 'factual']);
+  assert.equal(full.aiPolicy.status, 'allowed');
+  assert.equal(full.research.current, true);
+  assert.equal(full.research.verified, 3);
+  assert.equal(full.research.companyFacts.find(claim => claim.id === 'fact-2').publishedAt, '2026-11-03');
+  assert.deepEqual(full.research.hiringPriorities[0].supportingClaimIds, ['req-1', 'fact-councils']);
+  assert.equal(full.draft.id, secondSave.draftId);
+  assert.equal(full.draft.current, true);
+  assert.deepEqual(full.draft.counts, secondSave.counts);
+  assert.deepEqual(full.draft.answers[0].evidence, [{ id: f3.id, code: 'F3' }]);
+  assert.deepEqual(Object.keys(full.draft.answers[1]).sort(), ['chars', 'evidence', 'maxChars', 'maxWords', 'questionId', 'researchIds', 'text', 'words']);
+  assert.equal(full.draft.answers[2].maxChars, 100);
+  assert.deepEqual(full.draft.missingFacts, ['Which programming languages did the dissertation tool use?']);
+  assert.equal(full.draft.critique.issues[0].category, 'specificity');
+  assert.deepEqual(full.previousDrafts.map(d => d.id), [firstSave.draftId]);
+
+  // 13. Applications sorted by deadline, blank deadlines last.
+  const listed = await ok('list_applications');
+  assert.deepEqual(listed.applications.map(item => item.company), ['Northwind Analytics', 'Calder Bank (synthetic)', 'Lumen Studio (synthetic)']);
+  const northwind = listed.applications[0];
+  assert.equal(northwind.daysLeft, 3);
+  assert.equal(northwind.aiPolicy, 'allowed');
+  assert.equal(northwind.research, 'researched');
+  assert.deepEqual(northwind.draft, { id: secondSave.draftId, stale: false, mustFix: 0, improve: secondSave.counts.improve });
+  assert.equal(listed.applications[2].deadline, '');
+  workspace = await ok('get_workspace');
+  assert.ok(workspace.nextSteps.some(step => /^1 application due in the next 7 days: Northwind Analytics, Software Engineering Intern \(2026-12-08\)/.test(step)), workspace.nextSteps.join('\n'));
+
+  // 14. Export: a new file each time, never overwritten.
+  const exported = await ok('export_application', { applicationId: appId });
+  assert.ok(path.isAbsolute(exported.file));
+  assert.equal(path.dirname(exported.file), path.join(dataDir, 'exports'));
+  assert.equal(path.basename(exported.file), 'northwind-analytics-software-engineering-intern-2026-12-05.md');
+  assert.equal(readFileSync(exported.file, 'utf8'), exported.text);
+  assert.match(exported.text, /Northwind Analytics/);
+  const again = await ok('export_application', { applicationId: appId, format: 'text' });
+  const third = await ok('export_application', { applicationId: appId });
+  assert.equal(path.basename(again.file), 'northwind-analytics-software-engineering-intern-2026-12-05.txt');
+  assert.equal(path.basename(third.file), 'northwind-analytics-software-engineering-intern-2026-12-05-2.md');
+  assert.equal(readFileSync(exported.file, 'utf8'), exported.text, 'the first export is untouched');
+
+  // 15. Reviewed, submitted, outcome.
+  await fails('update_application_status', { applicationId: appId, event: 'submitted' }, /^Record "reviewed" first/);
+  const reviewed = await ok('update_application_status', { applicationId: appId, event: 'reviewed' });
+  assert.equal(reviewed.application.status, 'reviewed');
+  assert.equal(reviewed.application.draftId, secondSave.draftId);
+  assert.equal(reviewed.newPendingFacts.length, 3, 'each reviewed answer becomes a pending fact');
+  const submitted = await ok('update_application_status', { applicationId: appId, event: 'submitted' });
+  assert.equal(submitted.application.status, 'submitted');
+  assert.deepEqual(submitted.history.map(h => h.status), ['reviewed', 'submitted']);
+  assert.notEqual(store.getProfile(profileId).applications.find(a => a.id === appId).history[0].eventId, store.getProfile(profileId).applications.find(a => a.id === appId).history[1].eventId);
+  const outcome = await ok('update_application_status', { applicationId: appId, outcome: 'interview' });
+  assert.equal(outcome.application.outcome, 'interview');
+  assert.equal(outcome.application.status, 'submitted');
+  assert.deepEqual((await ok('list_applications', { filter: 'submitted' })).applications.map(item => item.id), [appId]);
+  assert.equal((await ok('list_applications')).applications.length, 2);
+
+  // 16. Facts by query.
+  const byQuery = await ok('list_facts', { query: 'team deadline competition' });
+  assert.equal(byQuery.facts[0].code, 'F3');
+  assert.deepEqual(Object.keys(byQuery.facts[0]).sort(), ['category', 'code', 'content', 'id', 'label', 'source', 'status']);
+  assert.equal(byQuery.facts[0].status, 'confirmed');
+  assert.ok(byQuery.facts.every(fact => fact.status === 'confirmed'));
+  const pending = await ok('list_facts', { status: 'pending' });
+  assert.ok(pending.facts.length >= 5 && pending.facts.every(fact => fact.status === 'pending'));
+  const byCategory = await ok('list_facts', { status: 'all', category: 'EDUCATION' });
+  assert.deepEqual(byCategory.facts.map(fact => fact.code), ['F4']);
+  const limited = await ok('list_facts', { status: 'all', limit: 2 });
+  assert.equal(limited.facts.length, 2);
+  assert.match(limited.more, /more match/);
+});
+
+// --- Error paths ----------------------------------------------------------------------------------------
+
+test('error paths: no profile, unknown application, bad evidence and schema-invalid arguments', async () => {
+  const { ok, fails, store } = harness();
+  for (const [name, args] of [['list_facts', {}], ['get_voice', {}], ['propose_facts', { facts: [{ category: 'x', label: 'y', content: 'z' }] }], ['list_applications', {}]]) {
+    await fails(name, args, /^No profile yet\. Ask the student their name .* and the sectors they are aiming for, then call create_profile\./);
+  }
+  await fails('create_profile', { name: 'Ana', sectors: ['astrology'] }, /^Invalid arguments for create_profile:/, /sectors\[0\] must be one of: "tech", "finance"/);
+  await fails('create_profile', { sectors: ['tech'] }, /name is required/);
+  await fails('save_draft', { applicationId: 'x', answers: [] }, /baseDraftId is required/);
+  await fails('list_facts', { status: 'everything', limit: 500 }, /status must be one of/, /limit must be at most 200/);
+  await fails('propose_facts', { facts: [{ category: 'x', label: 'y', content: 'z', colour: 'red' }] }, /facts\[0\]\.colour is not an allowed field/);
+
+  const profile = (await ok('create_profile', { name: 'Ana (synthetic)', sectors: ['law'] })).profile;
+  await fails('get_application', { applicationId: 'nope' }, /^No application has the id "nope" in Ana \(synthetic\)'s profile\. Call list_applications with filter "all"/);
+  await fails('save_application', { company: 'Firm (synthetic)', role: 'Vacation Scheme', sector: 'law' }, /^To create an application, also send jobDescription/);
+  await fails('save_application', { applicationId: 'nope', deadline: '2027-01-01' }, /No application has the id "nope"/);
+  await fails('get_workspace', { profileId: 'missing' }, /No profile has the id "missing"/);
+
+  const app = (await ok('save_application', { company: 'Firm (synthetic)', role: 'Vacation Scheme', sector: 'law', jobDescription: 'Synthetic vacation scheme.', questions: [{ id: 'why', text: 'Why law?', maxWords: 200 }] })).application;
+  await fails('save_application', { applicationId: app.id }, /^Nothing to update/);
+  await fails('save_application', { applicationId: app.id, deadline: '2027-02-30' }, /Invalid deadline/);
+  await ok('propose_facts', { facts: [{ category: 'experience', label: 'Mooting (synthetic)', content: 'I reached the semi-final of the university moot.' }] });
+  const bad = await fails('check_draft', { applicationId: app.id, answers: [{ questionId: 'why', text: 'Because.', evidenceIds: ['F1', 'F99'] }] },
+    /evidence must be confirmed facts: F1 \(pending, not confirmed\), F99 \(no such fact\)/, /Details: evidenceIds that are not confirmed facts: F1, F99 \(cite only confirmed facts from list_facts/);
+  assert.doesNotMatch(bad, /internal error/);
+  await fails('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'nope', text: 'x' }] }, /unknown question IDs: nope/, /Details: unknown questionIds: nope/);
+  await fails('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'why', text: 'x', researchIds: ['req-9'] }] }, /researchIds not in this application's current research: req-9/);
+  await fails('confirm_facts', { decisions: [{ fact: 'F1', action: 'confirm' }] }, /^Chat confirmation is off: ask the student to confirm this fact in the workspace/);
+  store.updateSettings(profile.id, { chatConfirmation: true });
+  await fails('confirm_facts', { decisions: [{ fact: 'F7', action: 'confirm' }] }, /fact F7 not found/);
+  await fails('update_voice', {}, /^Nothing to change/);
+  await fails('update_voice', { removeSampleId: 'nope' }, /No writing sample has the id "nope"/);
+  await fails('save_interview_answer', { questionId: 'tech-debugging', answer: 'x' }, /not an interview question for this profile's sectors \(law\)/);
+  await fails('save_interview_answer', { questionId: 'common-values', answer: 'x', skip: true }, /either skip: true or an answer/);
+  await fails('save_interview_answer', { questionId: 'common-values' }, /answer is required/);
+  await fails('update_application_status', { applicationId: app.id }, /Send event/);
+  await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /no draft to record/);
+  await fails('save_research', {
+    applicationId: app.id, summary: 's',
+    companyFacts: [{ id: 'a', text: 't', sourceUrls: ['https://firm.example/'], excerpt: 'excerpt text here' }],
+    requirements: [{ id: 'a', text: 't', sourceUrls: ['posting'], excerpt: 'excerpt' }],
+  }, /Duplicate research claim id "a"/);
+  await fails('save_research', {
+    applicationId: app.id, summary: 's', companyFacts: [], requirements: [],
+    hiringPriorities: [{ text: 'Inferred: x', supportingClaimIds: ['ghost'] }],
+  }, /Hiring priority pri-1 cites unknown supportingClaimIds: ghost/);
+});
+
+test('store errors: 4xx become tool errors with the store message, 500/503 become a generic error', async () => {
+  const failing = status => ({ getActiveProfileId() { throw Object.assign(new Error(`Corrupt storage: secret detail ${status}`), { status }); } });
+  for (const status of [500, 503]) {
+    const { call, logged } = harness({ store: failing(status) });
+    const result = await call('list_facts');
+    assert.match(result.error, /^list_facts failed because of an unexpected internal error/);
+    assert.doesNotMatch(result.error, /secret detail/);
+    assert.ok(logged.some(line => line.includes(`secret detail ${status}`)), 'the detail goes to the server log');
+  }
+  const { call } = harness({ store: failing(409) });
+  assert.equal((await call('list_facts')).error, 'Corrupt storage: secret detail 409');
+  // server.mjs passes a function when the data folder could not be opened at start-up.
+  const lazy = harness({ store: () => { throw new ToolError('Application Copilot could not open its data folder (synthetic).'); } });
+  assert.equal((await lazy.call('get_voice')).error, 'Application Copilot could not open its data folder (synthetic).');
+});
+
+test('profile resolution: explicit id, then active, then the only non-demo profile; several and none active is an error', async () => {
+  const { ok, fails, store } = harness();
+  const demo = store.createProfile({ name: 'Demo (synthetic)', sectors: ['tech'], isDemo: true });
+  await fails('get_voice', {}, /No profile yet/);
+  const sam = store.createProfile({ name: 'Sam (synthetic)', sectors: ['tech'] });
+  assert.equal((await ok('get_workspace')).profile.id, sam.id);
+  const ana = store.createProfile({ name: 'Ana (synthetic)', sectors: ['finance'] });
+  assert.equal((await ok('get_workspace')).profile.id, sam.id, 'the active profile wins');
+  assert.equal((await ok('get_workspace', { profileId: ana.id })).profile.id, ana.id);
+  assert.equal((await ok('get_workspace', { profileId: demo.id })).profile.id, demo.id);
+  const kai = store.createProfile({ name: 'Kai (synthetic)', sectors: ['law'] });
+  store.deleteProfile(sam.id);
+  assert.equal(store.getActiveProfileId(), null);
+  const workspace = await ok('get_workspace');
+  assert.equal(workspace.profile, null);
+  assert.match(workspace.nextSteps[0], /There are 2 profiles and none is active/);
+  assert.equal(workspace.profiles.length, 2);
+  await fails('list_facts', {}, /There are 2 profiles and none is active: "Ana \(synthetic\)"/, /pass its id as profileId/);
+  store.deleteProfile(kai.id);
+  assert.equal((await ok('get_workspace')).profile.id, ana.id, 'the only non-demo profile');
+});
+
+test('workspace link: shown only when the app answers, with a warning if it uses another data folder', async () => {
+  const running = dataDir => async url => {
+    assert.equal(String(url), 'http://127.0.0.1:4999/api/status');
+    return Response.json({ app: 'application-copilot', version: '0.2.0', dataDir, token: 'must-not-leak' });
+  };
+  let h = harness({ appFetch: async url => running(h.dataDir)(url) });
+  await h.ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const workspace = await h.ok('get_workspace');
+  assert.equal(workspace.workspaceUrl, 'http://127.0.0.1:4999/');
+  assert.ok(!JSON.stringify(workspace).includes('must-not-leak'));
+  const proposed = await h.ok('propose_facts', { facts: [{ category: 'skill', label: 'Python (synthetic)', content: 'I use Python for data cleaning.' }] });
+  assert.match(proposed.confirmHow, /in the workspace at http:\/\/127\.0\.0\.1:4999\//);
+  await h.fails('confirm_facts', { decisions: [{ fact: 'F1', action: 'confirm' }] }, /in the workspace at http:\/\/127\.0\.0\.1:4999\/ \(or turn on chat confirmation in Settings\)/);
+
+  const other = harness({ appFetch: running(path.join(tmpdir(), 'somewhere-else')) });
+  const warned = await other.ok('get_workspace');
+  assert.match(warned.nextSteps[0], /uses a different data folder/);
+
+  const slow = harness({ appFetch: async (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))) });
+  const started = Date.now();
+  assert.equal((await slow.ok('get_workspace')).workspaceUrl, null);
+  assert.ok(Date.now() - started < 2000, 'the probe gives up within 800 ms');
+  const badPort = harness({ env: { COPILOT_PORT: 'abc' } });
+  assert.match((await badPort.ok('get_workspace')).nextSteps[0], /COPILOT_PORT must be a port number/);
+});
+
+test('save_research with verify: false fetches nothing; save_application keeps research when only questions change', async () => {
+  const net = fakeNet({});
+  const { ok } = harness({ net });
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Requirements: SQL and curiosity about data.' })).application;
+  const saved = await ok('save_research', {
+    applicationId: app.id, summary: 'Synthetic.', verify: false, host: 'codex',
+    companyFacts: [{ text: 'Acme sells widgets.', sourceUrls: ['https://acme.example/'], excerpt: 'Acme sells widgets to schools.' }],
+    requirements: [{ text: 'SQL.', sourceUrls: ['posting'], excerpt: 'SQL and curiosity about data' }],
+  });
+  assert.equal(net.calls.length, 0);
+  assert.deepEqual(saved.claims.map(claim => claim.verification.status), ['skipped', 'skipped']);
+  assert.equal(saved.verified, 0);
+  const kept = await ok('save_application', { applicationId: app.id, addQuestions: [{ text: 'Why Acme?' }], deadline: '2026-12-01', notes: 'No AI policy found.' });
+  assert.equal(kept.researchKept, true);
+  assert.deepEqual(kept.application.questions.map(q => q.id), ['q1']);
+  const dropped = await ok('save_application', { applicationId: app.id, jobDescription: 'A different posting.' });
+  assert.equal(dropped.researchKept, false);
+  assert.match(dropped.note, /research was discarded/);
+  const workspace = await ok('get_workspace');
+  assert.ok(workspace.nextSteps.some(step => /past the deadline but not marked submitted: Acme \(synthetic\) \(2026-12-01\)/.test(step)), workspace.nextSteps.join('\n'));
+});
+
+test('check_draft for a cover letter only, and for the whole saved draft', async () => {
+  const { ok } = harness();
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic.', questions: [{ id: 'q1', text: 'Tell us about yourself.', maxWords: 100 }] })).application;
+  const letter = 'I am writing to express my interest in the internship. I am a team player.';
+  const checked = await ok('check_draft', { applicationId: app.id, coverLetter: letter, answers: [] });
+  assert.deepEqual(new Set(checked.checks.improve.map(check => check.target)), new Set(['coverLetter']));
+  assert.ok(checked.checks.improve.some(check => check.code === 'generic_opening'));
+  assert.ok(checked.checks.improve.some(check => check.code === 'ai_phrase' && /team player/.test(check.detail)));
+  assert.deepEqual(checked.coverLetter, { words: 15, chars: letter.length });
+  assert.equal(checked.notSent.mustFix, 1);
+  const saved = await ok('save_draft', { applicationId: app.id, baseDraftId: null, coverLetter: letter, answers: [] });
+  const whole = await ok('check_draft', { applicationId: app.id, answers: [] });
+  assert.equal(whole.scope, 'the current saved draft');
+  assert.deepEqual(whole.counts, saved.counts);
+  assert.equal(whole.notSent, undefined);
+});
+
+// --- Launcher ---------------------------------------------------------------------------------------------
+
+function listen(handler) {
+  return new Promise(resolve => {
+    const server = http.createServer(handler);
+    servers.push(server);
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port));
+  });
+}
+
+test('open_workspace refuses to start a second app when another program holds the port', async () => {
+  const port = await listen((_req, res) => { res.setHeader('content-type', 'application/json'); res.end('{"hello":"world"}'); });
+  const { fails } = harness({ appFetch: globalThis.fetch, env: { COPILOT_PORT: String(port), COPILOT_NO_BROWSER: '1' } });
+  await fails('open_workspace', {}, new RegExp(`^Port ${port} is used by another program \\(it answered HTTP 200\\)`), /COPILOT_PORT/);
+  assert.deepEqual(await probeApp({ port }), { state: 'other', detail: 'it answered HTTP 200' });
+});
+
+test('open_workspace starts the app detached with the same data folder, waits, and opens the browser without a shell', async () => {
+  const spawned = [];
+  let up = false;
+  const spawnImpl = (command, args, options) => {
+    spawned.push({ command, args, options });
+    const child = new EventEmitter();
+    child.pid = 4242;
+    child.unref = () => { child.unrefed = true; };
+    if (command === process.execPath) setTimeout(() => { up = true; }, 50);
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  };
+  const dataDir = tempDir();
+  const appFetch = async () => (up ? Response.json({ app: 'application-copilot', version: '0.2.0', dataDir }) : refused());
+  const env = { COPILOT_PORT: '4999', SystemRoot: 'C:\\Windows' };
+  const result = await openWorkspace({ dataDir, env, fetchImpl: appFetch, spawnImpl, platform: 'win32', pollMs: 20 });
+  assert.deepEqual(result, { url: 'http://127.0.0.1:4999/', started: true, pid: 4242, browserOpened: true, dataDir });
+  const [app, browser] = spawned;
+  assert.equal(app.command, process.execPath);
+  assert.deepEqual(app.args, [path.join(PLUGIN_ROOT, 'src', 'server.mjs')]);
+  assert.equal(app.options.cwd, PLUGIN_ROOT);
+  assert.equal(app.options.detached, true);
+  assert.equal(app.options.stdio, 'ignore');
+  assert.equal(app.options.windowsHide, true);
+  assert.equal(app.options.shell, false);
+  assert.equal(app.options.env.COPILOT_DATA_DIR, dataDir);
+  assert.equal(app.options.env.COPILOT_PORT, '4999');
+  assert.deepEqual([browser.command, browser.args], ['C:\\Windows\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler', 'http://127.0.0.1:4999/']]);
+  assert.equal(browser.options.shell, false);
+
+  spawned.length = 0;
+  const again = await openWorkspace({ dataDir, env: { ...env, COPILOT_NO_BROWSER: '1' }, fetchImpl: appFetch, spawnImpl, platform: 'win32' });
+  assert.deepEqual(again, { url: 'http://127.0.0.1:4999/', started: false, browserOpened: false, dataDir });
+  assert.equal(spawned.length, 0, 'already running: nothing spawned, no browser');
+  await openWorkspace({ dataDir, env, open: false, fetchImpl: appFetch, spawnImpl });
+  assert.equal(spawned.length, 0, 'open: false opens no browser');
+
+  up = false;
+  const dies = (command, args, options) => { const child = spawnImpl(command, args, options); setTimeout(() => child.emit('exit', 1, null), 10); return child; };
+  await assert.rejects(openWorkspace({ dataDir, env, fetchImpl: async () => refused(), spawnImpl: dies, pollMs: 20, startTimeoutMs: 2000 }), /stopped while starting \(exit code 1\)/);
+});
+
+test('browserCommand uses the platform opener with the URL as a plain argument', () => {
+  const url = 'http://127.0.0.1:4317/';
+  assert.deepEqual(browserCommand(url, { platform: 'darwin', env: {} }), { command: 'open', args: [url] });
+  assert.deepEqual(browserCommand(url, { platform: 'linux', env: {} }), { command: 'xdg-open', args: [url] });
+  assert.deepEqual(browserCommand(url, { platform: 'win32', env: { SYSTEMROOT: 'D:\\Win' } }), { command: 'D:\\Win\\System32\\rundll32.exe', args: ['url.dll,FileProtocolHandler', url] });
+});
+
+test('probeApp: nothing listening is "none"; the app is recognised by its marker', async () => {
+  const port = await listen((_req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ app: 'application-copilot', version: '9.9.9', dataDir: '/x', token: 't' })); });
+  assert.deepEqual(await probeApp({ port }), { state: 'running', info: { version: '9.9.9', dataDir: '/x' } });
+  const closed = await listen(() => {});
+  await new Promise(resolve => servers.at(-1).close(resolve));
+  assert.deepEqual(await probeApp({ port: closed }), { state: 'none' });
+  assert.ok(existsSync(path.join(PLUGIN_ROOT, 'src', 'server.mjs')), 'PLUGIN_ROOT is the repository root');
+});

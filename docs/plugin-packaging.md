@@ -48,6 +48,51 @@ In Claude Code, plugin MCP tools are **deferred**. The model first calls `ToolSe
 (`select:<full name>`) and then the tool. Haiku did this on its own in every run.
 Skills can therefore refer to tools by their bare names (`get_workspace`).
 
+### Tool list (task W5)
+
+`src/mcp/tools.mjs` implements all 18 tools on the shared store. **Verified** with a
+real host: one clean `--plugin-dir` run (§3) pointed at the W5 worktree with a temporary
+`COPILOT_DATA_DIR`. Claude Code 2.1.337 with Haiku called `get_workspace` (no profile),
+`create_profile` and `propose_facts`. It got back `F1` and `F2` as pending facts, with
+`permission_denials: []`, in 5 turns for $0.004. The facts were in the temporary
+`state.json`.
+
+Rules shared by every tool:
+- Every tool except `create_profile` and `open_workspace` takes an optional `profileId`.
+  - The default is the active profile, else the only non-demo profile.
+  - Without either, the tool returns an error asking the model to call `create_profile`.
+- Facts appear with both `id` and `code` (`F12`). Every fact reference accepts either form.
+- Errors the student can fix come back as `isError` with the next step to take:
+  - store statuses 400/403/404/409/422 keep the store's message;
+  - for 422 the message also lists the bad references.
+
+  Status 500 and 503 errors come back as a generic error.
+- Annotations:
+  - `readOnlyHint` is true for the 7 read-only tools.
+  - `openWorldHint` is true only for `save_research`.
+  - `destructiveHint` is false everywhere.
+
+| Tool | Hints | Input fields (`?` = optional) | What it does |
+|---|---|---|---|
+| `get_workspace` | read-only | (none) | Profile summary, counts, settings, interview progress, `dataDir`, `workspaceUrl` (only if the app answers a ≤ 800 ms probe) and ordered `nextSteps`. |
+| `create_profile` | writes | `name`, `sectors` | Creates the profile and makes it active. |
+| `list_facts` | read-only | `status?`, `query?`, `category?`, `limit?` | Confirmed facts by default; `query` ranks by keyword overlap. |
+| `propose_facts` | writes, idempotent | `facts` (≤ 100; `category`, `label`, `content`, `source?`, `supersedes?`) | Adds pending facts and skips duplicates. Returns `created`, `skipped` and `confirmHow`. |
+| `confirm_facts` | writes | `decisions` (`fact`, `action`, `content?`) | Confirms or rejects in chat. Only works when chat confirmation is on; otherwise the error carries the workspace link. |
+| `get_voice` | read-only | (none) | Preferences, spelling and samples (a sample over 6,000 characters is truncated and marked `truncated`). Also `flaggedPhrases` and `allowedFromSamples`. |
+| `update_voice` | writes | `writingPreferences?`, `spelling?`, `addSample?`, `removeSampleId?` | Changes the voice; returns sample ids and sizes, not their text. |
+| `get_interview` | read-only | `limit?` | Progress and the next unanswered questions. |
+| `save_interview_answer` | writes | `questionId`, `answer?`, `skip?`, `facts?` | Saves the answer as pending facts, or records a skip. |
+| `list_applications` | read-only | `filter?` | Summaries sorted by deadline, blank deadlines last. Each includes draft state and `aiPolicy`. |
+| `get_application` | read-only | `applicationId` | Full application. Includes `research.current`, `draft.current`, per-answer counts and checks grouped by severity. |
+| `save_application` | writes | `applicationId?`, `company?`, `role?`, `sector?`, `url?`, `companyUrl?`, `location?`, `deadline?`, `jobDescription?`, `questions?`, `addQuestions?`, `notes?`, `aiPolicy?` | Creates or updates an application. `questions` replaces the whole list; `addQuestions` appends, with ids `q<n>`. |
+| `save_research` | writes, open-world | `applicationId`, `summary`, `companyFacts`, `requirements`, `hiringPriorities?`, `unknowns?`, `host?`, `verify?` | Verifies every excerpt, then saves. `posting` sources are checked locally against the saved job description. |
+| `check_draft` | read-only | `applicationId`, `coverLetter?`, `answers` | Dry run through `previewHostDraft`, so it matches what `save_draft` stores. |
+| `save_draft` | writes | `applicationId`, `baseDraftId`, `coverLetter?`, `answers`, `missingFacts?`, `critique?`, `host?` | Partial saves allowed. A stale `baseDraftId` gives "draft changed since you read it: call get_application and merge". |
+| `export_application` | writes | `applicationId`, `format?` | Writes a new file to `<dataDir>/exports` (never overwrites; adds `-2`, `-3`…) and returns `{ file, format, text }`. |
+| `update_application_status` | writes | `applicationId`, `event?`, `outcome?` | Records `reviewed` or `submitted` (`reviewed` first) with a server-side `eventId`, and the `outcome`. |
+| `open_workspace` | writes, idempotent | `open?` | Probes `/api/status` and starts the app detached if needed (waiting up to 8 s), then opens the browser. Returns `{ url, started, pid?, browserOpened, dataDir }`. |
+
 ## 2. What runs where (verified)
 
 | | Claude Code 2.1.337 | Codex 0.174.0 |
