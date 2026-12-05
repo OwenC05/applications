@@ -67,7 +67,7 @@ test('M7 reproduction: saving only a new location keeps research made through th
   const appId = saved.application.id;
   // 2. Research, saved without checking sources.
   await tools.call('save_research', {
-    profileId: f.profile.id, applicationId: appId, host: 'claude', verify: false, summary: 'Synthetic summary of the employer.',
+    profileId: f.profile.id, applicationId: appId, host: 'claude', summary: 'Synthetic summary of the employer.',
     companyFacts: [{ text: 'Northwind builds route-planning software (synthetic).', sourceUrls: ['https://northwind.example/about'], excerpt: 'route-planning software' }],
     requirements: [{ text: 'Programming experience (synthetic).', sourceUrls: ['posting'], excerpt: 'Build route-planning tools' }]
   });

@@ -19,8 +19,13 @@ export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.u
 export const APP_MARKER = 'application-copilot';
 export const PROBE_TIMEOUT_MS = 800;
 export const START_TIMEOUT_MS = 8000;
+// The app open_workspace starts exits after this many idle minutes (src/server.mjs reads
+// COPILOT_IDLE_EXIT_MINUTES), so it does not outlive the session by days. A value already set in
+// the environment wins.
+export const IDLE_EXIT_MINUTES = 120;
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+const nonEmptyEnv = value => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
 /** The workspace link for a port. 127.0.0.1, not localhost: the app listens on IPv4 loopback only. */
 export function appUrl(port) {
@@ -110,7 +115,8 @@ function portTaken(port, detail) {
 /**
  * open_workspace: returns `{ url, started, pid?, browserOpened, dataDir }` (plus `warning` when the
  * running app uses a different data folder). Starts the app detached when nothing answers:
- * `process.execPath <pluginRoot>/src/server.mjs` with COPILOT_DATA_DIR and COPILOT_PORT set, then
+ * `process.execPath <pluginRoot>/src/server.mjs` with COPILOT_DATA_DIR and COPILOT_PORT set (and
+ * COPILOT_IDLE_EXIT_MINUTES, so an app nobody uses stops on its own after the session), then
  * polls for up to `startTimeoutMs`. Throws ToolError for problems the student can fix.
  */
 export async function openWorkspace({
@@ -143,7 +149,7 @@ export async function openWorkspace({
     try {
       child = spawnImpl(execPath, [script], {
         cwd: pluginRoot, detached: true, stdio: 'ignore', windowsHide: true, shell: false,
-        env: { ...env, COPILOT_DATA_DIR: dataDir, COPILOT_PORT: String(port) },
+        env: { ...env, COPILOT_DATA_DIR: dataDir, COPILOT_PORT: String(port), COPILOT_IDLE_EXIT_MINUTES: nonEmptyEnv(env.COPILOT_IDLE_EXIT_MINUTES) ?? String(IDLE_EXIT_MINUTES) },
       });
     } catch (error) {
       throw new ToolError(`Could not start the workspace app (${error?.message ?? error}). Ask the student to run "npm start" in ${pluginRoot} and open ${url}.`);

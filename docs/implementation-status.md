@@ -11,7 +11,7 @@ frozen. For the stage-by-stage view, see
 | Piece | State | Workstream |
 |---|---|---|
 | Shared core (`src/`) | Store schema v2, safe for several processes at once. Per-user data folder, with old `.data/` copied, never moved. Draft checks, export, CV import from pasted text, and research verification. | W1, W2 (merged) |
-| MCP server (`src/mcp/`) | 18 tools on the shared store, with no dependencies. `open_workspace` starts the app. | W4, W5 (merged) |
+| MCP server (`src/mcp/`) | 19 tools on the shared store, with no dependencies. `open_workspace` starts the app; `verify_research` is the only tool that fetches pages. | W4, W5 (merged) |
 | Skills (`skills/`) | `apply-to-job`, `write-cover-letter`, `research-employer`, `build-profile` | W3 (merged) |
 | Plugin manifests | Claude (`.claude-plugin/`, `.mcp.json`) and ChatGPT/Codex (`plugin.json`, `mcp.json`) from one folder | W4 (merged) |
 | Workspace app (`src/server.mjs`, `public/`) | Overview, Applications, Brain, Voice, Interview, Settings; follows changes made through the plugin | W6 (merged) |

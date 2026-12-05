@@ -12,7 +12,8 @@ export const SCHEMA_VERSION = 2;
 export const SECTORS = Object.freeze(['tech', 'finance', 'consulting', 'engineering', 'law', 'marketing', 'public-sector', 'healthcare', 'research', 'creative', 'other']);
 export const OUTCOMES = Object.freeze(['none', 'interview', 'offer', 'rejected', 'withdrawn']);
 export const SPELLINGS = Object.freeze(['auto', 'en-GB', 'en-US']);
-export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped']);
+// 'unchecked': a web excerpt saved but not checked against its page yet (the MCP verify_research tool checks it).
+export const VERIFICATION_STATUSES = Object.freeze(['verified', 'not_found', 'unreachable', 'blocked', 'skipped', 'unchecked']);
 export const AI_POLICY_STATUSES = Object.freeze(['unknown', 'none_found', 'allowed', 'conditional', 'own_draft_first', 'banned']);
 // A claim may cite the job description saved on its application (for postings
 // behind a login) with this literal instead of, or as well as, http(s) URLs.
@@ -41,6 +42,8 @@ const ROLE_FIELDS = Object.freeze(['company', 'role', 'sector', 'url', 'companyU
 const DRAFT_MODES = ['offline', 'cloud', 'host'];
 const CONFIRMED_VIA = ['app', 'chat', null];
 const HOST_DRAFT_KEYS = ['mode', 'coverLetter', 'answers', 'evidenceIds', 'researchIds', 'missingFacts', 'warnings', 'checks', 'critique', 'host', 'id', 'brainRevision', 'inputRevision', 'roleRevision', 'researchId', 'createdAt', 'stale', 'humanEdited'];
+// The cover letter's own citations. Host drafts saved before they existed lack them; read as [].
+const COVER_LETTER_CITATION_KEYS = ['coverLetterEvidenceIds', 'coverLetterResearchIds'];
 const CHECK_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const MEMORY_CODE = /^F([1-9]\d{0,8})$/;
 const WINDOWS = process.platform === 'win32';
@@ -225,14 +228,14 @@ function replacementOf(profile, m) {
   }
   return current === m ? null : current;
 }
-function withdrawnDetail(profile, ids) {
+function withdrawnDetail(profile, ids, what = 'this answer') {
   const parts = ids.map(ref => {
     const m = profile.memories.find(item => item.id === ref);
     if (!m) return 'a cited fact was deleted';
     if (m.status === 'superseded') { const next = replacementOf(profile, m); return next ? `${m.code} was replaced by ${next.code}` : `${m.code} was replaced`; }
     return `${m.code} is no longer confirmed (${m.status})`;
   });
-  return `${unique(parts).join('; ')}; re-draft this answer from current facts.`;
+  return `${unique(parts).join('; ')}; re-draft ${what} from current facts.`;
 }
 // Keeps the newest MAX_PREVIOUS_DRAFTS replaced drafts, newest first.
 function retire(application, draft) {
@@ -277,8 +280,9 @@ function aiPolicy(value) {
   if (!AI_POLICY_STATUSES.includes(value.status)) fail(`Invalid aiPolicy status (choose one of ${AI_POLICY_STATUSES.join(', ')})`);
   const quote = value.quote ?? '';
   if (typeof quote !== 'string' || quote.length > 1000) fail('Invalid aiPolicy quote (at most 1000 characters)');
+  // An http(s) URL, or 'posting' when the policy is stated in the saved job description.
   const url = value.url ?? '';
-  if (url !== '' && (typeof url !== 'string' || url.length > 2000 || !httpUrl(url, 'aiPolicy url'))) fail('Invalid aiPolicy url');
+  if (url !== '' && url !== POSTING_SOURCE && (typeof url !== 'string' || url.length > 2000 || !httpUrl(url, 'aiPolicy url'))) fail('Invalid aiPolicy url');
   const checkedAt = value.checkedAt ?? '';
   if (checkedAt !== '') {
     if (typeof checkedAt !== 'string' || checkedAt.length > 40) fail('Invalid aiPolicy checkedAt');
@@ -428,7 +432,8 @@ function draftShape(draft, register) {
   if (!object(draft) || typeof draft.coverLetter !== 'string' || !Array.isArray(draft.answers) || typeof draft.stale !== 'boolean' || !Number.isSafeInteger(draft.brainRevision) || !Number.isSafeInteger(draft.inputRevision) || !revision(draft.roleRevision) || !DRAFT_MODES.includes(draft.mode)) fail('Invalid draft');
   register(draft.id); validateAnswers(draft.answers, draft.mode === 'host'); refs(draft.evidenceIds, 'evidenceIds'); refs(draft.researchIds, 'researchIds'); refs(draft.missingFacts, 'missingFacts'); refs(draft.warnings, 'warnings');
   if (draft.mode === 'host') {
-    only(draft, HOST_DRAFT_KEYS);
+    only(draft, [...HOST_DRAFT_KEYS, ...COVER_LETTER_CITATION_KEYS]);
+    for (const key of COVER_LETTER_CITATION_KEYS) if (key in draft) refs(draft[key], key);
     if (!HOST_DRAFT_KEYS.every(key => key in draft) || !(draft.researchId === null || typeof draft.researchId === 'string') || typeof draft.humanEdited !== 'boolean' || typeof draft.host !== 'string' || draft.host.length > 200) fail('Invalid host draft');
     iso(draft.createdAt, 'draft createdAt'); checkList(draft.checks);
     if (draft.critique !== null) critique(draft.critique);
@@ -1060,6 +1065,41 @@ export class BrainStore {
       staleDraft(a.draft, 'Editorial assessment is stale because the company or role research changed.'); reopen(a); a.updatedAt = now();
     });
   }
+  // Records the result of checking claims against their sources, for the current research only.
+  // `results` is [{ id: claimId, verification: { status, checkedAt, url, detail } }]. Only those
+  // claims' verification fields change: no revision moves, the draft is not made stale, and the
+  // research id and status stay as they are, so drafts citing the research remain current.
+  // 409 when the research was replaced (or discarded) since the caller read researchId.
+  updateResearchVerification(id, appId, input) {
+    if (!object(input)) fail('Invalid verification update');
+    only(input, ['researchId', 'results']);
+    const researchId = string(input.researchId, 'researchId', 200);
+    if (!Array.isArray(input.results) || input.results.length > 150) fail('Invalid results (at most 150)');
+    const results = new Map();
+    for (const item of input.results) {
+      if (!object(item)) fail('Invalid verification result');
+      only(item, ['id', 'verification']);
+      const claimId = string(item.id, 'claim ID', 40);
+      if (results.has(claimId)) fail(`Duplicate claim ID in results: ${claimId}`);
+      if (!object(item.verification)) fail(`Claim ${claimId} needs a verification`);
+      results.set(claimId, verification(item.verification));
+    }
+    return this.#change(id, p => {
+      const a = this.#app(p, appId);
+      if (a.research?.id !== researchId) fail('The research changed since it was checked; call verify_research again', 409);
+      if (a.research.mode !== 'host') fail('Only research saved by the assistant can be re-checked');
+      const claims = new Map(CLAIM_LISTS.flatMap(([key]) => a.research[key].map(claim => [claim.id, claim])));
+      const unknown = [...results.keys()].filter(claimId => !claims.has(claimId));
+      if (unknown.length) fail(`Unknown research claim IDs: ${unknown.join(', ')}`, 422, { unknownClaimIds: unknown });
+      let changed = false;
+      for (const [claimId, next] of results) {
+        const claim = claims.get(claimId);
+        if (isDeepStrictEqual(claim.verification, next)) continue;
+        claim.verification = next; changed = true;
+      }
+      return changed ? undefined : false;
+    });
+  }
   saveDraft(id, appId, draft, { expectedBrainRevision, expectedInputRevision, expectedResearchId, expectedDraftId, expectedHistoryLength } = {}) {
     return this.#change(id, p => {
       const a = this.#app(p, appId);
@@ -1091,7 +1131,9 @@ export class BrainStore {
   // Builds the draft a host save would store, without id/createdAt. Shared by
   // saveHostDraft and previewHostDraft so a dry run and a save never disagree.
   #buildHostDraft(p, a, input, { preview }) {
-    only(input, ['baseDraftId', 'coverLetter', 'answers', 'missingFacts', 'critique', 'host']);
+    only(input, ['baseDraftId', 'coverLetter', 'coverLetterEvidenceIds', 'coverLetterResearchIds', 'answers', 'missingFacts', 'critique', 'host']);
+    // Citations belong to the text they support, as an answer's do: they come with the letter.
+    if (input.coverLetter === undefined && COVER_LETTER_CITATION_KEYS.some(key => input[key] !== undefined)) fail('coverLetterEvidenceIds and coverLetterResearchIds go with coverLetter: send the letter text with its citations');
     if (!preview && !('baseDraftId' in input)) fail('baseDraftId is required: the current draft id, or null when there is no draft');
     if ('baseDraftId' in input && input.baseDraftId !== null && typeof input.baseDraftId !== 'string') fail('Invalid baseDraftId');
     if (!preview && (a.draft?.id ?? null) !== input.baseDraftId) fail('draft changed since you read it. Read the application again and apply your changes to the current draft.', 409);
@@ -1119,6 +1161,9 @@ export class BrainStore {
       if (!questionIds.has(answer.questionId)) { bad.unknownQuestionIds.push(answer.questionId); given.set(answer.questionId, null); continue; }
       given.set(answer.questionId, { questionId: answer.questionId, text: answer.text, evidenceIds: unique(evidence(answer.evidenceIds)), researchIds: research(answer.researchIds) });
     }
+    // The letter's citations are checked exactly like an answer's, in the same 422.
+    const letterGiven = input.coverLetter === undefined ? null
+      : { evidenceIds: unique(evidence(input.coverLetterEvidenceIds)), researchIds: unique(research(input.coverLetterResearchIds)) };
     if (bad.unknownQuestionIds.length || bad.badEvidenceIds.length || bad.badResearchIds.length) {
       const parts = [];
       if (reasons.length) parts.push(`evidence must be confirmed facts: ${reasons.join(', ')}`);
@@ -1146,16 +1191,25 @@ export class BrainStore {
       }
       return { questionId: question.id, text: prior.text, evidenceIds, researchIds };
     });
-    let coverLetter;
-    if (input.coverLetter !== undefined) coverLetter = string(input.coverLetter, 'coverLetter', 100000, true);
+    let coverLetter; let letter;
+    if (input.coverLetter !== undefined) { coverLetter = string(input.coverLetter, 'coverLetter', 100000, true); letter = letterGiven; }
     else {
+      // A carried-over letter keeps its citations under the same rules as a carried-over answer.
       coverLetter = base?.coverLetter ?? '';
-      if (baseStale && coverLetter.trim()) carried.push({ target: 'coverLetter', code: 'carried_over', severity: 'improve', detail: carriedDetail });
-      if (roleChanged && coverLetter.trim()) carried.push({ target: 'coverLetter', code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
+      const priorEvidence = base?.coverLetterEvidenceIds ?? []; const priorResearch = base?.coverLetterResearchIds ?? [];
+      letter = { evidenceIds: priorEvidence.filter(ref => verified.has(ref)), researchIds: priorResearch.filter(ref => claims.has(ref)) };
+      if (letter.evidenceIds.length !== priorEvidence.length || letter.researchIds.length !== priorResearch.length) warnings.push('The carried-over cover letter cited facts or research that are no longer current; those citations were dropped.');
+      if (coverLetter.trim()) {
+        const withdrawn = priorEvidence.filter(ref => !verified.has(ref));
+        if (baseStale) carried.push({ target: 'coverLetter', code: 'carried_over', severity: 'improve', detail: carriedDetail });
+        if (withdrawn.length) carried.push({ target: 'coverLetter', code: EVIDENCE_WITHDRAWN, severity: 'must_fix', detail: withdrawnDetail(p, withdrawn, 'the cover letter') });
+        if (roleChanged) carried.push({ target: 'coverLetter', code: ROLE_CHANGED, severity: 'must_fix', detail: ROLE_CHANGED_DETAIL });
+      }
     }
     const draft = {
-      mode: 'host', coverLetter, answers,
-      evidenceIds: unique(answers.flatMap(answer => answer.evidenceIds)), researchIds: unique(answers.flatMap(answer => answer.researchIds)),
+      mode: 'host', coverLetter, coverLetterEvidenceIds: letter.evidenceIds, coverLetterResearchIds: letter.researchIds, answers,
+      // Draft-level citations are the union of the answers' and the letter's.
+      evidenceIds: unique([...answers.flatMap(answer => answer.evidenceIds), ...letter.evidenceIds]), researchIds: unique([...answers.flatMap(answer => answer.researchIds), ...letter.researchIds]),
       missingFacts: textList(input.missingFacts ?? [], 'missingFacts', 100, 2000), warnings, checks: [],
       critique: critique(input.critique, new Set(['coverLetter', 'draft', ...questionIds])), host: string(input.host, 'host', 200, true),
       id: null, brainRevision: p.brainRevision, inputRevision: a.inputRevision, roleRevision: a.roleRevision, researchId: a.research?.id ?? null, createdAt: null, stale: false, humanEdited: false
