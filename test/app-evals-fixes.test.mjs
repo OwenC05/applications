@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,21 +22,63 @@ function tempDir(t, prefix) {
   return dir;
 }
 
+// Idle timers the test fires by hand, so no assertion depends on how fast the machine is.
+// Only the most recently scheduled callback is pending; clearTimeout cancels it.
+function manualTimers() {
+  const timers = {
+    armed: 0, delays: [], pending: null,
+    setTimeout(fn, ms) { const handle = { fn }; timers.armed++; timers.delays.push(ms); timers.pending = handle; return handle; },
+    clearTimeout(handle) { if (timers.pending === handle) timers.pending = null; },
+    fire() { const handle = timers.pending; assert.ok(handle, 'an idle timer is pending'); timers.pending = null; handle.fn(); }
+  };
+  return timers;
+}
+// The server re-arms the timer when a request arrives and again when its response
+// closes, which can be just after the client has the response: wait for it.
+async function armedAtLeast(timers, count) {
+  const deadline = Date.now() + 10000;
+  while (timers.armed < count) { assert.ok(Date.now() < deadline, `idle timer armed ${timers.armed} times, expected ${count}`); await sleep(5); }
+}
+
 test('idle shutdown: requests keep the app up; it stops once they stop', async t => {
-  let idle = 0;
-  const app = await startServer({ directory: tempDir(t, 'copilot-idle-'), port: 0, idleExitMs: 300, onIdle: () => { idle++; } });
+  const timers = manualTimers(); let idle = 0;
+  const app = await startServer({ directory: tempDir(t, 'copilot-idle-'), port: 0, idleExitMs: 300, onIdle: () => { idle++; }, idleTimers: timers });
   t.after(() => app.close());
-  const base = `http://127.0.0.1:${app.server.address().port}`;
-  // Polling, as an open page does, keeps it running.
-  for (let i = 0; i < 8; i++) { await (await fetch(base + '/api/status')).json(); await sleep(100); }
+  const port = app.server.address().port; const base = `http://127.0.0.1:${port}`;
+  assert.equal(timers.armed, 1, 'the countdown starts when the app listens');
+  // Each request, like the open page's polling, restarts the countdown.
+  for (let i = 0; i < 3; i++) {
+    const before = timers.armed;
+    await (await fetch(base + '/api/status')).json();
+    await armedAtLeast(timers, before + 2);
+  }
+  assert.ok(timers.delays.every(ms => ms === 300));
   assert.equal(idle, 0);
-  const deadline = Date.now() + 3000;
-  while (!idle && Date.now() < deadline) await sleep(50);
+  // The countdown ending while a request is still running restarts it instead of stopping.
+  const token = /<meta name="copilot-token" content="([0-9a-f]{64})">/.exec(await (await fetch(base + '/')).text())[1];
+  let before = timers.armed;
+  const held = http.request({ host: '127.0.0.1', port, path: '/api/profiles', method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Copilot-Token': token } });
+  const answered = new Promise((ok, reject) => held.on('response', response => { response.resume(); response.on('end', () => ok(response.statusCode)); }).on('error', reject));
+  held.write('{"name":"Synthetic student",');
+  await armedAtLeast(timers, before + 1);
+  before = timers.armed;
+  timers.fire();
+  assert.equal(idle, 0, 'not idle while a request runs');
+  assert.equal(timers.armed, before + 1, 'counting again');
+  before = timers.armed;
+  held.end('"sectors":["tech"]}');
+  assert.equal(await answered, 200);
+  await armedAtLeast(timers, before + 1);
+  // No requests now: when the countdown ends, the app stops once.
+  timers.fire();
   assert.equal(idle, 1);
-  // Without a timeout nothing is scheduled.
-  const plain = await startServer({ directory: tempDir(t, 'copilot-idle-plain-'), port: 0, onIdle: () => { throw new Error('must not run'); } });
-  await sleep(100);
+  assert.equal(timers.pending, null, 'nothing is scheduled after stopping');
+  // Without a timeout nothing is ever scheduled.
+  const quiet = manualTimers();
+  const plain = await startServer({ directory: tempDir(t, 'copilot-idle-plain-'), port: 0, onIdle: () => { throw new Error('must not run'); }, idleTimers: quiet });
+  await (await fetch(`http://127.0.0.1:${plain.server.address().port}/api/status`)).json();
   await plain.close();
+  assert.equal(quiet.armed, 0);
 });
 
 test('idle shutdown: COPILOT_IDLE_EXIT_MINUTES makes the real process exit cleanly with one line', async t => {
