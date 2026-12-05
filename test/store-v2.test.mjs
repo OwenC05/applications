@@ -703,3 +703,18 @@ test('listProfiles reports which profile is active and each profile\'s settings'
   assert.deepEqual(list.map(p => p.active), [false, true]);
   list[1].settings.spelling = 'tampered'; assert.equal(store.listProfiles()[1].settings.spelling, 'en-GB', 'copies');
 });
+
+test('forgetting one atomic interview fact removes the raw answer and its pending siblings, not confirmed ones', t => {
+  const { store, directory } = fixture(t); const p = student(store);
+  const result = store.saveInterviewAnswer(p.id, { questionId: 'common-project', question: 'Tell me about a project', section: 'Projects', answer: 'Synthetic answer with three facts.', facts: [
+    { category: 'project', label: 'A', content: 'Synthetic fact A.' }, { category: 'project', label: 'B', content: 'Synthetic fact B.' }, { category: 'project', label: 'C', content: 'Synthetic fact C.' }
+  ] }, { detailed: true });
+  assert.deepEqual(result.created.map(c => c.code), ['F1', 'F2', 'F3']);
+  store.reviewMemory(p.id, 'F1', { action: 'confirm' });
+  const after = store.deleteMemory(p.id, 'F2');
+  assert.deepEqual(after.interview.answers, [], 'the raw answer held the forgotten text');
+  assert.deepEqual(after.memories.map(m => [m.code, m.status]), [['F1', 'verified']], 'the pending sibling goes; the confirmed one stays');
+  const reopened = new BrainStore({ directory }); t.after(() => reopened.close());
+  assert.deepEqual(reopened.getProfile(p.id).memories.map(m => m.code), ['F1'], 'the saved state is valid');
+  assert.equal(store.addMemory(p.id, fact('Synthetic fact D.')).memories.at(-1).code, 'F4', 'codes are not reused');
+});
