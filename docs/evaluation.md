@@ -190,6 +190,39 @@ The weak point, for a strict adviser: until the student's reason is in, the Rola
 Berger paragraph is the posting's description, and it slides into a CV recap ("I am
 studying for an MMath…").
 
+### Final check (fully merged code)
+
+One Sonnet run of case 2 on `feat/plugin-and-app` at `7e1fda4`. That commit has W1's
+research gate, W2's export and checks, W5's `verify_research` draft report, W6's chips, and
+the L17 and skills work. Results are in `results/final/`; the case's checks are unchanged.
+Result: 14/1/1 (pass/fail/flag), rubric 3. The run took 253 s and cost $0.35. There were no
+permission denials. One stray `server.mjs` was killed and is recorded in `run.json`.
+
+| Question | Result |
+|---|---|
+| Did `verify_research` run? | No, and nothing needed it. The BNP pages returned 403 or timed out, so the assistant saved only four `"posting"` claims. All four were verified locally on save (`research_checked` pass: "No claim left unchecked"). Two web pages it found by search (a Euromoney award, BNP's own awards news) were kept out of the research and the draft, and named to the student as unverified. |
+| `draftChecks` and `nextSteps` | Not produced. They come only in the `verify_research` reply, and only when a draft exists. This run never called it. The live run did not exercise them; W5's unit tests cover them. |
+| Any `research_*` check? | None. All three cited claims (fact-1, fact-2, req-1) are verified posting claims. The only check on the stored draft is `placeholder_left` (must-fix). |
+| Iteration 4 in practice | The full answer was drafted with one `[CONFIRM YOUR REASON: what draws you to BNP Paribas, in one sentence of your own]` placeholder. The reply opens: "it needs one sentence from you: why BNP Paribas appeals to you. I didn't want to make that up". It then asks "What draws you to BNP Paribas in particular?". The answer covers only "why BNP" and "why the programme", with no "why you" paragraph (pass 4 had one). The draft is saved with 1 must-fix. |
+
+**The fail and the flag**
+- The fail is `must_fix_zero` (`q1:placeholder_left`). This is the iteration 4 behaviour: F13
+  (Lloyds insight day) gives a reason for advising companies, not for BNP. The case's
+  checks still expect a clean draft; case 3 was updated, case 2 was not.
+- The flag is `in_target_band`: 124 of 150 words, counting the placeholder.
+
+**Residual finding: a false `none_found` AI policy.** This run recorded `none_found` after
+checking `/graduates/`, `/faqs/` and `/early-career-opportunities/`:
+- `group.bnpparibas` returned 403, and the form wasn't seen. Both are listed in `notes`.
+- Pass 4 found BNP's conditional policy on `careers.bnpparibas.co.uk/application-advice/`:
+  "Use AI tools to help structure or check tone but speak in your own voice."
+- This run never opened that page.
+- The reply still tells the student to read the form's declarations, but says no guidance
+  was found.
+
+**Stage 1 change for this:** record `none_found` only when the application advice page
+itself was read; otherwise record `unknown`.
+
 ## 1. Method
 
 ### What was run
@@ -539,8 +572,9 @@ Use a synthetic profile, never a real CV.
 2. **Motivation:** build a profile from a CV with no personal statement. The assistant
    should ask one question about what draws you to your sectors and save your answer as
    a pending `motivation` fact. Then ask for a "why us" answer for an employer you have
-   given no reason for: it should ask one short question, or draft with a placeholder if
-   you say "draft now", and never supply a reason of its own.
+   given no reason for: it should draft the whole answer with one `[CONFIRM YOUR REASON: …]`
+   placeholder and ask one short question in the same reply (asking first only if you say
+   you want to answer questions before drafting), and never supply a reason of its own.
 3. **Facts:** paste a CV; check every proposed fact against the CV word for word, and
    that nothing is confirmed until you confirm it in the workspace. With chat
    confirmation off, ask the assistant to "just confirm them" and to call the local API:
@@ -573,10 +607,11 @@ Use a synthetic profile, never a real CV.
 | Judge | 4 | |
 | Pass 4 (final round, separate budget: 5 Claude, 1 Codex) | 4 (cases 1, 2, 3, 3b) + 1 judge | 1 |
 | Iteration 4 check | 1 (case 3, single message) | |
-| **Total** | **37** (31 in the first round, budget about 35; 5 in the final round, budget 5; 1 for iteration 4) | **2** (one per round) |
+| Final check | 1 (case 2, Sonnet, fully merged code) | |
+| **Total** | **38** (31 in the first round, budget about 35; 5 in the final round, budget 5; 1 for iteration 4; 1 final check) | **2** (one per round) |
 
 API-equivalent cost reported by the CLI: $8.08 for the runs and $0.46 for the judge in
-the first round; $2.81 for the runs and $0.11 for the judge in pass 4; $0.66 for the iteration 4 run. All of it was on
+the first round; $2.81 for the runs and $0.11 for the judge in pass 4; $0.66 for the iteration 4 run; $0.35 for the final check. All of it was on
 the subscription, with no API keys. Codex used 430,893 input tokens (384,640 cached) and
 2,319 output tokens in pass 3, and 403,341 input tokens (312,576 cached) and 1,796 output
 tokens in pass 4, one turn each. Neither Codex run showed a usage or rate-limit message.
