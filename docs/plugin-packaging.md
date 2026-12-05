@@ -57,6 +57,11 @@ real host: one clean `--plugin-dir` run (§3) pointed at the W5 worktree with a 
 `permission_denials: []`, in 5 turns for $0.004. The facts were in the temporary
 `state.json`.
 
+`open_workspace` really starting the app (detached, same data folder, reused on the
+second call) is covered by `test/mcp-server-e2e.test.mjs`. That test passes on Windows and
+on Linux (WSL Ubuntu, Node 24, `COPILOT_NO_BROWSER=1`, so `xdg-open` was not run). macOS
+is not verified.
+
 Rules shared by every tool:
 - Every tool except `create_profile` and `open_workspace` takes an optional `profileId`.
   - The default is the active profile, else the only non-demo profile.
@@ -79,7 +84,7 @@ Rules shared by every tool:
 | `list_facts` | read-only | `status?`, `query?`, `category?`, `limit?` | Confirmed facts by default; `query` ranks by keyword overlap. |
 | `propose_facts` | writes, idempotent | `facts` (≤ 100; `category`, `label`, `content`, `source?`, `supersedes?`) | Adds pending facts and skips duplicates. Returns `created`, `skipped` and `confirmHow`. |
 | `confirm_facts` | writes | `decisions` (`fact`, `action`, `content?`) | Confirms or rejects in chat. Only works when chat confirmation is on; otherwise the error carries the workspace link. |
-| `get_voice` | read-only | (none) | Preferences, spelling and samples (a sample over 6,000 characters is truncated and marked `truncated`). Also `flaggedPhrases` and `allowedFromSamples`. |
+| `get_voice` | read-only | (none) | Preferences, spelling and samples (a sample over 6,000 characters is truncated and marked `truncated`). Also `flaggedPhrases`, and `allowedFromSamples`: the phrases `check_draft` never flags because the student's own samples use them. `check_draft` uses the same list, from `phrasesInSamples` in `src/checks.mjs`. |
 | `update_voice` | writes | `writingPreferences?`, `spelling?`, `addSample?`, `removeSampleId?` | Changes the voice; returns sample ids and sizes, not their text. |
 | `get_interview` | read-only | `limit?` | Progress and the next unanswered questions. |
 | `save_interview_answer` | writes | `questionId`, `answer?`, `skip?`, `facts?` | Saves the answer as pending facts, or records a skip. |

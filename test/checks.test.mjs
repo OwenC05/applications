@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countWords, countChars, classifyQuestion, checkDraft, AI_PHRASES, SPELLING_PAIRS } from '../src/checks.mjs';
+import { countWords, countChars, classifyQuestion, checkDraft, phrasesInSamples, AI_PHRASES, SPELLING_PAIRS } from '../src/checks.mjs';
 
 // Synthetic UK application questions across sectors, labelled by hand. Labels follow the
 // product meaning of each kind: factual = direct fact; motivation = why this employer/role,
@@ -419,4 +419,24 @@ test('checkDraft accepts every documented input shape without crashing', () => {
   assert.deepEqual(codes(checkDraft({ application: APP })), ['why:missing_question', 'team:missing_question', 'rtw:missing_question']);
   const numeric = checkDraft({ application: { company: 'Acme', questions: [{ id: 3, text: 'What is your nationality?' }] }, draft: { answers: [{ questionId: 3, text: 'British.' }] } });
   assert.deepEqual(numeric, []);
+});
+
+test('phrasesInSamples lists the AI_PHRASES labels the student writes themselves, and checkDraft exempts exactly those', () => {
+  const profile = { settings: { spelling: 'auto' }, writingSamples: [
+    { text: 'I am passionate about rowing. See https://example.com/team-player for the club page.' },
+    { text: 'Two dashes — here — only.' },
+    { text: 'Three — dashes — in — one sample.' },
+  ] };
+  // The URL is masked, so "team player" inside it does not count; em dashes count only at 3+ in one sample.
+  assert.deepEqual(phrasesInSamples(profile), ['passionate about', 'three or more em dashes']);
+  assert.deepEqual(phrasesInSamples({ writingSamples: [{ text: 'Two — dashes — only.' }, { text: 'One — more.' }] }), []);
+  for (const odd of [undefined, null, {}, { writingSamples: [null, { text: 5 }, 'x'] }]) assert.deepEqual(phrasesInSamples(odd), []);
+
+  const draft = clean();
+  draft.answers[1].text = `${TEAM_GOOD} I am passionate about rowing — and coding — and teams — really, and I am a team player.`;
+  const flagged = checkDraft({ application: APP, draft, profile }).filter(check => check.code === 'ai_phrase').map(check => check.detail);
+  assert.equal(flagged.length, 1, flagged.join('\n'));
+  assert.match(flagged[0], /"team player"/);
+  const allowed = new Set(phrasesInSamples(profile));
+  assert.ok(AI_PHRASES.filter(entry => allowed.has(entry.label)).every(entry => !flagged.some(detail => detail.includes(entry.label))));
 });
