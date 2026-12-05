@@ -103,7 +103,7 @@ test('demo is separately synthetic and never injects facts into real profiles', 
   const f = await fixture(t); const p = await profile(f);
   assert.equal((await f.request('/api/profiles/' + p.id + '/demo', {})).status, 404);
   const demo = await f.request('/api/demo', {});
-  assert.equal(demo.status, 200); assert.equal(demo.body.isDemo, true); assert.equal(demo.body.applications.length, 2);
+  assert.equal(demo.status, 200); assert.equal(demo.body.isDemo, true); assert.equal(demo.body.applications.length, 3);
   assert.ok(demo.body.memories.every(m => m.source.kind === 'demo'));
   assert.deepEqual((await f.request('/api/profiles/' + p.id)).body.memories, []);
 });

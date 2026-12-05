@@ -376,18 +376,34 @@ const SPELLING_INDEX = (() => {
   };
 })();
 
+// The text of each writing sample, with URLs, email addresses and code spans blanked out.
+function maskedSamples(profile) {
+  return asArray(profile?.writingSamples).map(sample => (isText(sample?.text) ? maskNonProse(sample.text) : '')).filter(Boolean);
+}
+
+/**
+ * Labels of the AI_PHRASES entries that the student's own writing samples use. An entry with
+ * `minCount` (em dashes) counts only when one sample reaches that count. checkDraft never
+ * flags these phrases, so the get_voice tool shows the same list. Never throws for odd input.
+ * @param {{ writingSamples?: {text: string}[] }|null|undefined} profile
+ * @returns {string[]} labels in AI_PHRASES order
+ */
+export function phrasesInSamples(profile) {
+  const samples = maskedSamples(profile);
+  return AI_PHRASES
+    .filter((entry, index) => samples.some(sample => [...sample.matchAll(AI_PHRASE_GLOBAL[index])].length >= (entry.minCount ?? 1)))
+    .map(entry => entry.label);
+}
+
 /**
  * What the student's own writing samples show about their voice:
- * - `phrases`: AI_PHRASES entries the samples use (at their minCount within one sample);
+ * - `phrases`: labels of the AI_PHRASES entries the samples use (see phrasesInSamples);
  * - `spelling`: per word family, how often the samples use the British and US variants.
  * A phrase or spelling the student writes that way themselves is their voice, not an AI tell.
  */
 function voiceOf(profile) {
-  const samples = asArray(profile?.writingSamples).map(sample => (isText(sample?.text) ? maskNonProse(sample.text) : '')).filter(Boolean);
-  const phrases = new Set();
-  AI_PHRASES.forEach((entry, index) => {
-    if (samples.some(sample => [...sample.matchAll(AI_PHRASE_GLOBAL[index])].length >= (entry.minCount ?? 1))) phrases.add(entry);
-  });
+  const samples = maskedSamples(profile);
+  const phrases = new Set(phrasesInSamples(profile));
   const spelling = new Map();
   for (const sample of samples) {
     for (const match of sample.matchAll(SPELLING_INDEX.any)) {
@@ -474,7 +490,7 @@ function phraseHits(text, opening, voice) {
   const spans = [];
   const counted = [];
   AI_PHRASES.forEach((entry, index) => {
-    if (voice.phrases.has(entry)) return;
+    if (voice.phrases.has(entry.label)) return;
     const matches = [...masked.matchAll(AI_PHRASE_GLOBAL[index])].filter(match => !(opening && match.index >= opening.start && match.index < opening.end));
     if (entry.minCount) { if (matches.length >= entry.minCount) counted.push({ entry, count: matches.length, start: matches[0].index, text: '—' }); return; }
     for (const match of matches) spans.push({ entry, start: match.index, end: match.index + match[0].length });
