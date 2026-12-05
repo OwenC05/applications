@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ToolError, createMcpServer } from '../src/mcp/protocol.mjs';
 import { HOSTS, TOOL_NAMES, createTools } from '../src/mcp/tools.mjs';
-import { IDLE_EXIT_MINUTES, PLUGIN_ROOT, browserCommand, openWorkspace, probeApp } from '../src/mcp/launcher.mjs';
+import { IDLE_EXIT_MINUTES, MAX_START_TIMEOUT_SECONDS, PLUGIN_ROOT, START_TIMEOUT_MS, browserCommand, openWorkspace, probeApp, startTimeout } from '../src/mcp/launcher.mjs';
 import { openStore } from '../src/open-store.mjs';
 import { AI_PHRASES, countWords } from '../src/checks.mjs';
 
@@ -120,6 +120,13 @@ test('all 19 tools are defined with titles, descriptions, annotations and fully 
   assert.match(byName.verify_research.description, /already saved/);
   assert.match(byName.verify_research.description, /stay "unchecked" and can still be cited, but tell the student which ones are unverified/);
   assert.match(byName.save_research.description, /call verify_research next/);
+  for (const name of ['save_draft', 'check_draft', 'update_application_status']) {
+    const { description } = byName[name];
+    assert.match(description, /research_not_found/, `${name} says research_not_found blocks "reviewed"`);
+    assert.match(description, /research_withdrawn/, `${name} says research_withdrawn blocks "reviewed"`);
+    assert.match(description, /rewrite without that claim or cite a verified one/, `${name} says how to fix them`);
+    assert.match(description, /research_unverified, (first )?tell the student which cited claims could not be checked/, `${name} says what to do about research_unverified`);
+  }
   assert.deepEqual(byName.save_draft.inputSchema.properties.host.enum, ['claude', 'chatgpt', 'codex', 'other']);
   for (const tool of tools.filter(tool => !['create_profile', 'open_workspace'].includes(tool.name))) assert.ok(tool.inputSchema.properties.profileId, `${tool.name} takes profileId`);
 });
@@ -666,6 +673,18 @@ test('cover-letter citations: checked and stored like an answer\'s, shown by get
   assert.match(exported.text, /- Cover letter: F2 was replaced by F3; re-draft the cover letter from current facts\./);
 });
 
+test('L20: a refused "reviewed" names each blocking check as target (code), never [object Object]', async () => {
+  const { ok, fails } = harness();
+  await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
+  const app = (await ok('save_application', { company: 'Acme (synthetic)', role: 'Intern', sector: 'tech', jobDescription: 'Synthetic posting.', questions: [{ id: 'q1', text: 'Why do you want to join Acme?' }] })).application;
+  await ok('save_draft', { applicationId: app.id, baseDraftId: null, answers: [{ questionId: 'q1', text: 'I want to join [Company] because I like building tools.' }], coverLetter: 'Dear Acme team, [TODO: say why].' });
+  const error = await fails('update_application_status', { applicationId: app.id, event: 'reviewed' }, /Details: checks that block "reviewed": /);
+  assert.doesNotMatch(error, /object Object/);
+  const details = error.slice(error.indexOf('Details: '));
+  assert.match(details, /q1 \(placeholder_left\)/);
+  assert.match(details, /coverLetter \(placeholder_left\)/);
+});
+
 test('check_draft for a cover letter only, and for the whole saved draft', async () => {
   const { ok } = harness();
   await ok('create_profile', { name: 'Sam (synthetic)', sectors: ['tech'] });
@@ -831,6 +850,23 @@ test('open_workspace starts the app detached with the same data folder, waits, a
   spawned.length = 0; up = false;
   await openWorkspace({ dataDir, env: { ...env, COPILOT_IDLE_EXIT_MINUTES: '30', COPILOT_NO_BROWSER: '1' }, fetchImpl: appFetch, spawnImpl, pollMs: 20 });
   assert.equal(spawned[0].options.env.COPILOT_IDLE_EXIT_MINUTES, '30');
+});
+
+test('L19: COPILOT_START_TIMEOUT_SECONDS sets how long open_workspace waits for the app; anything invalid keeps 8 s', async () => {
+  assert.equal(START_TIMEOUT_MS, 8000);
+  assert.equal(startTimeout({}), START_TIMEOUT_MS);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: '30' }), 30000);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: ' 2 ' }), 2000);
+  assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: String(MAX_START_TIMEOUT_SECONDS) }), MAX_START_TIMEOUT_SECONDS * 1000);
+  for (const value of ['', '0', '-5', '1.5', '2e1', 'abc', String(MAX_START_TIMEOUT_SECONDS + 1), '30s']) {
+    assert.equal(startTimeout({ COPILOT_START_TIMEOUT_SECONDS: value }), START_TIMEOUT_MS, JSON.stringify(value));
+  }
+  // Wired through: an app that never answers is given up on after the configured second (the message
+  // reports the deadline used; no wall-clock assertion, see L19).
+  const never = () => { const child = new EventEmitter(); child.pid = 4243; child.unref = () => {}; return child; };
+  await assert.rejects(
+    openWorkspace({ dataDir: tempDir(), env: { COPILOT_PORT: '4999', COPILOT_NO_BROWSER: '1', COPILOT_START_TIMEOUT_SECONDS: '1' }, fetchImpl: async () => refused(), spawnImpl: never, pollMs: 20 }),
+    /did not answer on http:\/\/127\.0\.0\.1:4999\/ within 1 second\. It may still be starting/);
 });
 
 test('browserCommand uses the platform opener with the URL as a plain argument', () => {

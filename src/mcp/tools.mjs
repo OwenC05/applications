@@ -40,6 +40,8 @@ const DETAIL_TEXT = {
   badResearchIds: ['researchIds not in this application\'s current research', 'use claim ids from get_application research, or save research first'],
   unknownQuestionIds: ['unknown questionIds', 'use the question ids from get_application'],
   badSupportingClaimIds: ['unknown supportingClaimIds', 'name companyFacts or requirements ids from this same save'],
+  unknownClaimIds: ['unknown research claim ids', 'use claim ids from get_application research'],
+  blockingChecks: ['checks that block "reviewed"', ''],
 };
 
 // ---------------------------------------------------------------------------
@@ -107,13 +109,20 @@ const localDate = date => {
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 const nonEmpty = value => typeof value === 'string' && value.trim() !== '';
 
+// One item of an error's details list: a check as "target (code)", other objects as compact JSON.
+function detailItem(value) {
+  if (value === null || typeof value !== 'object') return String(value);
+  if (typeof value.target === 'string' && typeof value.code === 'string') return `${value.target} (${value.code})`;
+  return JSON.stringify(value);
+}
+
 function detailsText(details) {
   if (!details || typeof details !== 'object') return '';
   const parts = [];
   for (const [key, values] of Object.entries(details)) {
     if (!Array.isArray(values) || !values.length) continue;
     const [label, fix] = DETAIL_TEXT[key] ?? [key, ''];
-    parts.push(`${label}: ${values.join(', ')}${fix ? ` (${fix})` : ''}`);
+    parts.push(`${label}: ${values.map(detailItem).join(', ')}${fix ? ` (${fix})` : ''}`);
   }
   return parts.length ? ` Details: ${parts.join('; ')}.` : '';
 }
@@ -943,7 +952,7 @@ export function createTools({
     {
       name: 'check_draft',
       title: 'Check a draft without saving',
-      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds and coverLetterEvidenceIds must be confirmed facts (F-codes or ids), researchIds and coverLetterResearchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft.',
+      description: 'Dry-run the deterministic checks on answers and/or a cover letter; nothing is saved. It checks limits, empty answers, placeholders, behavioural answers without evidence, generic or AI-sounding phrases, spelling and more, and validates citations: evidenceIds and coverLetterEvidenceIds must be confirmed facts (F-codes or ids), researchIds and coverLetterResearchIds claims in the current research. Fix every must_fix before save_draft; results match what save_draft will report. With answers: [] and no coverLetter it checks the current saved draft. Before "reviewed", fix research_not_found and research_withdrawn (rewrite without that claim or cite a verified one, then save again); for research_unverified, tell the student which cited claims could not be checked.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
@@ -976,7 +985,7 @@ export function createTools({
     {
       name: 'save_draft',
       title: 'Save a draft',
-      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer and the cover letter must be truthful and cite the confirmed facts and research claims they rely on: evidenceIds and researchIds for an answer, coverLetterEvidenceIds and coverLetterResearchIds for the letter.',
+      description: 'Save drafted answers and/or a cover letter. baseDraftId must be the current draft id from get_application (null when there is none); if the student changed the draft since, you get an error and must merge, never overwrite. Saves may be partial: answers and the cover letter you do not send carry over. Every answer and the cover letter must be truthful and cite the confirmed facts and research claims they rely on: evidenceIds and researchIds for an answer, coverLetterEvidenceIds and coverLetterResearchIds for the letter. Before "reviewed", fix research_not_found and research_withdrawn (rewrite without that claim or cite a verified one, then save again); for research_unverified, tell the student which cited claims could not be checked.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
@@ -1070,7 +1079,7 @@ export function createTools({
     {
       name: 'update_application_status',
       title: 'Record review, submission or outcome',
-      description: 'Record what happened to an application, only as the student tells you. The event "reviewed" means the student has read this exact draft and is happy with it (each answer is then also saved as a pending fact for reuse); "submitted" means they sent it, and needs "reviewed" first. The outcome records later news: interview, offer, rejected or withdrawn ("none" clears it).',
+      description: 'Record what happened to an application, only as the student tells you. The event "reviewed" means the student has read this exact draft and is happy with it (each answer is then also saved as a pending fact for reuse); "submitted" means they sent it, and needs "reviewed" first. The outcome records later news: interview, offer, rejected or withdrawn ("none" clears it). A "reviewed" event is refused while a research_not_found or research_withdrawn check is open (rewrite without that claim or cite a verified one, save_draft, then try again); for research_unverified, first tell the student which cited claims could not be checked.',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
