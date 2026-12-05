@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ToolError } from './protocol.mjs';
-import { AI_POLICY_STATUSES, OUTCOMES, POSTING_SOURCE, SECTORS, SPELLINGS, findMemory, isDraftCurrent, researchIsCurrent } from '../store.mjs';
+import { AI_POLICY_STATUSES, OUTCOMES, POSTING_SOURCE, RESEARCH_NOT_FOUND, RESEARCH_UNVERIFIED, RESEARCH_WITHDRAWN, SECTORS, SPELLINGS, findMemory, isDraftCurrent, researchIsCurrent } from '../store.mjs';
 import { AI_PHRASES, checkDraft, classifyQuestion, countChars, countWords, phrasesInSamples } from '../checks.mjs';
 import { exportApplication, exportFileName } from '../export.mjs';
 import { excerptMatches, excerptProblem, verifyClaims } from '../verify.mjs';
@@ -226,6 +226,71 @@ function researchResult(research, { retry }) {
   if (unreachable.length) hints.push(`Could not be checked (page unreachable or not public): ${unreachable.join(', ')}. Prefer another public page for the same fact; otherwise tell the student these were not checked automatically.`);
   if (research.status === 'incomplete') hints.push('Research is incomplete: it needs at least one company fact and one requirement.');
   return { claims, verified: byStatus('verified').length, unchecked: byStatus('unchecked').length, hint: hints.join(' ') };
+}
+
+// What the research's verification statuses mean for the current draft. The store computes the
+// research_* checks (researchChecks) and keeps them in draft.checks; this reads them and words the
+// next steps. Claims are resolved as the store resolves them: a cited fact or requirement directly,
+// a cited hiring priority through the sourced claims it rests on (supportingClaimIds).
+const RESEARCH_CHECK_CODES = Object.freeze([RESEARCH_WITHDRAWN, RESEARCH_NOT_FOUND, RESEARCH_UNVERIFIED]);
+const UNVERIFIED_WORDS = { unchecked: 'not checked yet', unreachable: 'its page could not be reached', blocked: 'its site blocked the check', skipped: 'skipped' };
+const joinAnd = items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+const BLOCKS_REVIEW = 'then save_draft. The draft can\'t be marked reviewed until then.';
+
+/** The sourced claims a target cites, each once: `{ id, status, via }`, via naming the priorities it was cited through. */
+function citedSourcedClaims(research, ids) {
+  const list = key => (Array.isArray(research?.[key]) ? research[key] : []);
+  const sourced = new Map([...list('companyFacts'), ...list('requirements')].map(claim => [claim.id, claim]));
+  const priorities = new Map(list('hiringPriorities').map(claim => [claim.id, claim]));
+  const cited = new Map();
+  const entry = id => cited.get(id) ?? cited.set(id, { id, status: sourced.get(id).verification?.status, direct: false, via: [] }).get(id);
+  for (const ref of ids ?? []) {
+    if (sourced.has(ref)) { entry(ref).direct = true; continue; }
+    for (const id of priorities.get(ref)?.supportingClaimIds ?? []) {
+      if (!sourced.has(id)) continue;
+      const item = entry(id);
+      if (!item.via.includes(ref)) item.via.push(ref);
+    }
+  }
+  return [...cited.values()].map(({ id, status, direct, via }) => ({ id, status, via: direct ? [] : via }));
+}
+
+/** `{ draftChecks, nextSteps }` for the application's current draft, or null when it has none. */
+function researchDraftReport(profile, app) {
+  const draft = app.draft;
+  if (!draft) return null;
+  const checks = draftChecks(profile, app, draft).filter(check => RESEARCH_CHECK_CODES.includes(check.code))
+    .map(({ target, code, severity, detail }) => ({ target, code, severity, detail }));
+  const cited = target => citedSourcedClaims(app.research, target === 'coverLetter' ? draft.coverLetterResearchIds : draft.answers?.find(answer => answer.questionId === target)?.researchIds);
+  const subject = target => (target === 'coverLetter' ? 'The cover letter' : target);
+  const object = target => (target === 'coverLetter' ? 'the cover letter' : target);
+  const named = claim => (claim.via.length ? `${claim.id} (behind ${claim.via.join(', ')})` : claim.id);
+  const byCode = code => checks.filter(check => check.code === code);
+  const nextSteps = [];
+  // Blocking first: withdrawn and not-found citations, one line per answer or letter.
+  for (const check of byCode(RESEARCH_WITHDRAWN)) nextSteps.push(`${subject(check.target)}: ${check.detail} Then save_draft. The draft can't be marked reviewed until then.`);
+  for (const check of byCode(RESEARCH_NOT_FOUND)) {
+    const claims = cited(check.target).filter(claim => claim.status === 'not_found');
+    const one = claims.length === 1;
+    nextSteps.push(claims.length
+      ? `${subject(check.target)} cites ${joinAnd(claims.map(named))}, which ${one ? 'wasn\'t' : 'weren\'t'} found on ${one ? 'its page' : 'their pages'}: rewrite ${object(check.target)} without ${one ? 'it' : 'them'} or cite a verified claim, ${BLOCKS_REVIEW}`
+      : `${subject(check.target)}: ${check.detail} Then save_draft. The draft can't be marked reviewed until then.`);
+  }
+  // Then one line for the student about every unverified claim, wherever it is cited.
+  const unverified = new Map();
+  const unexplained = [];
+  for (const check of byCode(RESEARCH_UNVERIFIED)) {
+    const claims = cited(check.target).filter(claim => Object.hasOwn(UNVERIFIED_WORDS, claim.status));
+    if (!claims.length) { unexplained.push(`${subject(check.target)}: ${check.detail}`); continue; }
+    for (const claim of claims) {
+      const item = unverified.get(claim.id) ?? { status: claim.status, targets: [] };
+      item.targets.push(object(check.target));
+      unverified.set(claim.id, item);
+    }
+  }
+  if (unverified.size) nextSteps.push(`Tell the student these cited claims couldn't be checked: ${[...unverified].map(([id, { status, targets }]) => `${id} in ${joinAnd(targets)} (${UNVERIFIED_WORDS[status]})`).join('; ')}.`);
+  nextSteps.push(...unexplained);
+  return { draftChecks: checks, nextSteps };
 }
 
 function applicationListItem(profile, app, today) {
@@ -910,7 +975,7 @@ export function createTools({
     {
       name: 'verify_research',
       title: 'Check research excerpts on their pages',
-      description: 'Check the saved research\'s quoted excerpts against their live web pages; the research is already saved by save_research, and this step only records whether each excerpt is really on its page. By default it checks every claim with a web source that is unchecked, not_found or unreachable; pass claimIds to choose. If the host refuses this call or the student declines it, the claims stay "unchecked" and can still be cited, but tell the student which ones are unverified.',
+      description: 'Check the saved research\'s quoted excerpts against their live web pages; the research is already saved by save_research, and this step only records whether each excerpt is really on its page. By default it checks every claim with a web source that is unchecked, not_found or unreachable; pass claimIds to choose. If the host refuses this call or the student declines it, the claims stay "unchecked" and can still be cited, but tell the student which ones are unverified. When there is a draft, the result also gives its research checks (draftChecks) and what to do about them (nextSteps).',
       inputSchema: objectSchema({
         profileId: PROFILE_ID,
         applicationId: APPLICATION_ID,
@@ -938,7 +1003,7 @@ export function createTools({
         const retry = 'then save_research again and verify again.';
         if (!selected.length) {
           const { claims, verified, unchecked, hint } = researchResult(research, { retry });
-          return { status: research.status, verified, unchecked, total: claims.length, checked: [], claims, note: 'Nothing to check: no web claim is unchecked, not_found or unreachable. Pass claimIds to check particular claims again.', ...(hint ? { hint } : {}) };
+          return { status: research.status, verified, unchecked, total: claims.length, checked: [], claims, note: 'Nothing to check: no web claim is unchecked, not_found or unreachable. Pass claimIds to check particular claims again.', ...(hint ? { hint } : {}), ...researchDraftReport(profile, app) };
         }
         const verdicts = await verifyAll(app, selected.map(claim => ({ id: claim.id, sourceUrls: claim.sourceUrls, excerpt: claim.supportExcerpt ?? '' })));
         // The research id read above guards the write: if the research was replaced or discarded
@@ -946,7 +1011,8 @@ export function createTools({
         const updated = run(() => s.updateResearchVerification(profile.id, app.id, { researchId: research.id, results: [...verdicts].map(([id, verification]) => ({ id, verification })) }));
         const saved = updated.applications.find(item => item.id === app.id);
         const { claims, verified, unchecked, hint } = researchResult(saved.research, { retry });
-        return { status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}) };
+        // Re-read: the store has just recomputed the draft's research checks from the new statuses.
+        return { status: saved.research.status, verified, unchecked, total: claims.length, checked: selected.map(claim => claim.id), claims, ...(hint ? { hint } : {}), ...researchDraftReport(updated, saved) };
       },
     },
     {
