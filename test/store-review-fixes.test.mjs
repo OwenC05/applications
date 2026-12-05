@@ -97,15 +97,16 @@ test('H1: an answer carried over from a draft written for an older role gets mus
   record(store, p.id, a.id, 'reviewed');
 });
 
-test('H1: reviewed is refused while placeholder_left is open; submitted still needs reviewed', t => {
+test('H1: reviewed (and, since M10, submitted) is refused while placeholder_left is open; submitted still needs reviewed', t => {
   let placeholder = true;
   const checkDraft = ({ draft }) => placeholder ? [{ target: 'why', code: 'placeholder_left', severity: 'must_fix', detail: 'Contains a placeholder ([COMPANY]).' }] : [];
   const { store } = fixture(t, { checkDraft }); const p = student(store); const a = job(store, p.id);
   store.saveHostDraft(p.id, a.id, { baseDraftId: null, answers: [{ questionId: 'why', text: 'I want to join [COMPANY].' }, { questionId: 'team', text: 'A rota.' }] });
   assert.throws(() => record(store, p.id, a.id, 'reviewed'), error => error.status === 422 && /why \(placeholder_left\)/.test(error.message) && /Fix these before/.test(error.message));
-  rejected(() => record(store, p.id, a.id, 'submitted'), 409, /Review this exact draft/);
+  assert.throws(() => record(store, p.id, a.id, 'submitted'), error => error.status === 422 && /^Fix these before recording the application submitted: why \(placeholder_left\)/.test(error.message) && error.details.blockingChecks.some(check => check.target === 'why' && check.code === 'placeholder_left'));
   placeholder = false;
   store.saveHostDraft(p.id, a.id, { baseDraftId: app(store, p.id, a.id).draft.id, answers: [{ questionId: 'why', text: 'I want to join Synthetic Consulting.' }] });
+  rejected(() => record(store, p.id, a.id, 'submitted'), 409, /Review this exact draft/);
   record(store, p.id, a.id, 'reviewed'); record(store, p.id, a.id, 'submitted');
   assert.equal(app(store, p.id, a.id).status, 'submitted');
 });
