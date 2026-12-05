@@ -90,7 +90,13 @@ test('a v1 file is read as v2, upgraded on first write, and keeps every old fiel
     const { memories, applications, ...fields } = profile; const next = saved.profiles[p];
     sameOldFields(next, fields, `profile ${profile.id}`);
     memories.forEach((m, i) => sameOldFields(next.memories[i], m, `memory ${m.id}`));
-    applications.forEach((a, i) => sameOldFields(next.applications[i], a, `application ${a.id}`));
+    applications.forEach((a, i) => {
+      const { draft, ...rest } = a;
+      sameOldFields(next.applications[i], rest, `application ${a.id}`);
+      // Drafts keep every old field and gain roleRevision 0 (the upgraded application's role revision).
+      if (draft) { sameOldFields(next.applications[i].draft, draft, `draft of ${a.id}`); assert.equal(next.applications[i].draft.roleRevision, 0); }
+      else assert.equal(next.applications[i].draft, draft);
+    });
     assert.deepEqual(next.settings, { chatConfirmation: false, spelling: 'auto' });
   });
   assert.equal(reader.getActiveProfileId(), 'demo-profile', 'other instances see the write');
@@ -350,7 +356,7 @@ test('saveHostDraft guards the base draft and normalises fact codes to UUIDs', t
     critique: { summary: 'Mostly specific.', issues: [{ target: 'why', category: 'specificity', severity: 'improve', detail: 'Name the client sector.' }] }
   });
   const d = profile.applications[0].draft;
-  assert.deepEqual(Object.keys(d).sort(), ['answers', 'brainRevision', 'checks', 'coverLetter', 'createdAt', 'critique', 'evidenceIds', 'host', 'humanEdited', 'id', 'inputRevision', 'missingFacts', 'mode', 'researchId', 'researchIds', 'stale', 'warnings'].sort());
+  assert.deepEqual(Object.keys(d).sort(), ['answers', 'brainRevision', 'checks', 'coverLetter', 'createdAt', 'critique', 'evidenceIds', 'host', 'humanEdited', 'id', 'inputRevision', 'missingFacts', 'mode', 'researchId', 'researchIds', 'roleRevision', 'stale', 'warnings'].sort());
   assert.equal(d.mode, 'host'); assert.equal(d.stale, false); assert.equal(d.humanEdited, false); assert.equal(d.host, 'claude');
   assert.deepEqual(d.answers[0].evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.evidenceIds, [ids.F1, ids.F2]); assert.deepEqual(d.researchIds, ['fact-1', 'pri-1']);
   assert.deepEqual([d.brainRevision, d.inputRevision, d.researchId], [profile.brainRevision, 0, profile.applications[0].research.id]);
@@ -397,7 +403,8 @@ test('partial host saves carry answers over, flagging carried_over only when the
   d = profile.applications[0].draft;
   assert.equal(d.answers[0].text, 'First why.'); assert.deepEqual(d.answers[0].evidenceIds, [], 'citations of superseded facts are dropped');
   assert.match(d.warnings[0], /why/);
-  assert.deepEqual(d.checks.map(c => [c.target, c.code, c.severity]), [['why', 'carried_over', 'improve'], ['coverLetter', 'carried_over', 'improve']]);
+  // The carried-over "why" lost a confirmed citation, so it must be re-drafted (review H1).
+  assert.deepEqual(d.checks.map(c => [c.target, c.code, c.severity]), [['why', 'carried_over', 'improve'], ['why', 'evidence_withdrawn', 'must_fix'], ['coverLetter', 'carried_over', 'improve']]);
   assert.equal(d.stale, false); assert.equal(isDraftCurrent(profile, profile.applications[0]), true);
 });
 

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, renameSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { BrainStore } from './store.mjs';
 
 export const APP_DIR_NAME = 'application-copilot';
 export const DEFAULT_PORT = 4317;
@@ -43,12 +44,23 @@ const privateMode = file => { try { chmodSync(file, 0o600); } catch (error) { if
 
 // Copies (never moves) a legacy state.json into a data folder that has none yet.
 // The copy lands atomically, so a store opening the folder at the same moment sees
-// either no file or the complete file.
+// either no file or the complete file. A folder whose state.json nothing has
+// written to since it was created (for example by the MCP server's first start)
+// also takes the legacy data, under the store's lock, keeping the empty file as
+// state.before-import-<time>.json. A folder with profiles, or any user write, is
+// never replaced. Returns { migrated: false, from: null } or { migrated: true, from[, backup] }.
 export function migrateLegacyData({ from = LEGACY_DATA_DIR, to } = {}) {
   if (!nonEmpty(to)) throw Object.assign(new Error('Migration target is required.'), { status: 400 });
   const source = path.join(from, 'state.json');
   const target = path.join(to, 'state.json');
-  if (existsSync(target) || !existsSync(source)) return { migrated: false, from: null };
+  if (!existsSync(source)) return { migrated: false, from: null };
+  if (existsSync(target)) {
+    const store = new BrainStore({ directory: to });
+    try {
+      const { migrated, backup } = store.adoptLegacy(source);
+      return migrated ? { migrated: true, from, backup } : { migrated: false, from: null };
+    } finally { store.close(); }
+  }
   mkdirSync(to, { recursive: true, mode: 0o700 });
   const temp = path.join(to, `.migrate-${randomUUID()}.tmp`);
   try {
