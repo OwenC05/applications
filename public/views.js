@@ -176,13 +176,12 @@ function applications(state) {
 }
 function questionRows(state, form, scope, questions) {
   const saved = new Map((questions ?? []).map(q => [q.id, q]));
-  const rows = state.rows?.[form]?.touched ? state.rows[form].ids : (questions?.length ? questions.map(q => q.id) : state.rows?.[form]?.ids ?? []);
-  return rows.map((rowId, index) => {
+  return L.questionRowIds(questions, state.rows?.[form]).map((rowId, index) => {
     const q = saved.get(rowId);
     return `<fieldset class="question-row" data-row="${esc(rowId)}"><legend class="sr-only">Question ${index + 1}</legend>
-      <label class="q-text">Question ${index + 1}<textarea rows="2" required maxlength="4000" data-q="text" data-field="${field(scope, `q:${rowId}:text`)}">${esc(q?.text ?? '')}</textarea></label>
-      <label>Word limit<input type="number" inputmode="numeric" min="1" max="20000" placeholder="None" data-q="maxWords" data-field="${field(scope, `q:${rowId}:maxWords`)}" value="${esc(q?.maxWords ?? '')}"></label>
-      <label>Character limit<input type="number" inputmode="numeric" min="1" max="20000" placeholder="None" data-q="maxChars" data-field="${field(scope, `q:${rowId}:maxChars`)}" value="${esc(q?.maxChars ?? '')}"></label>
+      <label class="q-text">Question ${index + 1}<textarea rows="2" required maxlength="${L.LIMITS.questionText}" data-q="text" data-field="${field(scope, `q:${rowId}:text`)}">${esc(q?.text ?? '')}</textarea></label>
+      <label>Word limit<input type="number" inputmode="numeric" min="1" max="${L.LIMITS.questionLimit}" placeholder="None" data-q="maxWords" data-field="${field(scope, `q:${rowId}:maxWords`)}" value="${esc(q?.maxWords ?? '')}"></label>
+      <label>Character limit<input type="number" inputmode="numeric" min="1" max="${L.LIMITS.questionLimit}" placeholder="None" data-q="maxChars" data-field="${field(scope, `q:${rowId}:maxChars`)}" value="${esc(q?.maxChars ?? '')}"></label>
       ${button('Remove', 'remove-question', { cls: 'ghost', data: { form, row: rowId }, aria: `Remove question ${index + 1}` })}
     </fieldset>`;
   }).join('');
@@ -195,14 +194,14 @@ function newApplicationForm(state) {
     <form id="new-application" class="stack section-gap" data-scope="${scope}" data-form="new">
       <p class="meta">Claude or ChatGPT can do this for you from a job link. Adding it here works too.</p>
       <div class="form-grid">
-        <label>Company<input name="company" required maxlength="200" data-field="${field(scope, 'company')}"></label>
-        <label>Role<input name="role" required maxlength="300" data-field="${field(scope, 'role')}"></label>
+        <label>Company<input name="company" required maxlength="${L.LIMITS.company}" data-field="${field(scope, 'company')}"></label>
+        <label>Role<input name="role" required maxlength="${L.LIMITS.role}" data-field="${field(scope, 'role')}"></label>
         ${sectorSelect(scope, state.profile.sectors[0] ?? 'tech')}
         <label>Deadline<input name="deadline" type="date" data-field="${field(scope, 'deadline')}"></label>
-        <label>Location<input name="location" maxlength="300" data-field="${field(scope, 'location')}" placeholder="London, remote…"></label>
-        <label>Job posting link<input name="url" type="url" data-field="${field(scope, 'url')}" placeholder="https://"></label>
-        <label class="wide">Employer website<input name="companyUrl" type="url" data-field="${field(scope, 'companyUrl')}" placeholder="https://"></label>
-        <label class="wide">Job description<textarea name="jobDescription" required rows="6" maxlength="40000" data-field="${field(scope, 'jobDescription')}" placeholder="Paste the role description, requirements and responsibilities."></textarea></label>
+        <label>Location<input name="location" maxlength="${L.LIMITS.location}" data-field="${field(scope, 'location')}" placeholder="London, remote…"></label>
+        <label>Job posting link<input name="url" type="url" maxlength="${L.LIMITS.url}" data-field="${field(scope, 'url')}" placeholder="https://"></label>
+        <label class="wide">Employer website<input name="companyUrl" type="url" maxlength="${L.LIMITS.url}" data-field="${field(scope, 'companyUrl')}" placeholder="https://"></label>
+        <label class="wide">Job description<textarea name="jobDescription" required rows="6" maxlength="${L.LIMITS.jobDescription}" data-field="${field(scope, 'jobDescription')}" placeholder="Paste the role description, requirements and responsibilities."></textarea></label>
       </div>
       <h3>Application questions</h3>
       <p class="meta">Paste each question exactly, with its word or character limit. The cover letter is separate.</p>
@@ -225,13 +224,21 @@ function policyBanner(app) {
   if (policy.status === 'conditional' || policy.status === 'own_draft_first') return `<div class="banner warning" role="note"><strong>${esc(L.AI_POLICY_LABELS[policy.status])}.</strong> Follow the employer's conditions before using an assistant's wording.${source}</div>`;
   return '';
 }
+// Shown after a refresh replaced the draft the student had open; reviewing and
+// submitting wait until they say they have read the new version.
+function newVersionBanner(state, app) {
+  const v = state.newVersions?.get(app.id);
+  if (!v) return '';
+  return `<div class="banner warning new-version" data-new-version="${esc(app.id)}"><p><strong>A new version arrived at ${esc(L.formatTime(v.createdAt))} from ${esc(v.from)} — read it again before marking it reviewed.</strong></p>
+    <div class="actions">${button('Go to the draft', 'jump', { cls: 'small', data: { target: 'draft' } })}${button("I've read it", 'dismiss-version', { id: app.id, cls: 'small', aria: "I've read the new version: dismiss this notice" })}</div></div>`;
+}
 function applicationDetail(state, id) {
   const app = state.profile.applications.find(a => a.id === id);
   if (!app) return heading('APPLICATION', 'Application not found', 'It may have been deleted, or it belongs to another profile.') + '<p><a href="#applications">Back to all applications</a></p>';
   const jump = [['job', 'Job'], ['research', 'Research'], ['draft', 'Draft'], ['status', 'Status and export']];
   return `<p><a class="back" href="#applications">← All applications</a></p>`
     + heading(app.company, app.role, [app.location, L.sectorLabel(app.sector)].filter(Boolean).join(' · '))
-    + `<div class="pill-list">${applicationBadges(state, app)}</div>${policyBanner(app)}
+    + `<div class="pill-list">${applicationBadges(state, app)}</div>${policyBanner(app)}${newVersionBanner(state, app)}
     <nav class="jump" aria-label="Sections on this page">${jump.map(([target, label]) => button(label, 'jump', { cls: 'link', data: { target } })).join('')}</nav>
     ${jobSection(state, app)}${researchSection(state, app)}${draftSection(state, app)}${statusSection(state, app)}`;
 }
@@ -254,13 +261,13 @@ function jobSection(state, app) {
     <details class="section-gap" data-key="edit-job:${esc(app.id)}"${isOpen(state, 'edit-job:' + app.id)}><summary>Edit job details and questions</summary>
       <form id="job-form" class="stack section-gap" data-scope="job:${esc(app.id)}" data-app="${esc(app.id)}" data-form="${esc(app.id)}">
         <div class="form-grid">
-          <label>Company<input name="company" required maxlength="200" value="${esc(app.company)}" data-field="${field('job:' + app.id, 'company')}"></label>
-          <label>Role<input name="role" required maxlength="300" value="${esc(app.role)}" data-field="${field('job:' + app.id, 'role')}"></label>
+          <label>Company<input name="company" required maxlength="${L.LIMITS.company}" value="${esc(app.company)}" data-field="${field('job:' + app.id, 'company')}"></label>
+          <label>Role<input name="role" required maxlength="${L.LIMITS.role}" value="${esc(app.role)}" data-field="${field('job:' + app.id, 'role')}"></label>
           ${sectorSelect('job:' + app.id, app.sector)}
-          <label>Location<input name="location" maxlength="300" value="${esc(app.location)}" data-field="${field('job:' + app.id, 'location')}"></label>
-          <label>Job posting link<input name="url" type="url" value="${esc(app.url)}" data-field="${field('job:' + app.id, 'url')}"></label>
-          <label>Employer website<input name="companyUrl" type="url" value="${esc(app.companyUrl)}" data-field="${field('job:' + app.id, 'companyUrl')}"></label>
-          <label class="wide">Job description<textarea name="jobDescription" required rows="8" maxlength="40000" data-field="${field('job:' + app.id, 'jobDescription')}">${esc(app.jobDescription)}</textarea></label>
+          <label>Location<input name="location" maxlength="${L.LIMITS.location}" value="${esc(app.location)}" data-field="${field('job:' + app.id, 'location')}"></label>
+          <label>Job posting link<input name="url" type="url" maxlength="${L.LIMITS.url}" value="${esc(app.url)}" data-field="${field('job:' + app.id, 'url')}"></label>
+          <label>Employer website<input name="companyUrl" type="url" maxlength="${L.LIMITS.url}" value="${esc(app.companyUrl)}" data-field="${field('job:' + app.id, 'companyUrl')}"></label>
+          <label class="wide">Job description<textarea name="jobDescription" required rows="8" maxlength="${L.LIMITS.jobDescription}" data-field="${field('job:' + app.id, 'jobDescription')}">${esc(app.jobDescription)}</textarea></label>
         </div>
         <h3>Questions</h3>
         <div class="question-rows">${questionRows(state, app.id, 'job:' + app.id, app.questions)}</div>
@@ -272,8 +279,8 @@ function jobSection(state, app) {
     <details data-key="policy:${esc(app.id)}"${isOpen(state, 'policy:' + app.id)}><summary>Employer's AI policy</summary>
       <form id="policy-form" class="stack section-gap" data-scope="policy:${esc(app.id)}" data-app="${esc(app.id)}">
         <label>What the employer says<select name="status" data-field="${field('policy:' + app.id, 'status')}">${Object.entries(L.AI_POLICY_LABELS).map(([key, label]) => `<option value="${key}"${key === policy.status ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
-        <label>Their exact words<textarea name="quote" rows="3" maxlength="1000" data-field="${field('policy:' + app.id, 'quote')}">${esc(policy.quote)}</textarea></label>
-        <div class="form-grid"><label>Where it says so<input name="url" type="url" value="${esc(policy.url)}" data-field="${field('policy:' + app.id, 'url')}" placeholder="https://"></label>
+        <label>Their exact words<textarea name="quote" rows="3" maxlength="${L.LIMITS.policyQuote}" data-field="${field('policy:' + app.id, 'quote')}">${esc(policy.quote)}</textarea></label>
+        <div class="form-grid"><label>Where it says so<input name="url" type="url" maxlength="${L.LIMITS.policyUrl}" value="${esc(policy.url)}" data-field="${field('policy:' + app.id, 'url')}" placeholder="https://"></label>
         <label>Checked on<input name="checkedAt" type="date" value="${esc(/^\d{4}-\d{2}-\d{2}/.exec(policy.checkedAt)?.[0] ?? '')}" data-field="${field('policy:' + app.id, 'checkedAt')}"></label></div>
         <div class="actions"><button type="submit">Save AI policy</button></div>
       </form>
@@ -337,7 +344,7 @@ function citations(state, app, answer) {
 }
 const counter = (key, q) => `<p class="counter" data-counter="${esc(key)}" data-max-words="${esc(q?.maxWords ?? '')}" data-max-chars="${esc(q?.maxChars ?? '')}" aria-live="off"></p>`;
 function draftModeLine(d) {
-  const by = d.mode === 'host' ? `Written with ${d.host ? esc(d.host) : 'Claude or ChatGPT'}` : d.mode === 'cloud' ? 'Written with in-app AI' : 'Offline template';
+  const by = d.mode === 'host' ? `Written with ${esc(L.draftWriter(d))}` : d.mode === 'cloud' ? 'Written with in-app AI' : 'Offline template';
   return `${by} · saved ${esc(L.formatDateTime(d.createdAt))}${d.humanEdited ? ' · edited by you' : ''}`;
 }
 function draftSection(state, app) {
@@ -359,8 +366,9 @@ function draftSection(state, app) {
     const id = `f-${target === 'coverLetter' ? 'cover' : 'q-' + target}-${app.id}`.replace(/[^\w-]/g, '_');
     return `<div class="answer-block" id="block-${esc(id)}">
       <label for="${esc(id)}" class="answer-label">${esc(label)} <span class="meta">(${esc(limitText)})</span></label>
-      ${answerExists ? `<textarea id="${esc(id)}" rows="${target === 'coverLetter' ? 12 : 7}" data-field="${esc(key)}" data-target="${esc(target)}">${esc(text)}</textarea>` : `<p class="warning">This question was added after the draft was written, so the draft has no answer for it. Ask Claude or ChatGPT to answer it.</p>`}
-      ${answerExists ? `<div class="answer-tools">${counter(key, q)}${copyButton(key, target === 'coverLetter' ? 'cover letter' : `answer to question ${app.questions.findIndex(item => item.id === target) + 1}`)}</div>` : ''}
+      ${answerExists ? '' : '<p class="meta">This question was added after the draft was written. Write your answer here, or ask Claude or ChatGPT to answer it.</p>'}
+      <textarea id="${esc(id)}" rows="${target === 'coverLetter' ? 12 : 7}" data-field="${esc(key)}" data-target="${esc(target)}">${esc(text)}</textarea>
+      <div class="answer-tools">${counter(key, q)}${copyButton(key, target === 'coverLetter' ? 'cover letter' : `answer to question ${app.questions.findIndex(item => item.id === target) + 1}`)}</div>
       ${checkList(L.checksFor(checks, target))}
       ${target === 'coverLetter' ? '' : citations(state, app, d.answers.find(a => a.questionId === target))}
     </div>`;
@@ -394,7 +402,12 @@ function previousVersions(state, app) {
 function statusSection(state, app) {
   const d = app.draft;
   const stale = d ? L.draftIsStale(state.profile, app) : true;
-  const blocking = !d ? 'Save a draft first.' : stale ? 'The draft is out of date.' : L.checkCounts(L.draftChecks(app).filter(c => ['missing_question', 'empty_answer', 'over_word_limit', 'over_char_limit'].includes(c.code))).mustFix ? 'Every answer must be filled in and within its limit.' : '';
+  const blockers = L.reviewBlockers(app);
+  const blocking = !d ? 'Save a draft first.'
+    : state.newVersions?.has(app.id) ? 'A new version arrived. Read it, then choose “I\'ve read it” at the top of this page.'
+    : stale ? 'The draft is out of date.'
+    : L.checkCounts(L.draftChecks(app).filter(c => ['missing_question', 'empty_answer', 'over_word_limit', 'over_char_limit'].includes(c.code))).mustFix ? 'Every answer must be filled in and within its limit.'
+    : blockers.length ? `Fix these first: ${L.blockerList(app, blockers)}.` : '';
   const canSubmit = !blocking && app.status === 'reviewed';
   return `<section class="card section-gap" id="status" aria-labelledby="status-h"><h2 id="status-h">Status and export</h2>
     <p>Status: ${badge(L.STATUS_LABELS[app.status], app.status)} <span class="meta">Reviewed means you checked this exact version. Submitted means you sent it yourself on the employer's site; nothing is sent for you.</span></p>
@@ -559,6 +572,7 @@ function settings(state) {
   return heading('SETTINGS', 'Settings', 'How Claude and ChatGPT may use this profile, where your data lives, and this profile\'s details.')
     + `<section class="card" aria-labelledby="chat-h"><h2 id="chat-h">Chat confirmation</h2>
       <label class="switch"><input type="checkbox" id="chat-confirmation" role="switch"${chat ? ' checked' : ''}><span>Let Claude or ChatGPT confirm facts in chat</span></label>
+      <p class="meta">This controls what Claude or ChatGPT can confirm through the plugin; programs running on your computer as you can always change your data folder.</p>
       <p><strong>On:</strong> the assistant can confirm a fact after showing you its exact text and getting your “yes” in that conversation. Faster, but you rely on reading it carefully in chat.</p>
       <p><strong>Off:</strong> facts are only confirmed here, on the Brain page. Slower, but every fact passes through this screen.</p>
       <p class="meta">Either way, facts are never confirmed without you, and the Brain page shows which were confirmed in chat.</p>
