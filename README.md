@@ -423,6 +423,9 @@ npm run mcp            # run the MCP server by hand on stdio
 
 - Node 24 or newer and the standard library only: no npm dependencies.
 - On Windows, two tests are skipped by design: Unix file modes, and SIGTERM exit.
+- A few tests in `test/checks.test.mjs` time `checkDraft` against wall-clock
+  limits and can fail on a busy machine. If one fails, rerun that file alone:
+  `node --test --test-isolation=none test/checks.test.mjs`.
 - Tests use synthetic profiles, injected provider responses and temporary local
   HTTP servers. `--test-isolation=none` runs every test file in one process.
 - Some workspace tests import `backend/ui`.
@@ -491,9 +494,10 @@ npm run package        # -> dist/application-copilot-<version>.zip
 `test/package.test.mjs` asserts the same things. It is skipped outside a git
 checkout.
 
-**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip
-and called `get_workspace` once. It used Claude Code 2.1.337 with Haiku on
-Windows, and the command in
+**How the zip was tested.** A clean `claude --plugin-dir <zip>` run loaded the zip.
+The data tools' server connected with all 19 tools and the 4 skills, and Haiku
+called `get_workspace` once. It used Claude Code 2.1.337 on Windows, and the
+command in
 [docs/plugin-packaging.md §3](docs/plugin-packaging.md#3-clean-headless-runs-for-e2e-tests-and-evals).
 Details are in
 [docs/implementation-status.md](docs/implementation-status.md). Claude Desktop's

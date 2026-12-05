@@ -9,19 +9,19 @@ stays the reference for the Python track, which this plan freezes.
 
 Built on `feat/plugin-and-app` against the
 [build contract](plugin-architecture.md), in workstreams W1–W9.
-- Merged into `feat/plugin-and-app`: W1–W6.
-- On their own branches at the time of writing: W7 evals, W8 docs and the W9
-  review.
-- Nothing is merged into `main` or pushed. GitHub's `main` still has the October
-  app, so the GitHub install routes in the README wait for that merge.
+- **Everything is on `feat/plugin-and-app`:** W1–W8, and the fixes for every W9
+  review finding. The review write-up is on `OwenC05/review`.
+- **Not merged into `main` and not pushed.** GitHub's `main` still has the
+  October app, so the GitHub install routes in the README need that merge and a
+  push.
 
 | Stage | Status | What exists, and what is still open |
 |---|---|---|
-| **0. Tidy up and decide** | Partly done | **Done:** `npm test` is green on Windows (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open:** the licence and open-source decision; deleting `feat/greenhouse-acquisition-r1` (still on the remote); the "You" items. |
-| **1. Skills-only plugin, then the quality check** | Built; **check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3). **Packaging:** both manifests (W4). **Evals:** plugin eval cases (W7) are on their own branch. **Open:** the 5-posting quality check and its gate. |
-| **2. Local MCP server on the shared data** | Built; **done-when not met** | See the notes below the table. |
+| **0. Tidy up and decide** | Partly done | **Done:** `npm test` passes on Windows apart from now-and-then timing failures in `test/checks.test.mjs` (2 tests skipped by design: Unix file modes and SIGTERM), and `backend/` is frozen. **Open (owner):** the licence and open-source decision; merging into `main` and pushing; deleting the stale remote branch `feat/greenhouse-acquisition-r1`; the "You" items. |
+| **1. Skills-only plugin, then the quality check** | Built and evaluated; **human check not run** | **Skills:** four skills replace the three planned names: `apply-to-job`, `write-cover-letter`, `research-employer` and `build-profile` (W3), tuned over two eval iterations (W7). **Packaging:** both manifests (W4). **Evals:** [evaluation.md](../evaluation.md); see it for the latest pass. In pass 3, 8 of 9 cases passed every deterministic check, and a blind judge preferred the plugin to plain Claude in both comparison cases. **Open (owner):** the Stage 1 human check with 5 real postings, and its gate ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)). |
+| **2. Local MCP server on the shared data** | Built; **done-when met with synthetic students only** | The W7 evals drafted and saved validated drafts from confirmed facts in Claude Code and in Codex, on real postings with synthetic profiles. Not yet with a real student's own facts. See the notes below the table. |
 | **3. Local app as the workspace** | Built | See the notes below the table. |
-| **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** the GitHub install needs a merge to `main`; the trial with 2 friends. |
+| **4. Friends** | Docs ready; **trial not started** | **Done:** the README install guide, [PRIVACY.md](../../PRIVACY.md), the [quickstart](../quickstart.md), and `npm run package` building the plugin zip (W8). **Open:** the GitHub install needs the merge to `main` and a push; the trial with 2 friends. |
 | **5. Web and mobile** | Not started | |
 
 **Stage 2 notes**
@@ -38,37 +38,75 @@ Built on `feat/plugin-and-app` against the
 - **Built:**
   - the shared core and the per-user data folder (W1, W2);
   - the multi-process store, schema v2 (W1);
-  - 18 tools (W5).
+  - 19 tools (W5): `save_research` saves offline, and `verify_research`, the one
+    open-world tool, checks quotes on their pages, after the evals showed Codex
+    refusing a fetching `save_research`;
+  - draft checks for invented motivation and relative dates (W2), and
+    cover-letter citations (W5).
 - **Confirmation stays human.** `confirm_facts` works only after the student turns
   on chat confirmation in the app; the contract changed the plan's "never confirm"
   to that.
 - **Real host runs:**
   - Claude Code with Haiku: `get_workspace`, `create_profile` and `propose_facts`;
-  - Codex: only with a stub tools file;
-  - the W8 zip in Claude Code: `get_workspace`.
-- **Open:** no real application has been drafted end to end in either host.
+  - the W7 evals: eight cases end to end in Claude Code, and one in Codex with
+    the real tools ([evaluation.md](../evaluation.md));
+  - the W8 zip in Claude Code: the server and skills load, and `get_workspace`
+    answers.
+- **Open:** `verify_research` has not been called in a real host yet.
 
 **Stage 3 notes**
 
 - **The workspace (W6) has these pages:**
   - Overview;
   - Applications: tracker, research with verification badges, draft with
-    counters, checks, edits, previous versions, review/submit, export;
+    counters, checks, edits, previous versions, review/submit, export, and where
+    and when the AI policy was checked;
   - Brain: review queue and CV paste import;
   - Voice;
   - Interview;
   - Settings: chat confirmation, data folder, plugin pointers.
+- **Idle stop.** An app started by `open_workspace` stops after 2 idle hours;
+  `npm start` runs until stopped.
 - **Open:**
   - CV import takes pasted text only; there is no PDF import;
   - in-app AI is still the optional OpenAI key; Sign in with ChatGPT is not done.
 
-**Review (W9, on `OwenC05/review`).** The first pass and an app pass found 1 high,
-8 medium and 15 low findings.
-- Fixes are being made on other branches. M1 is fixed on `OwenC05/core-store`.
-- None of the fixes is merged into `feat/plugin-and-app` yet.
-- Two findings are documented as limits in [PRIVACY.md](../../PRIVACY.md) for now:
-  - M4, DNS rebinding of research checks;
-  - L5, exports that are not deleted with a fact.
+**Review (W9, write-up on `OwenC05/review`).** The first pass and an app pass found
+1 high, 8 medium and 15 low findings. Each has a merged fix on
+`feat/plugin-and-app`:
+
+- code fixes with regression tests;
+- L7–L9 and the M8 tools-only rule in the skills;
+- L11 in `.env.example`.
+
+PRIVACY.md no longer lists M4 (DNS rebinding) or L5 (deleting facts) as open
+limits.
+
+**Verified** (Windows, Node 24.21.0):
+
+- `npm test`, apart from timing tests in `test/checks.test.mjs` that fail now and
+  then on a busy machine (see
+  [implementation status](../implementation-status.md));
+- Claude Code 2.1.337 loading the folder and the zip;
+- the W7 eval cases in Claude Code and Codex CLI 0.174.0.
+
+**Not verified:**
+
+- Claude Desktop and Cowork in the GUI, including **Upload plugin**;
+- the ChatGPT desktop app in the GUI;
+- macOS;
+- installing from GitHub;
+- the update flow;
+- `verify_research` in a real host.
+
+**Decisions left to the owner:**
+
+1. the licence and whether to open-source the plugin;
+2. merging `feat/plugin-and-app` into `main` and pushing it, which the GitHub
+   installs need;
+3. deleting the stale remote branch `feat/greenhouse-acquisition-r1`;
+4. the Stage 1 human check with 5 real postings
+   ([evaluation.md §6](../evaluation.md#6-what-the-human-stage-1-check-should-verify)).
 
 ## Where we are
 
