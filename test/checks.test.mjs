@@ -507,6 +507,52 @@ test('motivation_without_fact: motivation answers and the cover letter must cite
   assert.deepEqual(order, ['motivation_without_research', 'motivation_without_fact']);
 });
 
+test('motivation_without_fact: a first-person reason in a fact counts whatever its category', () => {
+  const app = { company: 'Lloyds', questions: [{ id: 'why', text: 'Why do you want to join Lloyds?' }] };
+  const letter = `Dear Hiring Manager,\n\nI want to join Lloyds. ${'I build models for clients and measure what they change. '.repeat(25)}`;
+  const run = (content, category = 'experience') => checkDraft({ application: app, profile: { memories: [{ id: 'm1', code: 'F1', category, content }] }, draft: {
+    coverLetter: letter, evidenceIds: ['F1'], answers: [{ questionId: 'why', text: 'I want to join Lloyds to advise companies.', evidenceIds: ['F1'], researchIds: ['r1'] }],
+  } }).filter(check => check.code === 'motivation_without_fact').map(check => check.target);
+
+  const persona = "A commercial banking session at a Lloyds insight day made me realise I'm more interested in advising companies on financing than in trading.";
+  assert.deepEqual(run(persona), [], 'the persona\'s "why banking" experience fact counts for the answer and the letter');
+  assert.deepEqual(run('Fixed about 30 front-end bugs'), ['why', 'coverLetter'], 'a plain experience fact still flags');
+
+  const reasons = [
+    'The placement made me want to work in energy.', 'Tutoring made me decide to train as a teacher.', `I${String.fromCharCode(0x2019)}m interested in climate finance.`,
+    'I am drawn to small product teams.', "I'm keen to learn how lenders price risk.", "I've always been fascinated by markets.", 'I became interested in tax after my placement.',
+    'I want to advise companies.', 'I hope to qualify as an actuary.', 'I aim to work abroad.', 'I plan to specialise in M&A.', "I've always wanted to build products.", "I'd like to work in healthcare.",
+    'I enjoyed the modelling more than the sales calls.', 'I love explaining maths.', 'My goal is to become a chartered accountant.', 'My long-term ambition is to run a lab.',
+    'What excites me is shipping things people use.', 'What drew me to law was the drafting.',
+  ];
+  for (const content of reasons) assert.deepEqual(run(content), [], content);
+
+  const notReasons = [
+    "I'm not interested in trading.", 'She is interested in finance.', 'The team made me captain.', 'Interested parties met in May.', 'I planned the trip to the London Stock Exchange.',
+    'I wanted to cut the bug count, so I wrote tests.', 'My aims were met.', 'What interests the client is cost.', 'Lovelace wrote the first program.', '',
+  ];
+  for (const content of notReasons) assert.deepEqual(run(content), ['why', 'coverLetter'], content);
+  assert.deepEqual(run(undefined, 'Interests'), [], 'the category alone still counts');
+  assert.deepEqual(run(42), ['why', 'coverLetter'], 'non-text content is ignored');
+});
+
+test('motivation_without_fact: reading fact content stays linear', () => {
+  const app = { company: 'Northwind', questions: Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, text: 'Why do you want to join Northwind?' })) };
+  const draft = { coverLetter: 'I want to join Northwind.', evidenceIds: ['F1'], answers: app.questions.map(q => ({ questionId: q.id, text: 'I want to join Northwind.', evidenceIds: ['F1'], researchIds: ['r'] })) };
+  const profile = content => ({ memories: [{ id: 'm1', code: 'F1', category: 'experience', content }] });
+  const filler = ["I have always been really ", 'made me ', "I'm I've I'd ", 'what my long term ', 'Fixed about 30 front-end bugs with the team. '];
+  const time = n => {
+    const facts = filler.map(text => profile(text.repeat(n)));
+    for (const p of facts) checkDraft({ application: app, draft, profile: p });
+    return Math.min(...[0, 1, 2].map(() => { const started = performance.now(); for (const p of facts) checkDraft({ application: app, draft, profile: p }); return performance.now() - started; }));
+  };
+  const small = time(200); // facts of 1,600 to 9,000 characters, each cited by 20 answers and the letter
+  const large = time(2000); // ten times longer (the store caps a fact at 100,000 characters)
+  assert.ok(large < Math.max(small * 30, 400), `10x the fact text took ${large.toFixed(1)} ms against ${small.toFixed(1)} ms`);
+  const flagged = checkDraft({ application: app, draft, profile: profile(filler.join('').repeat(500)) }).filter(check => check.code === 'motivation_without_fact');
+  assert.equal(flagged.length, 21, 'no cue in any of the filler');
+});
+
 test('relative_date: one check per target naming each distinct relative time phrase', () => {
   const app = { company: 'Acme', questions: [{ id: 'about', text: 'Tell us about yourself.' }, { id: 'rtw', text: 'When can you start?' }] };
   const run = (text, letter = '') => checkDraft({ application: app, draft: { coverLetter: letter, evidenceIds: ['F1'], answers: [{ questionId: 'about', text }, { questionId: 'rtw', text: 'I can start in June 2026.' }] } }).filter(check => check.code === 'relative_date');
@@ -542,7 +588,7 @@ test('a realistic full draft stays fast and linear with the new checks', () => {
   const app = { company: 'Northwind Analytics Ltd', questions: Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, text: i % 2 ? 'Why do you want to join Northwind?' : 'Tell us about a time you solved a problem.', maxWords: 400 })) };
   const sentence = 'Last summer I recently organized a data project at Northwind with three classmates, and it went well. ';
   const draft = n => ({ coverLetter: sentence.repeat(n), evidenceIds: ['F1'], answers: app.questions.map(q => ({ questionId: q.id, text: sentence.repeat(n), evidenceIds: ['F1'], researchIds: ['r'] })) });
-  const profile = { settings: { spelling: 'en-GB' }, memories: [{ id: 'm1', code: 'F1', category: 'experience' }] };
+  const profile = { settings: { spelling: 'en-GB' }, memories: [{ id: 'm1', code: 'F1', category: 'experience', content: 'Fixed about 30 front-end bugs in a team of four. '.repeat(20) }] };
   const time = n => { checkDraft({ application: app, draft: draft(n), profile }); const started = performance.now(); checkDraft({ application: app, draft: draft(n), profile }); return performance.now() - started; };
   const small = time(17); // 20 answers of about 300 words, plus a cover letter
   const large = time(170); // ten times the text

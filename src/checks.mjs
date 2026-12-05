@@ -623,7 +623,25 @@ function namesCompany(text, company) {
 // profile skill's categories, singular or plural) and "Career direction", the interview
 // section whose motivation, direction and values answers are saved under that name.
 const MOTIVATION_CATEGORIES = new Set(['motivation', 'motivations', 'interest', 'interests', 'career direction']);
-const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim());
+// Students often file their key reason under another category ("A session at an insight day
+// made me realise I'm more interested in advising companies than in trading" is an
+// experience). These first-person cues mark a fact's content as a reason of their own. Each
+// needs "I", "me" or "my" next to the verb, so third-person or negated wording ("I'm not
+// interested in") does not count. Fixed words and single optional adverbs: linear in the text.
+const APOS = "['’]";
+const MOTIVATION_CUE = new RegExp(`${BOUND_START}(?:${[
+  'made\\s+me\\s+(?:more\\s+)?(?:realise|realize|want|decide|choose|keen|interested)',
+  `I(?:${APOS}m|\\s+am|(?:${APOS}ve|\\s+have)(?:\\s+always)?\\s+been|\\s+(?:became|got|grew|was|feel|felt))?(?:\\s+(?:really|more|most|particularly|especially|genuinely|very|increasingly|now|also|always))?\\s+(?:interested|drawn|keen|passionate|fascinated)\\s+(?:in|to|on|about|by)`,
+  'I(?:\\s+(?:really|also|still|now|eventually|ultimately))?\\s+(?:want|hope|aim|plan|intend)\\s+to',
+  `I(?:${APOS}ve|\\s+have)?\\s+always\\s+wanted\\s+to`, // plain "I wanted to" is usually a story ("I wanted to cut the bug count, so...")
+  `I(?:${APOS}d|\\s+would)\\s+(?:really\\s+)?(?:like|love)\\s+to`,
+  'I(?:\\s+(?:really|also|particularly|especially|genuinely))?\\s+(?:enjoy|enjoyed|love|loved)',
+  'my\\s+(?:(?:long[\\s-]term|main|ultimate|career)\\s+)?(?:goal|aim|ambition)\\s+is',
+  'what\\s+(?:excites|excited|interests|interested|motivates|motivated|drives|drew|draws|attracts|attracted)\\s+me',
+].join('|')})${BOUND_END}`, 'iu');
+/** A cited fact counts as the student's reason when its category says so or its content holds a first-person motivation cue. */
+const isMotivationFact = memory => MOTIVATION_CATEGORIES.has(String(memory?.category ?? '').toLowerCase().replace(/[\s_-]+/gu, ' ').trim())
+  || (typeof memory?.content === 'string' && MOTIVATION_CUE.test(memory.content));
 const MOTIVATION_WITHOUT_FACT = 'Nothing cited says why the student wants this. Ask them for their reasons (a sentence in their own words is enough), or cite a motivation or interest fact. Never write reasons for them.';
 
 // Relative time words go stale: "last summer" is wrong a year later, and a recruiter can't place it.
