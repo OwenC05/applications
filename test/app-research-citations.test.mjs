@@ -32,7 +32,7 @@ const block = (html, target, appId) => {
   return html.slice(start, end < 0 ? undefined : end);
 };
 const SKIP_DETAIL = 'Not an HTML or text page (application/pdf), so the excerpt was not checked.';
-const NOT_FOUND = "A research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim";
+const NOT_FOUND = "Uses a research claim that wasn't found on its source page — rewrite or cite a verified claim";
 const checked = '2026-12-05T17:44:00.000Z';
 const verification = (status, detail = '') => ({ status, checkedAt: checked, url: 'https://northwind.example/about', detail });
 const claim = (id, text, status, detail) => ({ id, text, sourceUrls: ['https://northwind.example/about'], excerpt: text.split(' ').slice(0, 4).join(' '), verification: verification(status, detail) });
@@ -164,7 +164,7 @@ test('review is refused, in the page and by the server, until the not-found clai
   let profile = store.getProfile(profileId);
   let app = profile.applications[0];
   const draftId = app.draft.id;
-  const expected = "Question 1 (a research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim); Cover letter (a research claim this answer uses wasn't found on its source page — rewrite or cite a verified claim)";
+  const expected = "Question 1 (uses a research claim that wasn't found on its source page — rewrite or cite a verified claim); Cover letter (uses a research claim that wasn't found on its source page — rewrite or cite a verified claim)";
   // The page: the button is disabled and says which answers to fix.
   let html = render(profile, appId);
   assert.ok(reviewDisabled(html));
