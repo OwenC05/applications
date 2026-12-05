@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import http from 'node:http';
-import { startServer } from '../src/server.mjs';
+import { createAppServer, startServer } from '../src/server.mjs';
+import { SECTORS } from '../src/store.mjs';
 
 async function fixture(t, ai) {
   const directory = mkdtempSync(join(tmpdir(), 'copilot-http-'));
@@ -41,6 +42,37 @@ test('bootstrap exposes configuration but no key/profile; host/origin/token guar
   const page = await fetch(f.base + '/');
   assert.equal(page.status, 200); assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await fetch(f.base + '/.env')).status, 404);
+});
+
+test('status identifies the app, its package version and the data folder', async t => {
+  const f = await fixture(t);
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(f.status.app, 'application-copilot'); assert.equal(f.status.version, pkg.version);
+  assert.equal(f.status.dataDir, f.dataDir); assert.equal(f.store.getActiveProfileId(), null);
+});
+
+test('without an explicit directory the server opens the data folder from COPILOT_DATA_DIR', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'copilot-env-'));
+  const previous = process.env.COPILOT_DATA_DIR; process.env.COPILOT_DATA_DIR = directory;
+  let app;
+  try { app = createAppServer({ ai: { status: () => ({ configured: false, model: 'none' }) } }); }
+  finally { if (previous === undefined) delete process.env.COPILOT_DATA_DIR; else process.env.COPILOT_DATA_DIR = previous; }
+  t.after(async () => { await app.close(); rmSync(directory, { recursive: true, force: true }); });
+  assert.equal(app.dataDir, resolve(directory)); assert.equal(app.migrated, false);
+  app.store.createProfile({ name: 'Synthetic', sectors: ['law'] });
+  assert.equal(JSON.parse(readFileSync(join(directory, 'state.json'), 'utf8')).version, 2);
+});
+
+test('profiles and applications accept every contract sector and reject unknown ones', async t => {
+  const f = await fixture(t);
+  const p = await profile(f, 'Synthetic generalist', [...SECTORS]); assert.deepEqual(p.sectors, [...SECTORS]);
+  for (const sector of ['consulting', 'public-sector', 'other']) {
+    const created = await f.request('/api/profiles/' + p.id + '/applications', { ...input('tech'), sector });
+    assert.equal(created.status, 200); assert.equal(created.body.applications.at(-1).sector, sector);
+  }
+  assert.equal((await f.request('/api/profiles/' + p.id + '/applications', { ...input('tech'), sector: 'astrology' })).status, 400);
+  assert.equal((await f.request('/api/profiles', { name: 'A', sectors: ['tech', 'astrology'] })).status, 400);
+  assert.equal((await f.request('/api/profiles/' + p.id, { sectors: ['healthcare'] }, 'PATCH')).body.sectors[0], 'healthcare');
 });
 
 test('real profiles start blank, isolate memory and reject cross-profile IDs', async t => {

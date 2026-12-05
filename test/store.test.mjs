@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import fs, { mkdtempSync, rmSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -23,14 +24,35 @@ test('profiles are isolated, return copies, persist privately and survive restar
   addFact(store, a.id); assert.equal(store.getProfile(b.id).memories.length, 0);
   const copy = store.getProfile(a.id); copy.memories[0].content = 'tampered'; assert.notEqual(store.getProfile(a.id).memories[0].content, 'tampered');
   assert.equal('memories' in store.listProfiles()[0], false);
-  assert.equal(statSync(join(directory, 'state.json')).mode & 0o777, 0o600);
   store.close(); const reopened = new BrainStore({ directory }); t.after(() => reopened.close()); assert.equal(reopened.getProfile(a.id).memories.length, 1);
 });
-test('exclusive writer fails explicitly within and across processes', t => {
-  const { directory } = fixture(t); rejected(() => new BrainStore({ directory }), 409);
+// NTFS has no Unix permission bits (Node reports 0666), so only this mode check is skipped on Windows.
+test('state file and data folder are private (0600/0700)', { skip: process.platform === 'win32' && 'Windows has no Unix file modes' }, t => {
+  const { directory, store } = fixture(t); addFact(store, person(store).id);
+  assert.equal(statSync(join(directory, 'state.json')).mode & 0o777, 0o600);
+  assert.equal(statSync(directory).mode & 0o777, 0o700);
+});
+test("two instances in one process share a directory and see each other's commits", t => {
+  const { directory, store } = fixture(t); const other = new BrainStore({ directory }); t.after(() => other.close());
+  const p = person(store); assert.equal(other.getProfile(p.id).name, 'Synthetic Person');
+  other.updateProfile(p.id, { name: 'Renamed by the second instance' }); assert.equal(store.getProfile(p.id).name, 'Renamed by the second instance');
+  addFact(store, p.id, 'Fact from the first instance'); addFact(other, p.id, 'Fact from the second instance');
+  assert.deepEqual(store.getProfile(p.id).memories.map(m => m.code), ['F1', 'F2']); assert.deepEqual(other.getProfile(p.id), store.getProfile(p.id));
+  other.close(); assert.equal(store.getProfile(p.id).memories.length, 2); rejected(() => other.getProfile(p.id), 503);
+  assert.deepEqual(readdirSync(directory).filter(name => name !== 'state.json'), []);
+});
+test('an instance in a child process reads and writes alongside this one', t => {
+  const { directory, store } = fixture(t); const p = person(store); addFact(store, p.id, 'Parent fact');
   const moduleUrl = new URL('../src/store.mjs', import.meta.url).href;
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import {BrainStore} from ${JSON.stringify(moduleUrl)}; try {new BrainStore({directory:${JSON.stringify(directory)}}); process.exit(9)} catch(e) {process.exit(e.status===409?0:8)}`], { windowsHide: true });
-  assert.equal(child.status, 0);
+  const script = `import {BrainStore} from ${JSON.stringify(moduleUrl)};
+const store = new BrainStore({directory: process.argv[1]}); const id = process.argv[2];
+const seen = store.getProfile(id).memories.map(m => m.content);
+store.addMemory(id, {category: 'project', label: 'Child', content: 'Child fact'});
+process.stdout.write(JSON.stringify(seen)); store.close();`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, directory, p.id], { windowsHide: true, encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr); assert.deepEqual(JSON.parse(child.stdout), ['Parent fact']);
+  const after = store.getProfile(p.id); assert.deepEqual(after.memories.map(m => [m.code, m.content]), [['F1', 'Parent fact'], ['F2', 'Child fact']]);
+  addFact(store, p.id, 'Parent fact after child'); assert.equal(store.getProfile(p.id).memories.at(-1).code, 'F3');
 });
 test('malformed storage fails visibly and retains bytes', t => {
   const { directory, store } = fixture(t); store.close(); const file = join(directory, 'state.json');
@@ -40,9 +62,17 @@ test('malformed storage fails visibly and retains bytes', t => {
 });
 test('failed persistence leaves live state unchanged and no temp files', t => {
   const { directory, store } = fixture(t); const p = person(store); const before = store.getProfile(p.id);
+  // Fail the atomic rename after the temp file is written and synced.
+  const realRename = fs.renameSync;
+  fs.renameSync = () => { throw Object.assign(new Error('Synthetic disk failure'), { code: 'EIO' }); }; syncBuiltinESMExports();
+  try { rejected(() => store.updateProfile(p.id, { name: 'Must not commit' }), 500); }
+  finally { fs.renameSync = realRename; syncBuiltinESMExports(); }
+  assert.deepEqual(store.getProfile(p.id), before);
+  assert.deepEqual(readdirSync(directory).filter(name => name !== 'state.json'), [], 'no temp or lock files remain');
+  // An unreadable state file fails visibly (never an empty brain) and nothing is overwritten.
   const file = join(directory, 'state.json'); const backup = join(directory, 'state.backup'); renameSync(file, backup); mkdirSync(file);
-  rejected(() => store.updateProfile(p.id, { name: 'Must not commit' }), 500); assert.deepEqual(store.getProfile(p.id), before);
-  assert.equal(readdirSync(directory).some(name => name.endsWith('.tmp')), false);
+  rejected(() => store.updateProfile(p.id, { name: 'Must not commit' }), 500); rejected(() => store.getProfile(p.id), 500);
+  assert.equal(readdirSync(directory).some(name => name.endsWith('.tmp') || name.endsWith('.lock')), false);
   rmSync(file, { recursive: true }); renameSync(backup, file);
   store.close(); const reopened = new BrainStore({ directory }); t.after(() => reopened.close()); assert.deepEqual(reopened.getProfile(p.id), before);
 });
