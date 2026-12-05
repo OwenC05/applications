@@ -1,0 +1,17 @@
+{
+  "name": "application-copilot",
+  "displayName": "Application Copilot",
+  "version": "0.2.0",
+  "description": "Helps students apply for jobs quickly: answers application questions in the student's own voice from facts they have confirmed, and writes cover letters tailored to the employer from sourced research. Never invents experience. The student's data stays in a private folder on their computer.",
+  "author": {
+    "name": "Application Copilot contributors"
+  },
+  "keywords": [
+    "job-applications",
+    "cover-letters",
+    "internships",
+    "graduate-jobs",
+    "students",
+    "careers"
+  ]
+}
