@@ -106,7 +106,8 @@ Each Claude run (see any `results/*/*/cmd.sh`):
   killed and recorded in `run.json` (`strayProcesses`); `--cleanup` (run automatically at
   the end) removes `~/.claude/plugins/data/application-copilot-inline` and the
   `~/.claude/projects/<work-folder slug>` folder if the runs created them and they hold
-  nothing but subagent metadata.
+  nothing but subagent metadata. The slug must equal the work folder's exactly; no other
+  project folder is considered, even one whose name contains `copilot-evals`.
 
 The baseline arm is the same command without `--plugin-dir`, allowing only `WebSearch` and
 `WebFetch`, with the persona's confirmed facts, preferences and writing sample pasted
@@ -117,8 +118,10 @@ plugin add` from the plugin copy, one `codex exec --json --ephemeral --ignore-us
 --ignore-rules -s read-only` with `model_reasoning_effort="low"`, hooks, memories and apps
 disabled, and `APPDATA=<tmp>` so the server's data folder is `<tmp>\application-copilot`;
 then `codex plugin remove`, `codex plugin marketplace remove`, a check that
-`~/.codex/config.toml` no longer mentions `application-copilot`, and removal of the cache
-and agent-plugins folders the run created. Codex does not pass `COPILOT_*` variables to
+`~/.codex/config.toml` no longer mentions `application-copilot`, and removal of the empty cache
+folder and of the one `agent-plugins/<id>` folder the install created (recorded when it
+appears; if two appear at once, neither is removed). It refuses to start if
+`config.toml` is missing or already mentions `application-copilot`. Codex does not pass `COPILOT_*` variables to
 the server, so Codex prompts never ask for the workspace link.
 
 ## Deterministic checks
