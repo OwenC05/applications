@@ -1,17 +1,23 @@
 /**
  * Research verification (contract §4): fetches each cited source once and checks that the
  * quoted excerpt really appears on it. The only module here that does I/O, and only through
- * the injected `fetchImpl` and `lookup`, so tests never touch the network.
+ * the injected `request` and `lookup` seams, so tests need no network.
  *
- * Safety: http(s) only; no credentials, IP literals, localhost or local-network names; every
- * DNS answer and every redirect hop is checked, and private or link-local addresses are
- * blocked. Requests carry no cookies or credentials, only a descriptive User-Agent.
- * Residual risk: `fetch` resolves the hostname again itself, so a DNS server that answers
- * differently a moment later (DNS rebinding) is not fully excluded; the pre-check removes
- * the ordinary cases.
+ * Safety: http(s) only; no credentials, IP literals, localhost or local-network names.
+ * Each connection is made with `node:http`/`node:https` and a guarded `lookup`: the name is
+ * resolved once, every answer is checked, any private, loopback or link-local address
+ * blocks the request, and the socket connects only to the checked answer. No connection
+ * pool (`agent: false`), so no connection outlives its check. This closes DNS rebinding,
+ * where a name answers the check with a public address and the connection with a private
+ * one. Every redirect hop is a new, re-checked connection. Requests carry no cookies or
+ * credentials, only a descriptive User-Agent.
  */
 import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
+import { Readable, pipeline } from 'node:stream';
+import zlib from 'node:zlib';
 
 /** Sent with every request. Describes the tool; contains no personal data. */
 export const USER_AGENT = 'Application-Copilot/0.2 (+local research verification)';
@@ -21,6 +27,12 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 3;
 const MIN_EXCERPT_CHARS = 10;
 const REPLACEMENT = String.fromCharCode(0xFFFD);
+const BUDGET_DETAIL = 'Not checked: the verification time limit was reached.';
+const REQUEST_HEADERS = Object.freeze({
+  'User-Agent': USER_AGENT,
+  Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
+  'Accept-Encoding': 'gzip, deflate, br',
+});
 
 /** Why a URL may not be fetched, or null when it is a public http(s) URL. */
 function urlProblem(value) {
@@ -189,6 +201,8 @@ const EDGE = /^[\s"'.,;:!?()[\]-]+|[\s"'.,;:!?()[\]-]+$/gu;
 function fragments(excerpt) {
   return normaliseForMatch(excerpt).split(/\s*(?:[[(]\s*\.{3,}\s*[\])]|\.{3,})\s*/u).map(part => part.replace(EDGE, '')).filter(Boolean);
 }
+const wordCount = part => part.split(' ').filter(Boolean).length;
+const charCount = part => [...part].length;
 function containsInOrder(page, parts) {
   let from = 0;
   for (const part of parts) {
@@ -200,54 +214,159 @@ function containsInOrder(page, parts) {
 }
 
 /**
+ * Why an excerpt is too weak to verify, or null when it is strong enough. An excerpt needs
+ * at least 10 characters. One with ellipses ("We are … the … team") could otherwise match
+ * almost any page, so each part between ellipses needs at least 3 words or 15 characters,
+ * and at least one part needs 6 words or more.
+ * @param {string} excerpt
+ * @returns {string|null}
+ */
+export function excerptProblem(excerpt) {
+  const parts = fragments(excerpt);
+  if (!parts.length) return 'No supporting excerpt to look for.';
+  if (parts.length === 1) return charCount(parts[0]) < MIN_EXCERPT_CHARS ? `Excerpt is too short to verify (under ${MIN_EXCERPT_CHARS} characters).` : null;
+  const weakPart = parts.some(part => wordCount(part) < 3 && charCount(part) < 15);
+  if (weakPart || !parts.some(part => wordCount(part) >= 6)) {
+    return 'Excerpt too weak to verify: with ellipses, each part needs at least 3 words (or 15 characters) and one part needs at least 6 words. Quote a longer passage.';
+  }
+  return null;
+}
+
+/**
  * Whether `excerpt` appears in `pageText`, ignoring case, quote and dash styles, whitespace
  * and edge punctuation. Ellipses in the excerpt may stand for any omitted text: the parts
- * must appear in order. An empty excerpt never matches.
+ * must appear in order. An excerpt that `excerptProblem` rejects (empty, under 10
+ * characters, or weak parts around ellipses) never matches.
  * @param {string} pageText
  * @param {string} excerpt
  * @returns {boolean}
  */
 export function excerptMatches(pageText, excerpt) {
+  if (excerptProblem(excerpt)) return false;
   return containsInOrder(normaliseForMatch(pageText), fragments(excerpt));
 }
 
 // ---------------------------------------------------------------------------
-// Fetching
+// Connecting: a guarded lookup, and the request transports
 // ---------------------------------------------------------------------------
 
-function lookupAddresses(result) {
-  const list = Array.isArray(result) ? result : [result];
-  return list.map(item => (typeof item === 'string' ? item : item?.address)).filter(item => item !== undefined && item !== null);
+/** A lookup that refused the request; `kind` is 'blocked' (private answer) or 'lookup' (no answer). */
+class GuardError extends Error {
+  constructor(kind, host, message, code) { super(message); this.kind = kind; this.host = host; this.code = code; }
 }
-function header(response, name) {
-  try { return typeof response?.headers?.get === 'function' ? response.headers.get(name) : null; } catch { return null; }
+function lookupEntries(result) {
+  return (Array.isArray(result) ? result : [result]).map(item => {
+    const address = typeof item === 'string' ? item : item?.address;
+    if (typeof address !== 'string' || !address) return null;
+    return { address, family: isIP(address.split('%')[0]) || (item?.family === 6 || item?.family === 'IPv6' ? 6 : 4) };
+  }).filter(Boolean);
 }
-async function discard(response) {
-  try { await response?.body?.cancel?.(); } catch { /* nothing to release */ }
+
+/**
+ * Wraps a resolver (`dns.promises.lookup`-shaped) as the callback `lookup` that
+ * `net.connect` uses. It resolves the name once per call, rejects the connection if any
+ * answer is private or local, and hands the socket only the answers it checked.
+ */
+function guardedLookup(resolve) {
+  return (hostname, options, callback) => {
+    if (typeof options === 'function') { callback = options; options = {}; }
+    const all = Boolean(options?.all);
+    Promise.resolve()
+      .then(() => resolve(hostname, { all: true, verbatim: true }))
+      .then(result => {
+        const entries = lookupEntries(result);
+        if (!entries.length) throw new GuardError('lookup', hostname, `Could not look up ${hostname}.`, 'ENOTFOUND');
+        if (entries.some(entry => privateAddress(entry.address))) throw new GuardError('blocked', hostname, `${hostname} resolves to a private or local network address.`, 'EBLOCKED');
+        return entries;
+      }, error => {
+        throw new GuardError('lookup', hostname, `Could not look up ${hostname}${error?.code ? ` (${error.code})` : ''}.`, error?.code ?? 'ENOTFOUND');
+      })
+      .then(
+        entries => process.nextTick(() => (all ? callback(null, entries) : callback(null, entries[0].address, entries[0].family))),
+        error => process.nextTick(() => callback(error)),
+      );
+  };
 }
-async function readLimited(response, maxBytes) {
-  const body = response.body;
-  if (body && typeof body.getReader === 'function') {
-    const reader = body.getReader();
-    const chunks = []; let size = 0; let truncated = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
-      if (size + chunk.length > maxBytes) {
-        chunks.push(chunk.subarray(0, maxBytes - size)); size = maxBytes; truncated = true;
-        try { await reader.cancel(); } catch { /* already closed */ }
-        break;
-      }
-      chunks.push(chunk); size += chunk.length;
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    return { bytes, truncated };
+
+/**
+ * The default transport: one GET over a fresh connection (`agent: false`) that resolves the
+ * host only through the given `lookup`. Resolves to `{ status, headers, body }` with the
+ * body still content-encoded. Exported for tests that wrap it; not part of the contract.
+ * @param {string} url
+ * @param {{ headers: object, lookup: Function, signal: AbortSignal }} init
+ */
+export function httpTransport(url, { headers, lookup, signal }) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const client = target.protocol === 'https:' ? https : http;
+    const req = client.request(target, { method: 'GET', headers, lookup, agent: false, signal }, response => {
+      resolve({ status: response.statusCode, headers: response.headers, body: response });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function headerObject(headers) {
+  if (headers && typeof headers.get === 'function' && typeof headers[Symbol.iterator] === 'function') return Object.fromEntries(headers);
+  if (!headers || typeof headers !== 'object') return {};
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+}
+async function* bodyChunks(response) {
+  if (typeof response?.arrayBuffer === 'function') yield new Uint8Array(await response.arrayBuffer());
+  else if (typeof response?.text === 'function') yield new TextEncoder().encode(String(await response.text()));
+}
+/**
+ * Adapts a fake `fetch` (test seam kept for older callers). `fetch` resolves names itself,
+ * so this path checks DNS first but cannot pin the connection: never pass a real fetch.
+ */
+function fetchTransport(fetchImpl) {
+  return async (url, { headers, lookup, signal }) => {
+    await new Promise((resolve, reject) => lookup(new URL(url).hostname, { all: true }, error => (error ? reject(error) : resolve())));
+    const { 'Accept-Encoding': _encoding, ...rest } = headers;
+    const response = await fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer', headers: rest, signal });
+    return { status: response?.status, headers: headerObject(response?.headers), body: response?.body ?? bodyChunks(response), decoded: true };
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fetching one page
+// ---------------------------------------------------------------------------
+
+function headerValue(headers, name) {
+  const value = headers?.[name];
+  return Array.isArray(value) ? String(value[0] ?? '') : value === undefined || value === null ? '' : String(value);
+}
+function discard(body) {
+  try {
+    if (typeof body?.destroy === 'function') body.destroy();
+    else if (typeof body?.cancel === 'function') body.cancel().catch(() => {});
+    else body?.[Symbol.asyncIterator]?.().return?.()?.catch?.(() => {});
+  } catch { /* nothing to release */ }
+}
+const DECODERS = { gzip: () => zlib.createGunzip(), 'x-gzip': () => zlib.createGunzip(), deflate: () => zlib.createInflate(), br: () => zlib.createBrotliDecompress() };
+
+/** Reads at most `maxBytes` of decoded body, then stops the download. */
+async function readLimited(body, maxBytes, encoding) {
+  let source = body ?? [];
+  if (encoding) {
+    const decoder = DECODERS[encoding]();
+    pipeline(source instanceof Readable ? source : Readable.from(source), decoder, () => {});
+    source = decoder;
   }
-  const buffer = typeof response.arrayBuffer === 'function' ? new Uint8Array(await response.arrayBuffer()) : new TextEncoder().encode(String(await response.text?.() ?? ''));
-  return { bytes: buffer.subarray(0, maxBytes), truncated: buffer.length > maxBytes };
+  const chunks = []; let size = 0; let truncated = false;
+  for await (const value of source) {
+    const chunk = typeof value === 'string' ? new TextEncoder().encode(value) : value instanceof Uint8Array ? value : new Uint8Array(value);
+    if (size + chunk.length > maxBytes) {
+      chunks.push(chunk.subarray(0, maxBytes - size)); size = maxBytes; truncated = true;
+      break; // leaving the loop destroys or cancels the stream, which stops the download
+    }
+    chunks.push(chunk); size += chunk.length;
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return { bytes, truncated };
 }
 function decode(bytes, contentType) {
   const label = /charset\s*=\s*"?([\w.:-]+)/iu.exec(contentType)?.[1] ?? 'utf-8';
@@ -257,45 +376,51 @@ function decode(bytes, contentType) {
 /**
  * Fetches one URL with every safety check. Resolves (never rejects) to
  * `{ outcome: 'ok'|'blocked'|'unreachable'|'skipped', detail, text?, redirectedTo?, truncated?, checkedAt }`.
+ * The time limit is the per-URL timeout or what is left of the call's budget, if less.
  */
-async function fetchPage(url, { fetchImpl, lookup, timeoutMs, maxBytes, now }) {
+async function fetchPage(url, { transport, lookup, timeoutMs, maxBytes, deadline, now }) {
   const done = result => ({ ...result, checkedAt: now().toISOString() });
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return done({ outcome: 'skipped', detail: BUDGET_DETAIL });
+  const byBudget = remaining < timeoutMs;
   const controller = new AbortController();
+  const timedOut = byBudget ? { outcome: 'skipped', detail: BUDGET_DETAIL } : { outcome: 'unreachable', detail: `Timed out after ${timeoutMs} ms.` };
   let timer;
   const timeout = new Promise(resolve => {
-    timer = setTimeout(() => { controller.abort(); resolve({ outcome: 'unreachable', detail: `Timed out after ${timeoutMs} ms.` }); }, timeoutMs);
+    timer = setTimeout(() => { controller.abort(); resolve(timedOut); }, byBudget ? remaining : timeoutMs);
   });
   const attempt = async () => {
     let current = url;
     for (let hop = 0; ; hop++) {
       const problem = urlProblem(current);
       if (problem) return { outcome: 'blocked', detail: hop ? `Redirected to ${current}, which was blocked: ${problem}` : problem };
-      const host = new URL(current).hostname;
-      let addresses;
-      try { addresses = lookupAddresses(await lookup(host, { all: true, verbatim: true })); } catch (error) {
-        return { outcome: 'unreachable', detail: `Could not look up ${host}${error?.code ? ` (${error.code})` : ''}.` };
+      let response;
+      try {
+        response = await transport(current, { method: 'GET', headers: { ...REQUEST_HEADERS }, lookup, signal: controller.signal });
+      } catch (error) {
+        const guard = error instanceof GuardError ? error : error?.cause instanceof GuardError ? error.cause : null;
+        if (guard?.kind === 'blocked') return { outcome: 'blocked', detail: `${guard.host} resolves to a private or local network address${hop ? ' (after a redirect)' : ''}, so it was not fetched.` };
+        if (guard) return { outcome: 'unreachable', detail: guard.message };
+        throw error;
       }
-      if (!addresses.length) return { outcome: 'unreachable', detail: `Could not look up ${host}.` };
-      if (addresses.some(privateAddress)) return { outcome: 'blocked', detail: `${host} resolves to a private or local network address${hop ? ' (after a redirect)' : ''}, so it was not fetched.` };
-      const response = await fetchImpl(current, {
-        method: 'GET', redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal,
-        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1' },
-      });
       const status = Number(response?.status);
+      const headers = response?.headers ?? {};
       if (REDIRECTS.has(status)) {
-        const location = header(response, 'location');
-        await discard(response);
+        const location = headerValue(headers, 'location');
+        discard(response.body);
         if (!location) return { outcome: 'unreachable', detail: `HTTP ${status} redirect without a destination.` };
         if (hop >= MAX_REDIRECTS) return { outcome: 'unreachable', detail: `More than ${MAX_REDIRECTS} redirects.` };
         try { const next = new URL(location, current); next.hash = ''; current = next.href; } catch { return { outcome: 'blocked', detail: 'Redirected to an invalid link.' }; }
         continue;
       }
-      if (!(status >= 200 && status < 300)) { await discard(response); return { outcome: 'unreachable', detail: `HTTP ${Number.isFinite(status) ? status : 'error'}.` }; }
-      const contentType = (header(response, 'content-type') ?? '').toLowerCase();
+      if (!(status >= 200 && status < 300)) { discard(response?.body); return { outcome: 'unreachable', detail: `HTTP ${Number.isFinite(status) ? status : 'error'}.` }; }
+      const contentType = headerValue(headers, 'content-type').toLowerCase();
       const mime = contentType.split(';')[0].trim();
       const html = mime === 'text/html' || mime === 'application/xhtml+xml';
-      if (mime && !html && !mime.startsWith('text/')) { await discard(response); return { outcome: 'skipped', detail: `Not an HTML or text page (${mime}), so the excerpt was not checked.` }; }
-      const { bytes, truncated } = await readLimited(response, maxBytes);
+      if (mime && !html && !mime.startsWith('text/')) { discard(response.body); return { outcome: 'skipped', detail: `Not an HTML or text page (${mime}), so the excerpt was not checked.` }; }
+      const encoding = response.decoded ? '' : headerValue(headers, 'content-encoding').trim().toLowerCase().replace(/^identity$/u, '');
+      if (encoding && !DECODERS[encoding]) { discard(response.body); return { outcome: 'skipped', detail: `The page uses an unsupported content encoding (${encoding}), so the excerpt was not checked.` }; }
+      const { bytes, truncated } = await readLimited(response.body, maxBytes, encoding);
       if (!mime && bytes.subarray(0, 1024).includes(0)) return { outcome: 'skipped', detail: 'Not an HTML or text page (binary content), so the excerpt was not checked.' };
       const raw = decode(bytes, contentType);
       const looksHtml = html || (!mime && /<(?:!doctype|html|head|body|p|div)\b/iu.test(raw.slice(0, 2048)));
@@ -305,9 +430,9 @@ async function fetchPage(url, { fetchImpl, lookup, timeoutMs, maxBytes, now }) {
   try {
     return done(await Promise.race([timeout, attempt()]));
   } catch (error) {
-    return done(controller.signal.aborted
-      ? { outcome: 'unreachable', detail: `Timed out after ${timeoutMs} ms.` }
-      : { outcome: 'unreachable', detail: `Could not fetch the page${error?.code ? ` (${error.code})` : error?.name ? ` (${error.name})` : ''}.` });
+    if (controller.signal.aborted) return done(timedOut);
+    const code = error?.code ?? error?.cause?.code;
+    return done({ outcome: 'unreachable', detail: `Could not fetch the page${code ? ` (${code})` : error?.name ? ` (${error.name})` : ''}.` });
   } finally {
     clearTimeout(timer);
   }
@@ -325,26 +450,42 @@ const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min
 
 /**
  * Verifies research claims against their sources. Each distinct URL (ignoring #fragments)
- * is fetched at most once, with GET, no cookies or credentials, at most 3 redirects (each
- * re-checked), DNS answers checked for private addresses, a per-URL timeout covering DNS,
- * redirects and body, and bodies over `maxBytes` truncated (checked on the first
- * `maxBytes` bytes only, as the detail says). Never throws.
+ * is fetched at most once: GET, no cookies or credentials, gzip/deflate/br decoded, at most
+ * 3 redirects, each hop a fresh connection to a checked address (see the module header).
+ * Each URL has a timeout covering DNS, redirects and body; bodies over `maxBytes` are cut
+ * off and checked on what was read, as the detail says. The whole call has a time budget
+ * (`totalTimeoutMs`): URLs not checked by then are `skipped`. Never throws.
  *
  * A claim is `{ id, sourceUrls: [url], supportExcerpt }` (`excerpt` is also accepted). With
  * several URLs the most informative outcome wins: verified, then not_found, unreachable,
- * skipped, blocked. Claims with no URL, no excerpt or an excerpt under 10 characters are
+ * skipped, blocked. Claims with no URL or an excerpt that `excerptProblem` rejects are
  * `skipped` without fetching.
  *
+ * Seams for tests: `lookup` (a `dns.promises.lookup`-shaped resolver) and `request`
+ * (`httpTransport`-shaped: `(url, { method, headers, lookup, signal })` resolving to
+ * `{ status, headers, body }`, which must connect only through the `lookup` it is given).
+ * `fetchImpl` is an older seam for fake `fetch` functions; the built-in `fetch` is ignored
+ * because it would resolve the name again.
+ *
  * @param {object[]} claims
- * @param {{ fetchImpl?: Function, lookup?: Function, timeoutMs?: number, maxBytes?: number,
- *   concurrency?: number, maxUrls?: number, now?: () => Date }} [options]
- *   `maxUrls` (default 50) bounds distinct URLs per call; the rest are `skipped`.
+ * @param {{ request?: Function, fetchImpl?: Function, lookup?: Function, timeoutMs?: number,
+ *   totalTimeoutMs?: number, maxBytes?: number, concurrency?: number, maxUrls?: number,
+ *   now?: () => Date }} [options]
+ *   `totalTimeoutMs` defaults to 45000; `maxUrls` (default 50) bounds distinct URLs per call.
  * @returns {Promise<{id: *, status: 'verified'|'not_found'|'unreachable'|'blocked'|'skipped', url: string|null, checkedAt: string, detail: string}[]>}
  */
-export async function verifyClaims(claims, { fetchImpl = globalThis.fetch, lookup = dns.promises.lookup, timeoutMs = 10000, maxBytes = 3_000_000, concurrency = 4, maxUrls = 50, now = () => new Date() } = {}) {
+export async function verifyClaims(claims, {
+  request, fetchImpl, lookup = dns.promises.lookup, timeoutMs = 10000, totalTimeoutMs = 45000,
+  maxBytes = 3_000_000, concurrency = 4, maxUrls = 50, now = () => new Date(),
+} = {}) {
+  const startedAt = Date.now();
+  const transport = typeof request === 'function' ? request
+    : typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch ? fetchTransport(fetchImpl)
+      : httpTransport;
   const options = {
-    fetchImpl, lookup, now,
+    transport, lookup: guardedLookup(typeof lookup === 'function' ? lookup : dns.promises.lookup), now,
     timeoutMs: clamp(timeoutMs, 1, 120000, 10000), maxBytes: clamp(maxBytes, 1, 50_000_000, 3_000_000),
+    deadline: startedAt + clamp(totalTimeoutMs, 1, 600000, 45000),
   };
   const limit = clamp(concurrency, 1, 16, 4);
   const urlCap = clamp(maxUrls, 1, 1000, 50);
@@ -358,10 +499,9 @@ export async function verifyClaims(claims, { fetchImpl = globalThis.fetch, looku
     const urls = [...new Set((Array.isArray(claim.sourceUrls) ? claim.sourceUrls : []).filter(url => typeof url === 'string' && url.trim()).map(url => url.trim()))];
     const excerpt = typeof claim.supportExcerpt === 'string' ? claim.supportExcerpt : typeof claim.excerpt === 'string' ? claim.excerpt : '';
     if (!urls.length) return { id, skip: 'No source URL to check.', url: null };
-    const parts = fragments(excerpt);
-    if (!parts.length) return { id, skip: 'No supporting excerpt to look for.', url: urls[0] };
-    if (parts.join('').length < MIN_EXCERPT_CHARS) return { id, skip: `Excerpt is too short to verify (under ${MIN_EXCERPT_CHARS} characters).`, url: urls[0] };
-    return { id, urls, parts };
+    const weak = excerptProblem(excerpt);
+    if (weak) return { id, skip: weak, url: urls[0] };
+    return { id, urls, parts: fragments(excerpt) };
   });
 
   const pages = new Map();
